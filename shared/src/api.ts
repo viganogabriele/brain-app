@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { ModelChoiceSchema, ProviderNameSchema } from "./chat.ts";
+import { MessageSchema, ModelChoiceSchema, ProviderNameSchema, RunSchema } from "./chat.ts";
 import { ScalarSchema } from "./vault.ts";
 
 /**
@@ -145,3 +145,8 @@ export const SendMessageRequestSchema = z.object({
 });
 
 export type SendMessageRequest = z.infer<typeof SendMessageRequestSchema>;
+
+/** Response of `POST /api/threads/:id/messages`: the stored user message and the run that answers it. */
+export const SendMessageResultSchema = z.object({ message: MessageSchema, run: RunSchema });
+
+export type SendMessageResult = z.infer<typeof SendMessageResultSchema>;
