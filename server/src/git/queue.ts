@@ -18,6 +18,11 @@ export type RevertResult =
 
 export type RebaseResult = { ok: true; head: string } | { ok: false; conflictFiles: string[] };
 
+export interface GitQueueTransaction {
+  git(args: string[]): Promise<string>;
+  commitPaths(paths: string[], message: string): Promise<string | null>;
+}
+
 function failure(result: GitResult): Error {
   return new Error(`git failed (${result.code}): ${result.stderr.trim() || result.stdout.trim()}`);
 }
@@ -106,29 +111,17 @@ export class GitQueue implements SyncStatusSource {
   }
 
   commitPaths(paths: string[], message: string): Promise<string | null> {
-    return this.run("commit paths", async () => {
+    return this.run("commit paths", () => this.commitPathsNow(paths, message));
+  }
+
+  runAtomic<T>(label: string, job: (transaction: GitQueueTransaction) => Promise<T>): Promise<T> {
+    return this.run(label, async () => {
       this.assertWritable();
 
-      if (!paths.length) return null;
-      await this.checked(this.root, ["add", "-A", "--", ...paths]);
-      const diff = await this.execute(this.root, ["diff", "--cached", "--quiet", "--", ...paths]);
-
-      if (diff.code === 0) return null;
-
-      if (diff.code !== 1) throw failure(diff);
-      await this.checked(this.root, [
-        "commit",
-        "--only",
-        "--cleanup=verbatim",
-        "-m",
-        message,
-        "--",
-        ...paths,
-      ]);
-      const commit = await this.head(this.root);
-      await this.refreshAhead();
-
-      return commit;
+      return job({
+        git: async (args) => this.checked(this.root, args),
+        commitPaths: (paths, message) => this.commitPathsNow(paths, message),
+      });
     });
   }
 
@@ -477,6 +470,31 @@ export class GitQueue implements SyncStatusSource {
     await this.checked(root, ["commit", "--cleanup=verbatim", "-m", message]);
 
     return this.head(root);
+  }
+
+  private async commitPathsNow(paths: string[], message: string): Promise<string | null> {
+    this.assertWritable();
+
+    if (!paths.length) return null;
+    await this.checked(this.root, ["add", "-A", "--", ...paths]);
+    const diff = await this.execute(this.root, ["diff", "--cached", "--quiet", "--", ...paths]);
+
+    if (diff.code === 0) return null;
+
+    if (diff.code !== 1) throw failure(diff);
+    await this.checked(this.root, [
+      "commit",
+      "--only",
+      "--cleanup=verbatim",
+      "-m",
+      message,
+      "--",
+      ...paths,
+    ]);
+    const commit = await this.head(this.root);
+    await this.refreshAhead();
+
+    return commit;
   }
 
   private async rememberFetch(): Promise<void> {
