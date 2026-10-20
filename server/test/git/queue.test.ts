@@ -248,4 +248,51 @@ describe("worktrees", () => {
     await expect(queue.removeWorktree(repo.root, "main")).rejects.toThrow("agent/");
     expect(await readFile(join(repo.root, "entry.md"), "utf8")).toBe("base\n");
   });
+
+  it("removes a dirty agent worktree while writes are blocked, preserving the vault", async () => {
+    class BlockedQueue extends GitQueue {
+      override get blocked() {
+        return true;
+      }
+    }
+
+    const path = join(repo.dir, "worktree");
+    await queue.addWorktree(path, "agent/blocked-cleanup");
+    queue = new BlockedQueue({ root: repo.root, author: null, remote: null });
+    const beforeHead = await head();
+    const beforeContent = await readFile(join(repo.root, "entry.md"), "utf8");
+    const beforeStatus = await command(repo.root, ["status", "--porcelain=v1"]);
+    await writeFile(join(path, "dirty.md"), "uncommitted agent change\n");
+
+    await queue.removeWorktree(path, "agent/blocked-cleanup");
+
+    expect(await head()).toBe(beforeHead);
+    expect(await readFile(join(repo.root, "entry.md"), "utf8")).toBe(beforeContent);
+    expect(await command(repo.root, ["status", "--porcelain=v1"])).toBe(beforeStatus);
+    await expect(access(path)).rejects.toThrow();
+    expect(await command(repo.root, ["branch", "--list", "agent/blocked-cleanup"])).toBe("");
+    expect(await command(repo.root, ["worktree", "list", "--porcelain"])).not.toContain(path);
+  });
+
+  it("keeps root and mismatched-branch removal guards while writes are blocked", async () => {
+    class BlockedQueue extends GitQueue {
+      override get blocked() {
+        return true;
+      }
+    }
+
+    const path = join(repo.dir, "worktree");
+    await queue.addWorktree(path, "agent/owned");
+    queue = new BlockedQueue({ root: repo.root, author: null, remote: null });
+
+    await expect(queue.removeWorktree(repo.root, "agent/root-target")).rejects.toThrow(
+      "Cannot remove the vault worktree",
+    );
+    await expect(queue.removeWorktree(path, "agent/wrong-branch")).rejects.toThrow(
+      "Worktree branch does not match",
+    );
+
+    expect(await access(path)).toBeUndefined();
+    expect(await command(repo.root, ["branch", "--list", "agent/owned"])).toContain("agent/owned");
+  });
 });

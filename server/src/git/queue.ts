@@ -215,7 +215,6 @@ export class GitQueue implements SyncStatusSource {
 
   removeWorktree(path: string, branch: string): Promise<void> {
     return this.run("remove worktree", async () => {
-      this.assertWritable();
       this.assertAgentBranch(branch);
       const target = resolve(path);
 
