@@ -24,3 +24,23 @@ row and Files entry for `tasks/` in `index.md`, and `tools/brain.py` reading req
 the JSON schema (stdlib only), one problem per line starting with the path (summary on stderr).
 `python3 tools/brain.py check` reports the same 9 pre-existing problems as before the change. The owner
 merges it.
+
+## Phase 1 — index and read-only dashboard (in progress)
+
+Merged slices (each reviewed in full, squashed into one commit, suite green after merge):
+
+- `vault-core`: scan with ignore rules, frontmatter reader with exact key ranges (refuses blocks whose
+  values do not fit their lines), links, privacy. Probed on a copy of the real vault: 88 items, 5
+  templates, 80 frontmatter blocks, ranges and values all consistent.
+- `infer-schema`: collections, field types, titles, summaries, views, colours. On the real vault copy it
+  finds the six declared collections with the right enums, and five of them by inference alone.
+- `index-watch-sse`: two views (full and public) so privacy holds by construction; problems, MiniSearch,
+  agenda, watcher, SSE. Sent back once: its redactor rewrote any word equal to a private slug in public
+  prose; now only links to private items are hidden. Opens the real vault copy in ~250 ms.
+- `writer` (Phase 2 work started early, it only needed `vault-core`): setField/createItem, verified by
+  re-parsing; property tests over every file of the example vault and of the real vault copy
+  (`BRAIN_TEST_VAULT`), 93 extra file cases, all byte-safe.
+- `web-shell`, `web-item`, `web-graph-search`, `web-views`.
+  Integration fixes by the lead: `erasableSyntaxOnly` (the server runs on Node's type stripping), a check
+  command that prints problems and exits 1 is not a failed check, queries stay fresh until SSE invalidates
+  them, `useNotes`, `useServerEvents`, a declared `title`/`name` field is the title field.
