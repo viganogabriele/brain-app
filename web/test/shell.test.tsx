@@ -1,3 +1,4 @@
+import { ItemDetailSchema } from "@brain/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
@@ -19,12 +20,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setup(path = "/", fetcher: typeof fetch = async () => Response.json(metaFixture)) {
+function setup(
+  path = "/",
+  fetcher: typeof fetch = async () => Response.json(metaFixture),
+  seed?: (client: QueryClient) => void,
+) {
   const fetchSpy = vi.fn(fetcher);
 
   const client = new QueryClient({
     defaultOptions: { queries: { staleTime: Infinity, retry: false } },
   });
+
+  seed?.(client);
 
   const router = createRouter({
     routeTree,
@@ -289,4 +296,87 @@ it("prefills the chat dock with a draft and attachments without sending", () => 
   expect(onPrefill).toHaveBeenCalledTimes(1);
   fireEvent.click(screen.getByRole("button", { name: "Clear attachments" }));
   expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
+});
+
+const detail = (path: string, collection: string | null) =>
+  ItemDetailSchema.parse({
+    path,
+    slug: "the-quiet-garden",
+    title: "The Quiet Garden",
+    collection,
+    fields: {},
+    private: false,
+    readonly: false,
+    hash: "h",
+    linkCount: 0,
+    body: "",
+    source: null,
+    frontmatterError: null,
+    links: [],
+    linked: [],
+    problems: [],
+    history: [],
+  });
+
+const metaOnly: typeof fetch = async (input) =>
+  input === "/api/meta" ? Response.json(metaFixture) : new Response("{}", { status: 500 });
+
+describe("breadcrumb", () => {
+  it("shows Today, the collection label and the cached item title on an item page", async () => {
+    const path = "reading/books/the-quiet-garden.md";
+
+    const { client } = setup(`/items/${path}`, metaOnly, (query) =>
+      query.setQueryData(queryKeys.item(path), detail(path, "books")),
+    );
+
+    const crumbs = await screen.findByRole("navigation", { name: "Breadcrumb" });
+    await waitFor(() =>
+      expect(
+        within(crumbs)
+          .getAllByRole("link")
+          .map((link) => link.textContent),
+      ).toEqual(["Today", "Books"]),
+    );
+    expect(within(crumbs).getByRole("link", { name: "Books" }).getAttribute("href")).toBe(
+      "/c/books",
+    );
+    const title = within(crumbs).getByText("The Quiet Garden");
+    expect(title.getAttribute("aria-current")).toBe("page");
+    expect(title.classList.contains("truncate")).toBe(true);
+    expect(client.getQueryData(queryKeys.item(path))).toBeTruthy();
+  });
+
+  it("shows Notes for collection-less items and the path while the item loads", async () => {
+    const path = "notes/idea.md";
+    setup(`/items/${path}`, async (input) =>
+      input === "/api/meta" ? Response.json(metaFixture) : new Promise<Response>(() => {}),
+    );
+    const loading = await screen.findByRole("navigation", { name: "Breadcrumb" });
+    await waitFor(() => expect(within(loading).getByText(path)).toBeTruthy());
+    expect(within(loading).getAllByRole("link")).toHaveLength(1);
+    cleanup();
+    setup(`/items/${path}`, metaOnly, (query) =>
+      query.setQueryData(queryKeys.item(path), detail(path, null)),
+    );
+    const crumbs = await screen.findByRole("navigation", { name: "Breadcrumb" });
+    await waitFor(() =>
+      expect(within(crumbs).getByRole("link", { name: "Notes" }).getAttribute("href")).toBe(
+        "/notes",
+      ),
+    );
+    expect(within(crumbs).getByText("The Quiet Garden")).toBeTruthy();
+  });
+
+  it("shows Today and the collection label on a collection page", async () => {
+    setup("/c/books", metaOnly);
+    const crumbs = await screen.findByRole("navigation", { name: "Breadcrumb" });
+    await waitFor(() =>
+      expect(within(crumbs).getByText("Books").getAttribute("aria-current")).toBe("page"),
+    );
+    expect(
+      within(crumbs)
+        .getAllByRole("link")
+        .map((link) => link.textContent),
+    ).toEqual(["Today"]);
+  });
 });

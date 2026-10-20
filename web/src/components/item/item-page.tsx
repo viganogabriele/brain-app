@@ -62,6 +62,18 @@ function fileBlock(path: string, body: string): string {
   return `<file path="${attribute}">\n${body}\n</file>`;
 }
 
+function displayBody(body: string, title: string): string {
+  const lines = body.split(/\r?\n/);
+  const first = lines.findIndex((line) => line.trim() !== "");
+  const heading = lines[first]?.match(/^# (.*)$/)?.[1];
+
+  if (heading?.trim().toLowerCase() === title.trim().toLowerCase()) {
+    lines.splice(first, 1);
+  }
+
+  return lines.join("\n");
+}
+
 export function ItemPage({ path }: { path: string }) {
   const query = useItem(path);
   const meta = useMeta();
@@ -272,7 +284,7 @@ export function ItemPage({ path }: { path: string }) {
             </ul>
           </section>
         )}
-        <Markdown text={item.body} resolve={resolve} />
+        <Markdown text={displayBody(item.body, item.title)} resolve={resolve} />
       </section>
       <section
         aria-label="Linked"

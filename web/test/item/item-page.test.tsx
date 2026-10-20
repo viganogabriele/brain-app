@@ -206,7 +206,7 @@ function setup(
     </QueryClientProvider>,
   );
 
-  return { ...view, router };
+  return { ...view, router, client };
 }
 
 beforeEach(() => {
@@ -358,4 +358,27 @@ describe("item page", () => {
     );
     expect(await screen.findByText("Copied 2 files as context")).toBeTruthy();
   });
+});
+
+it.each([
+  ["\n  \n#   tHE QUIET garden  \n\nBody text\n\n# The Quiet Garden", 1],
+  ["\n# The Quiet Garden\n\nBody text", 0],
+  ["# A different title\n\nBody text", 1],
+  ["## The Quiet Garden\n\nBody text", 1],
+  ["Intro\n\n# The Quiet Garden", 1],
+])("only hides a matching initial level-one title in the body: %s", async (body, headings) => {
+  const { client } = setup(async (input) =>
+    Response.json(
+      input === "/api/meta" ? meta : { ...item, body, frontmatterError: null, problems: [] },
+    ),
+  );
+
+  await screen.findByRole("region", { name: "Body" });
+  const region = screen.getByRole("region", { name: "Body" });
+  expect(
+    within(region)
+      .queryAllByRole("heading")
+      .filter((heading) => /^H[12]$/.test(heading.tagName)),
+  ).toHaveLength(headings);
+  expect(client.getQueryData(["item", item.path, { private: false }])).toMatchObject({ body });
 });

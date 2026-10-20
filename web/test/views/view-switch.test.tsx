@@ -1,5 +1,5 @@
 import { CollectionSchema } from "@brain/shared";
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { supportedViews } from "../../src/components/collection/model.ts";
@@ -71,4 +71,56 @@ it("round-trips view, grouping, sort and filter through URL search", async () =>
   await screen.findByRole("table");
   expect(screen.getByRole("combobox", { name: "Sort" }).getAttribute("aria-label")).toBe("Sort");
   expect(screen.getByRole("textbox", { name: "Filter value" }).getAttribute("value")).toBe("First");
+});
+
+it("keeps phone controls in one row and opens search, filtering, sorting and grouping in a bottom sheet", async () => {
+  vi.stubGlobal("matchMedia", mediaAt(390));
+  const { router } = setup("/c/shelves?view=board&field=phase");
+  const toolbar = await screen.findByRole("toolbar", { name: "Collection controls" });
+  expect(toolbar.classList.contains("md:flex-wrap")).toBe(true);
+  expect(toolbar.classList.contains("flex-wrap")).toBe(false);
+  const views = within(toolbar).getByLabelText("Views");
+  expect(views.classList.contains("border")).toBe(true);
+  expect(within(views).getAllByRole("button")).toHaveLength(3);
+  const add = within(toolbar).getByRole("button", { name: "New item" });
+  expect(add.querySelector(".md\\:inline")?.classList.contains("hidden")).toBe(true);
+  const trigger = within(toolbar).getByRole("button", { name: "Filter" });
+  expect(trigger.classList.contains("md:hidden")).toBe(true);
+  fireEvent.click(trigger);
+  const sheet = await screen.findByRole("dialog", { name: "Collection controls" });
+  expect(sheet.classList.contains("bottom-0")).toBe(true);
+  expect(within(sheet).getByRole("combobox", { name: "Group by" })).toBeTruthy();
+  expect(within(sheet).getByRole("combobox", { name: "Sort" })).toBeTruthy();
+  fireEvent.change(within(sheet).getByRole("textbox", { name: "Search collection" }), {
+    target: { value: "Alpha" },
+  });
+  fireEvent.change(within(sheet).getByRole("combobox", { name: "Filter field" }), {
+    target: { value: "phase" },
+  });
+  fireEvent.change(await within(sheet).findByRole("textbox", { name: "Filter value" }), {
+    target: { value: "First" },
+  });
+  await waitFor(() =>
+    expect(router.state.location.search).toMatchObject({ filter: "phase", value: "First" }),
+  );
+  fireEvent.change(within(sheet).getByRole("combobox", { name: "Sort" }), {
+    target: { value: "-score" },
+  });
+  await waitFor(() =>
+    expect(router.state.location.search).toMatchObject({
+      filter: "phase",
+      value: "First",
+      sort: "-score",
+    }),
+  );
+  fireEvent.click(within(sheet).getByRole("button", { name: "Close" }));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(
+    within(toolbar).getByRole("textbox", { name: "Search collection" }).getAttribute("value"),
+  ).toBe("Alpha");
+  fireEvent.click(within(toolbar).getByRole("button", { name: "Calendar" }));
+  fireEvent.click(trigger);
+  expect(
+    within(await screen.findByRole("dialog")).getByRole("combobox", { name: "Date field" }),
+  ).toBeTruthy();
 });

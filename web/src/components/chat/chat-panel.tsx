@@ -320,7 +320,7 @@ export function ChatPanel() {
               className="space-y-2 text-sm"
               aria-live={message.id.startsWith("stream-") ? "polite" : "off"}
             >
-              <Markdown text={message.text} resolve={resolve} />
+              <Markdown text={message.text} resolve={resolve} links="chip" />
               <ToolTrace steps={message.tools} />
               {runs.flatMap((run) =>
                 run.id === message.runId ? [<RunDetails key={run.id} run={run} />] : [],

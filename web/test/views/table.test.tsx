@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
+import { CollectionTable } from "../../src/components/collection/collection-table.tsx";
 import { mediaAt, TestResizeObserver } from "../fixtures.ts";
-import { FakeEventSource, requestPath, setup } from "./fixtures.tsx";
+import { collection, items, mount, FakeEventSource, requestPath, setup } from "./fixtures.tsx";
 
 beforeEach(() => {
   vi.stubGlobal("matchMedia", mediaAt(1280));
@@ -85,4 +86,18 @@ it("shows read errors with retry and an empty result", async () => {
   failed = false;
   fireEvent.click(screen.getByRole("button", { name: "Retry" }));
   expect(await screen.findByText("No items in this collection.")).toBeTruthy();
+});
+
+it("falls back to Title for the first table header when there is no title field", async () => {
+  mount(
+    <CollectionTable
+      collection={{ ...collection, titleField: null }}
+      items={items}
+      today="2026-10-20"
+      sort="title"
+      onSort={() => {}}
+    />,
+  );
+  const table = await screen.findByRole("table");
+  expect(within(table).getAllByRole("columnheader")[0]?.textContent).toBe("Title");
 });

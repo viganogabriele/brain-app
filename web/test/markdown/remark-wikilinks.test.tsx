@@ -82,3 +82,17 @@ describe("wikilink markdown", () => {
     expect(container.querySelector("script, [data-unsafe]")).toBeNull();
   });
 });
+
+it("keeps prose wikilinks inline with hover and keyboard focus styles", async () => {
+  setup("Before [[the-quiet-garden]] after.");
+  const link = await screen.findByRole("link", { name: "The Quiet Garden" });
+  expect(link.parentElement?.tagName).toBe("P");
+  expect(link.parentElement?.textContent).toBe("Before The Quiet Garden after.");
+  expect(link.classList.contains("text-primary")).toBe(true);
+  expect(link.classList.contains("hover:underline")).toBe(true);
+  expect(link.classList.contains("focus-visible:ring-2")).toBe(true);
+
+  for (const token of ["min-h-11", "inline-flex", "bg-muted", "px-2"]) {
+    expect(link.classList.contains(token)).toBe(false);
+  }
+});

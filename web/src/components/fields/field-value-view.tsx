@@ -1,4 +1,10 @@
-import type { FieldDef, FieldValue, GraphNode } from "@brain/shared";
+import {
+  linkKey,
+  parseWikilinks,
+  type FieldDef,
+  type FieldValue,
+  type GraphNode,
+} from "@brain/shared";
 import { Link } from "@tanstack/react-router";
 
 import { relativeAge } from "../../lib/format.ts";
@@ -24,6 +30,54 @@ export function fieldText(value: FieldValue | undefined): string {
   if (isRaw(value)) return value.raw;
 
   return String(value);
+}
+
+function LinkedText({
+  text,
+  targets,
+}: {
+  text: string;
+  targets: Pick<GraphNode, "id" | "slug" | "title">[];
+}) {
+  const links = parseWikilinks(text);
+  let end = 0;
+
+  return (
+    <>
+      {links.map((link) => {
+        const plain = text.slice(end, link.index);
+        end = link.index + link.raw.length;
+        const key = linkKey(link.target);
+
+        const resolved = targets.find(
+          (entry) => linkKey(key.includes("/") ? entry.id : entry.slug) === key,
+        );
+
+        return (
+          <span key={link.index}>
+            {plain}
+            {resolved ? (
+              <Link
+                className="rounded-sm text-primary hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                to="/items/$"
+                params={{ _splat: resolved.id }}
+              >
+                {link.alias ?? resolved.title}
+              </Link>
+            ) : (
+              <span
+                className="text-destructive underline decoration-dotted"
+                title="Unresolved link"
+              >
+                {link.alias ?? link.target}
+              </span>
+            )}
+          </span>
+        );
+      })}
+      {text.slice(end)}
+    </>
+  );
 }
 
 export function FieldValueView({
@@ -87,19 +141,25 @@ export function FieldValueView({
       <span className="inline-flex flex-wrap gap-1">
         {value.map((entry, index) => (
           <Badge key={`${index}:${entry}`} variant="secondary">
-            {String(entry ?? "—")}
+            <LinkedText text={String(entry ?? "—")} targets={targets} />
           </Badge>
         ))}
       </span>
     );
   }
 
-  if (field.type === "enum" || field.type === "list")
-    return <Badge variant="secondary">{String(value)}</Badge>;
+  if (field.type === "enum") return <Badge variant="secondary">{String(value)}</Badge>;
+
+  if (field.type === "list")
+    return (
+      <Badge variant="secondary">
+        <LinkedText text={String(value)} targets={targets} />
+      </Badge>
+    );
 
   return (
     <span className={field.type === "number" ? "font-mono tabular-nums" : undefined}>
-      {String(value)}
+      <LinkedText text={String(value)} targets={targets} />
     </span>
   );
 }

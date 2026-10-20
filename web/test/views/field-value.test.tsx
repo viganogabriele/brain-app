@@ -44,3 +44,44 @@ it("renders every field type, exact dates, resolved titles, lists and raw YAML",
   expect(container.querySelector("pre")?.textContent).toBe("key: value");
   expect(screen.getByLabelText("Empty")).toBeTruthy();
 });
+
+it("resolves wikilinks inside mixed text and list values while preserving plain text", async () => {
+  const targets = [{ id: "shelves/alpha.md", slug: "alpha", title: "Alpha title" }];
+
+  const { container } = mount(
+    <>
+      <FieldValueView
+        field={field("caption", "text")}
+        value="Before [[ALPHA]] and [[SHELVES/ALPHA.md#Part|Alias]] after [[missing]]."
+        today="2026-10-20"
+        targets={targets}
+      />
+      <FieldValueView
+        field={field("tags", "list")}
+        value={["With [[alpha]]", "Plain *text*"]}
+        today="2026-10-20"
+        targets={targets}
+      />
+      <FieldValueView
+        field={field("other", "list")}
+        value="Scalar [[alpha]]"
+        today="2026-10-20"
+        targets={targets}
+      />
+    </>,
+  );
+
+  const links = await screen.findAllByRole("link");
+  expect(links.map((link) => link.textContent)).toEqual([
+    "Alpha title",
+    "Alias",
+    "Alpha title",
+    "Alpha title",
+  ]);
+  expect(links.every((link) => link.getAttribute("href") === "/items/shelves/alpha.md")).toBe(true);
+  expect(container.textContent).toBe(
+    "Before Alpha title and Alias after missing.With Alpha titlePlain *text*Scalar Alpha title",
+  );
+  expect(screen.getByTitle("Unresolved link").classList.contains("text-destructive")).toBe(true);
+  expect(container.querySelector("em")).toBeNull();
+});

@@ -79,7 +79,7 @@ export function MonthCalendar({
 
   return (
     <section aria-label="Calendar" className="space-y-3 rounded-lg border bg-card p-3">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="hidden flex-wrap items-center justify-between gap-2 md:flex">
         <h2 className="font-semibold">{label}</h2>
         <div className="flex gap-1">
           <button
@@ -124,7 +124,9 @@ export function MonthCalendar({
         >
           ‹
         </button>
-        <p className="text-sm text-subtle-foreground">Week of {formatDayForWeek(activeWeek)}</p>
+        <p className="text-center text-sm text-subtle-foreground">
+          Week of {formatDayForWeek(activeWeek)}
+        </p>
         <button
           type="button"
           className="min-h-11 min-w-11 rounded-md border px-3"
@@ -132,6 +134,16 @@ export function MonthCalendar({
           onClick={() => changeWeek(1)}
         >
           ›
+        </button>
+        <button
+          type="button"
+          className="min-h-11 min-w-11 rounded-md border px-3 text-sm"
+          onClick={() => {
+            setWeekDay(today);
+            onMonth(today);
+          }}
+        >
+          Today
         </button>
       </div>
       {weeks.map((week) => (

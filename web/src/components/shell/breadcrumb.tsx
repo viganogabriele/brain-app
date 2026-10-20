@@ -1,6 +1,34 @@
 import { Link, useLocation } from "@tanstack/react-router";
 
-import { useMeta } from "../../lib/queries.ts";
+import { useItem, useMeta } from "../../lib/queries.ts";
+
+function ItemCrumbs({ path }: { path: string }) {
+  const { data: item } = useItem(path);
+  const { data: meta } = useMeta();
+  const collection = meta?.collections.find((entry) => entry.name === item?.collection);
+
+  return (
+    <>
+      {item && (
+        <>
+          {item.collection ? (
+            <Link className="shrink-0" to="/c/$name" params={{ name: item.collection }}>
+              {collection?.label ?? item.collection}
+            </Link>
+          ) : (
+            <Link className="shrink-0" to="/notes">
+              Notes
+            </Link>
+          )}
+          <span aria-hidden="true">›</span>
+        </>
+      )}
+      <span aria-current="page" className="truncate" title={item?.title ?? path}>
+        {item?.title ?? path}
+      </span>
+    </>
+  );
+}
 
 export function Breadcrumb() {
   const path = useLocation({ select: (location) => location.pathname });
@@ -22,15 +50,19 @@ export function Breadcrumb() {
       aria-label="Breadcrumb"
       className="flex min-w-0 items-center gap-2 text-sm text-subtle-foreground"
     >
-      <Link to="/" activeOptions={{ exact: true }}>
+      <Link className="shrink-0" to="/" activeOptions={{ exact: true }}>
         Today
       </Link>
       {path !== "/" && (
         <>
           <span aria-hidden="true">›</span>
-          <span aria-current="page" className="truncate">
-            {label}
-          </span>
+          {segments[0] === "items" ? (
+            <ItemCrumbs path={segments.slice(1).join("/")} />
+          ) : (
+            <span aria-current="page" className="truncate">
+              {label}
+            </span>
+          )}
         </>
       )}
     </nav>
