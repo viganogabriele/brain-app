@@ -54,6 +54,8 @@ export const RunStatusSchema = z.enum([
   "applied",
   "needs_review",
   "rejected",
+  /** Replaced by a follow-up run that continues in the same worktree. */
+  "superseded",
   "no_changes",
   "stopped",
   "failed",
@@ -96,7 +98,9 @@ export const RunSchema = z.object({
   provider: ProviderNameSchema,
   /** The model passed to the CLI, or `default` when the CLI's own default was used. */
   model: z.string(),
-  /** Set when this run replaced a run of another provider, e.g. `Claude limit reached`. */
+  /** The needs-review run this one refines (follow-up message), if any. */
+  continues: z.string().nullable(),
+  /** Set when this run switched provider mid-turn, e.g. `Claude limit reached`. */
   fallbackReason: z.string().nullable(),
   createdAt: z.string(),
   startedAt: z.string().nullable(),
