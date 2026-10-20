@@ -10,7 +10,7 @@ test("an edit on disk shows on the open page within 2 seconds, without reload", 
   const marker = `Live marker ${Date.now()}`;
 
   await page.goto("/items/contacts/marta-quiroga.md");
-  await expect(page.getByRole("heading", { name: "Marta Quiroga" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Marta Quiroga" }).first()).toBeVisible();
 
   const navigations: string[] = [];
 
