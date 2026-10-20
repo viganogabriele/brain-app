@@ -1,0 +1,32 @@
+# brain-app on an always-on machine. Configuration lives in `.env` next to this file (never committed):
+# see docs/deploy.md for every variable.
+services:
+  brain-app:
+    image: brain-app:local
+    build:
+      context: .
+      args:
+        # Must equal the host user that ran `claude login` / `codex login` and owns the volumes below.
+        BRAIN_UID: ${BRAIN_UID:-1000}
+        BRAIN_GID: ${BRAIN_GID:-1000}
+    restart: always
+    # Localhost only: Tailscale Serve publishes it on the tailnet.
+    ports: ["127.0.0.1:3000:3000"]
+    env_file: .env
+    environment:
+      # The identity of every commit the app makes; the committer is the author.
+      GIT_AUTHOR_NAME: ${GIT_AUTHOR_NAME:?set GIT_AUTHOR_NAME in .env}
+      GIT_AUTHOR_EMAIL: ${GIT_AUTHOR_EMAIL:?set GIT_AUTHOR_EMAIL in .env}
+      GIT_COMMITTER_NAME: ${GIT_AUTHOR_NAME}
+      GIT_COMMITTER_EMAIL: ${GIT_AUTHOR_EMAIL}
+    volumes:
+      # The vault's git clone.
+      - ${VAULT_DIR:-./vault}:/data/vault
+      # app.db and the agent worktrees.
+      - ${DATA_DIR:-./data}:/data/app
+      # Agent CLI login state, read-write: the CLIs refresh their tokens.
+      - ${HOME}/.claude:/home/brain/.claude
+      - ${HOME}/.claude.json:/home/brain/.claude.json
+      - ${HOME}/.codex:/home/brain/.codex
+      # Deploy key for the vault repository.
+      - ${DEPLOY_KEY:-./deploy_key}:/home/brain/.ssh/deploy_key:ro

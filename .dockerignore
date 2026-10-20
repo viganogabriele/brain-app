@@ -1,0 +1,13 @@
+.git
+.gitignore
+**/node_modules
+**/dist
+data
+.env*
+e2e
+test-results
+playwright-report
+briefs
+tools
+**/*.tsbuildinfo
+**/test
