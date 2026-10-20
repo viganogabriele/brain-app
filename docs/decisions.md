@@ -24,3 +24,4 @@ Where SPEC.md is silent, the simplest option that respects its principles (§1).
 - The vocabulary test bans `events` only as a folder (`events/`) or a string literal, since `/api/events` is a mandated route.
 - `pnpm demo` copies `examples/vault/` into `data/demo/vault` and `git init`s it, so demo commits never touch this repository.
 - The PWA `start_url` is `/chat`: the phone's landing tab is Chat (SPEC §5.1).
+- Codex ran out of credits during Phase 2; from then on, slices run on Claude Sonnet subagents in the same worktrees with the same briefs and rules.
