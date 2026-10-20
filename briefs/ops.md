@@ -13,7 +13,7 @@ SPEC §1, §3.2 (all), §6 (all), §2.3 (`readonly`, `required`), §5.7. `docs/d
 ApiError codes and HTTP statuses). Build on (read, do not change): `server/src/writer/*` (setField,
 createItemContent, slugify — they already verify every write), `server/src/git/queue.ts`,
 `server/src/index/vault-index.ts`, `server/src/http/app.ts`, `server/src/http/errors.ts`,
-`server/src/http/routes/undo.ts` (the agent-runs slice added `POST /api/ops/undo`; reuse it, do not
+`server/src/http/routes/undo.ts` (being written in parallel by the agent-runs slice: `POST /api/ops/undo` is not yours, do not
 duplicate it), `server/test/helpers/example-vault.ts`.
 
 ## You own
