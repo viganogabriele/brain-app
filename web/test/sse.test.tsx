@@ -1,0 +1,117 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+
+import { PrivateModeProvider, usePrivateMode } from "../src/lib/private-mode.tsx";
+import { queryKeys } from "../src/lib/queries.ts";
+import { useSSE, type EventSourceFactory } from "../src/lib/sse.ts";
+import { FakeEventSource, metaFixture } from "./fixtures.ts";
+
+afterEach(cleanup);
+
+function Listener({ factory }: { factory: EventSourceFactory }) {
+  useSSE(factory);
+  const { isPrivate, setPrivate } = usePrivateMode();
+
+  return (
+    <button type="button" onClick={() => setPrivate(!isPrivate)}>
+      Private
+    </button>
+  );
+}
+
+function setup() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  client.setQueryData(queryKeys.meta(false), metaFixture);
+  const sources: FakeEventSource[] = [];
+
+  const factory: EventSourceFactory = (url) => {
+    const source = new FakeEventSource(url);
+    sources.push(source);
+
+    return source;
+  };
+
+  const invalidate = vi.spyOn(client, "invalidateQueries");
+
+  const view = render(
+    <QueryClientProvider client={client}>
+      <PrivateModeProvider>
+        <Listener factory={factory} />
+      </PrivateModeProvider>
+    </QueryClientProvider>,
+  );
+
+  const source = sources[0];
+
+  if (!source) {
+    throw new Error("Stream did not connect");
+  }
+
+  return { client, sources, source, invalidate, ...view };
+}
+
+describe("SSE", () => {
+  it("invalidates all queries on index and remembers its version for hello", () => {
+    const { source, invalidate } = setup();
+    act(() =>
+      source.emit(
+        "index",
+        JSON.stringify({ type: "index", version: 5, changed: ["notes/garden-plan.md"] }),
+      ),
+    );
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 5 })));
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 6 })));
+    expect(invalidate).toHaveBeenCalledTimes(2);
+  });
+
+  it("compares the initial hello with the meta version", () => {
+    const { source, invalidate } = setup();
+    act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 4 })));
+    expect(invalidate).not.toHaveBeenCalled();
+    act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 7 })));
+    expect(invalidate).toHaveBeenCalledTimes(1);
+  });
+
+  it("updates meta sync without invalidating", () => {
+    const { source, client, invalidate } = setup();
+
+    const sync = {
+      ...metaFixture.sync,
+      state: "conflict",
+      conflictFiles: ["notes/garden-plan.md"],
+    };
+
+    act(() => source.emit("sync", JSON.stringify({ type: "sync", sync })));
+    expect(client.getQueryData(queryKeys.meta(false))).toEqual({ ...metaFixture, sync });
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+
+  it("reconnects on private mode changes and closes on unmount", () => {
+    const { source, sources, unmount } = setup();
+    expect(source.url).toBe("/api/events");
+    fireEvent.click(screen.getByRole("button", { name: "Private" }));
+    expect(source.closed).toBe(true);
+    expect(sources[1]?.url).toBe("/api/events?private=1");
+    fireEvent.click(screen.getByRole("button", { name: "Private" }));
+    expect(sources[1]?.closed).toBe(true);
+    expect(sources[2]?.url).toBe("/api/events");
+    unmount();
+    expect(sources[2]?.closed).toBe(true);
+  });
+
+  it("ignores malformed payloads and unrelated event types", () => {
+    const { source, invalidate } = setup();
+    act(() => {
+      source.emit("index", "broken JSON");
+      source.emit("index", JSON.stringify({ type: "index", version: "wrong", changed: [] }));
+      source.emit(
+        "run-text",
+        JSON.stringify({ type: "run-text", runId: "r", threadId: "t", text: "draft" }),
+      );
+    });
+    expect(invalidate).not.toHaveBeenCalled();
+  });
+});

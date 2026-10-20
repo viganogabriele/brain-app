@@ -1,0 +1,174 @@
+import "./shell.css";
+
+import { Outlet, useLocation } from "@tanstack/react-router";
+import { Maximize2, Minimize2, X } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+
+import { useChatDock } from "../../lib/chat-dock.tsx";
+import { useMeta } from "../../lib/queries.ts";
+import { useSearchDialog } from "../../lib/search-dialog.tsx";
+import { useSSE, type EventSourceFactory } from "../../lib/sse.ts";
+import { ChatPanel } from "../chat/chat-panel.tsx";
+import { SearchDialog } from "../search/search-dialog.tsx";
+import { Button } from "../ui/button.tsx";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "../ui/resizable.tsx";
+import { Skeleton } from "../ui/skeleton.tsx";
+import { BottomTabs, LeftNav } from "./navigation.tsx";
+import { ConflictBanner } from "./sync-status.tsx";
+import { TopBar } from "./top-bar.tsx";
+
+export function MetaState({ children }: { children: ReactNode }) {
+  const meta = useMeta();
+
+  if (meta.isPending) {
+    return (
+      <div role="status" aria-label="Loading navigation" className="space-y-4 p-4">
+        <Skeleton>
+          <div className="h-8 w-40" />
+        </Skeleton>
+        <Skeleton>
+          <div className="h-12 w-full" />
+        </Skeleton>
+        <Skeleton>
+          <div className="h-12 w-full" />
+        </Skeleton>
+      </div>
+    );
+  }
+
+  if (meta.isError) {
+    return (
+      <div role="alert" className="space-y-3 p-4">
+        <p>Could not load the vault: {meta.error.message}</p>
+        <button
+          type="button"
+          className="min-h-11 rounded-md border px-4 text-sm hover:bg-muted"
+          onClick={() => {
+            void meta.refetch();
+          }}
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
+
+  return children;
+}
+
+function ChatPane() {
+  const chat = useChatDock();
+  const [expanded, setExpanded] = useState(false);
+  const fullWidth = expanded && chat.isOpen;
+
+  return (
+    <ResizablePanelGroup orientation="horizontal">
+      {!fullWidth && (
+        <ResizablePanel id="main" defaultSize="70%" minSize="30%">
+          <main className="h-full overflow-auto">
+            <Outlet />
+          </main>
+        </ResizablePanel>
+      )}
+      {chat.isOpen && (
+        <>
+          {!fullWidth && <ResizableHandle withHandle />}
+          <ResizablePanel id="chat" defaultSize="30%" minSize="20%">
+            <aside aria-label="Chat pane" className="flex h-full flex-col bg-card">
+              <div className="flex justify-end border-b p-1">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={expanded ? "Restore chat pane" : "Expand chat pane"}
+                  onClick={() => setExpanded(!expanded)}
+                >
+                  {expanded ? <Minimize2 /> : <Maximize2 />}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label="Close chat pane"
+                  onClick={() => {
+                    setExpanded(false);
+                    chat.close();
+                  }}
+                >
+                  <X />
+                </Button>
+              </div>
+              <div className="min-h-0 flex-1 overflow-auto">
+                <ChatPanel />
+              </div>
+            </aside>
+          </ResizablePanel>
+        </>
+      )}
+    </ResizablePanelGroup>
+  );
+}
+
+export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSourceFactory }) {
+  useSSE(eventSourceFactory);
+  const meta = useMeta();
+  const chat = useChatDock();
+  const search = useSearchDialog();
+  const chatRoute = useLocation({ select: (location) => location.pathname === "/chat" });
+
+  const [desktop, setDesktop] = useState(
+    () => window.matchMedia?.("(min-width: 768px)").matches ?? true,
+  );
+
+  useEffect(() => {
+    const media = window.matchMedia?.("(min-width: 768px)");
+
+    const change = () => setDesktop(media.matches);
+    media?.addEventListener("change", change);
+
+    return () => media?.removeEventListener("change", change);
+  }, []);
+
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) {
+        return;
+      }
+
+      if (event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        search.open();
+      }
+
+      if (event.key.toLowerCase() === "j") {
+        event.preventDefault();
+        chat.toggle();
+      }
+    };
+
+    window.addEventListener("keydown", keydown);
+
+    return () => window.removeEventListener("keydown", keydown);
+  }, [chat, search]);
+
+  return (
+    <div className="flex h-dvh flex-col overflow-hidden">
+      <TopBar meta={meta.data} />
+      {meta.data && <ConflictBanner sync={meta.data.sync} />}
+      <div className="flex min-h-0 flex-1">
+        {desktop && <LeftNav meta={meta.data} />}
+        <div className="min-w-0 flex-1">
+          <MetaState>
+            {desktop && !chatRoute ? (
+              <ChatPane />
+            ) : (
+              <main className="h-full overflow-auto">
+                <Outlet />
+              </main>
+            )}
+          </MetaState>
+        </div>
+      </div>
+      <BottomTabs />
+      <SearchDialog />
+    </div>
+  );
+}

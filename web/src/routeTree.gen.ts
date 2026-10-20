@@ -10,33 +10,128 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as BrowseRouteImport } from './routes/browse'
+import { Route as ChatRouteImport } from './routes/chat'
+import { Route as GraphRouteImport } from './routes/graph'
+import { Route as NotesRouteImport } from './routes/notes'
+import { Route as ProblemsRouteImport } from './routes/problems'
+import { Route as CNameRouteImport } from './routes/c.$name'
+import { Route as ItemsSplatRouteImport } from './routes/items.$'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BrowseRoute = BrowseRouteImport.update({
+  id: '/browse',
+  path: '/browse',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ChatRoute = ChatRouteImport.update({
+  id: '/chat',
+  path: '/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const GraphRoute = GraphRouteImport.update({
+  id: '/graph',
+  path: '/graph',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NotesRoute = NotesRouteImport.update({
+  id: '/notes',
+  path: '/notes',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ProblemsRoute = ProblemsRouteImport.update({
+  id: '/problems',
+  path: '/problems',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CNameRoute = CNameRouteImport.update({
+  id: '/c/$name',
+  path: '/c/$name',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ItemsSplatRoute = ItemsSplatRouteImport.update({
+  id: '/items/$',
+  path: '/items/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/browse': typeof BrowseRoute
+  '/chat': typeof ChatRoute
+  '/graph': typeof GraphRoute
+  '/notes': typeof NotesRoute
+  '/problems': typeof ProblemsRoute
+  '/c/$name': typeof CNameRoute
+  '/items/$': typeof ItemsSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/browse': typeof BrowseRoute
+  '/chat': typeof ChatRoute
+  '/graph': typeof GraphRoute
+  '/notes': typeof NotesRoute
+  '/problems': typeof ProblemsRoute
+  '/c/$name': typeof CNameRoute
+  '/items/$': typeof ItemsSplatRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/browse': typeof BrowseRoute
+  '/chat': typeof ChatRoute
+  '/graph': typeof GraphRoute
+  '/notes': typeof NotesRoute
+  '/problems': typeof ProblemsRoute
+  '/c/$name': typeof CNameRoute
+  '/items/$': typeof ItemsSplatRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/'
+  fullPaths:
+    | '/'
+    | '/browse'
+    | '/chat'
+    | '/graph'
+    | '/notes'
+    | '/problems'
+    | '/c/$name'
+    | '/items/$'
   fileRoutesByTo: FileRoutesByTo
-  to: '/'
-  id: '__root__' | '/'
+  to:
+    | '/'
+    | '/browse'
+    | '/chat'
+    | '/graph'
+    | '/notes'
+    | '/problems'
+    | '/c/$name'
+    | '/items/$'
+  id:
+    | '__root__'
+    | '/'
+    | '/browse'
+    | '/chat'
+    | '/graph'
+    | '/notes'
+    | '/problems'
+    | '/c/$name'
+    | '/items/$'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  BrowseRoute: typeof BrowseRoute
+  ChatRoute: typeof ChatRoute
+  GraphRoute: typeof GraphRoute
+  NotesRoute: typeof NotesRoute
+  ProblemsRoute: typeof ProblemsRoute
+  CNameRoute: typeof CNameRoute
+  ItemsSplatRoute: typeof ItemsSplatRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -48,11 +143,67 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/browse': {
+      id: '/browse'
+      path: '/browse'
+      fullPath: '/browse'
+      preLoaderRoute: typeof BrowseRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/chat': {
+      id: '/chat'
+      path: '/chat'
+      fullPath: '/chat'
+      preLoaderRoute: typeof ChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/graph': {
+      id: '/graph'
+      path: '/graph'
+      fullPath: '/graph'
+      preLoaderRoute: typeof GraphRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/notes': {
+      id: '/notes'
+      path: '/notes'
+      fullPath: '/notes'
+      preLoaderRoute: typeof NotesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/problems': {
+      id: '/problems'
+      path: '/problems'
+      fullPath: '/problems'
+      preLoaderRoute: typeof ProblemsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/c/$name': {
+      id: '/c/$name'
+      path: '/c/$name'
+      fullPath: '/c/$name'
+      preLoaderRoute: typeof CNameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/items/$': {
+      id: '/items/$'
+      path: '/items/$'
+      fullPath: '/items/$'
+      preLoaderRoute: typeof ItemsSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  BrowseRoute: BrowseRoute,
+  ChatRoute: ChatRoute,
+  GraphRoute: GraphRoute,
+  NotesRoute: NotesRoute,
+  ProblemsRoute: ProblemsRoute,
+  CNameRoute: CNameRoute,
+  ItemsSplatRoute: ItemsSplatRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
