@@ -88,9 +88,12 @@ appears in any response, and the private files return 404.
   pushed): 401 without the `Tailscale-User-Login` header, 200 with it, container healthy, runs as the
   host uid, Claude Code 2.1.304 and codex 0.163.0 inside, a stray edit committed as `external:` with the
   owner's identity.
+- The integrated image also passed a fresh synthetic-vault smoke test: access header enforcement,
+  SQLite persistence, direct write and exact Undo, configured git identity, non-root execution and a
+  clean vault afterward. Built with the host's uid/gid (1001 here) so mounted data stays writable.
 - Part two (deploying to the VPS) waits for the owner's go-ahead.
 
-## Phase 4 — direct edits (in progress)
+## Phase 4 — direct edits
 
 - Server operations merged and pushed: validated `setField`, `createItem` and `writeSource`, stale-hash
   refusal, atomic replacement with mode preservation, rollback on commit failure, and one app commit per
@@ -100,4 +103,11 @@ appears in any response, and the private files return 404.
 - `e2e/write-flow.spec.ts` checks create, set-field, stale-hash refusal, source save, graph visibility and
   exact Undo through the real HTTP server with the item page open. Together with the disk-update test,
   all four Playwright cases pass on desktop and a 390 px phone; updates stay within 2 seconds.
-- Direct editing controls and their browser verification are being completed separately.
+- Direct editing controls integrated: typed inline properties, links and lists, required-field creation,
+  CodeMirror source editing, board/calendar moves, task checkboxes and quick add, History and Recent
+  changes Undo. Open editors retain their initial hash and draft across live index updates.
+- Browser verification on desktop and a 390 px phone covered creation, inline rename, source save and
+  Undo, task completion and quick add, a keyboard board move and the calendar's mobile date action.
+  Each accepted operation produced one commit and appeared through the API. Removed a duplicate Done
+  column; dialog and sheet close controls now have 44 px targets, measured in the phone layout.
+- Final integrated formatting, lint and type checks passed; all 781 tests passed across 65 files.

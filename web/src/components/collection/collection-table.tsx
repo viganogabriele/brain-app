@@ -44,7 +44,9 @@ export function CollectionTable({
   onSort: (sort: string) => void;
   targets?: GraphNode[];
 }) {
-  const fields = collection.fields.filter((field) => field.name !== collection.titleField);
+  const fields = collection.fields.filter(
+    (field) => field.name !== collection.titleField && field.name !== collection.doneField,
+  );
 
   const columns = [
     ...(collection.doneField ? [{ name: "done", label: "Done" }] : []),
