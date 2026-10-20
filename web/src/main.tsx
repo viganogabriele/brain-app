@@ -5,6 +5,7 @@ import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { registerServiceWorker } from "./lib/pwa.ts";
 import { routeTree } from "./routeTree.gen.ts";
 
 const queryClient = new QueryClient({
@@ -30,3 +31,5 @@ if (root) {
     </StrictMode>,
   );
 }
+
+void registerServiceWorker();

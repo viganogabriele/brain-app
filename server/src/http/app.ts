@@ -13,7 +13,9 @@ import type { VaultIndex } from "../index/vault-index.ts";
 import type { EventHub } from "../events/hub.ts";
 import type { readLog } from "../git/log.ts";
 import type { SyncStatusSource } from "../sync/status.ts";
+import { access } from "./access.ts";
 import { apiError } from "./errors.ts";
+import { health } from "./routes/health.ts";
 import { changes } from "./routes/changes.ts";
 import { eventsHandler } from "./sse.ts";
 
@@ -24,6 +26,8 @@ export interface AppDeps {
   sync: SyncStatusSource;
   readLog: typeof readLog;
   now?: () => Date;
+  /** Registers further `/api` routes (chat, operations) before the catch-all. */
+  register?: (app: Hono) => void;
 }
 
 function itemPath(raw: string): string | null {
@@ -51,6 +55,11 @@ export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
   const { index, config } = deps;
   app.onError((_, c) => c.json(apiError("internal", "Internal server error"), 500));
+  app.use("*", access(config.allowedUser));
+  app.get(
+    "/api/health",
+    health(() => index.version),
+  );
   app.use("/api/*", async (c, next) => {
     if (!PrivateQuerySchema.safeParse(c.req.query()).success)
       return c.json(apiError("bad-request", "Invalid query"), 400);
@@ -136,6 +145,7 @@ export function createApp(deps: AppDeps): Hono {
     );
   });
   app.get("/api/events", eventsHandler(deps));
+  deps.register?.(app);
   app.all("/api/*", (c) => c.json(apiError("not-found", "Route not found"), 404));
   app.all("/api", (c) => c.json(apiError("not-found", "Route not found"), 404));
 
