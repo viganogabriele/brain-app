@@ -25,7 +25,7 @@ the JSON schema (stdlib only), one problem per line starting with the path (summ
 `python3 tools/brain.py check` reports the same 9 pre-existing problems as before the change. The owner
 merges it.
 
-## Phase 1 — index and read-only dashboard (in progress)
+## Phase 1 — index and read-only dashboard
 
 Merged slices (each reviewed in full, squashed into one commit, suite green after merge):
 
@@ -44,3 +44,13 @@ Merged slices (each reviewed in full, squashed into one commit, suite green afte
   Integration fixes by the lead: `erasableSyntaxOnly` (the server runs on Node's type stripping), a check
   command that prints problems and exits 1 is not a failed check, queries stay fresh until SSE invalidates
   them, `useNotes`, `useServerEvents`, a declared `title`/`name` field is the title field.
+- `read-api` (sent back once: it added a second, response-level redaction that rewrote private slugs inside
+  public prose; removed, privacy stays in the index views plus commit-list filtering).
+
+**Done when — checked for real.** `e2e/live-update.spec.ts` (Playwright, real server and Vite, fresh copy
+of the example vault): an edit made on disk shows on the open item page within 2 seconds without a reload,
+on desktop and on a 390 px phone. Screenshots of every screen at both sizes reviewed by the lead; six
+polish items went to a `web-polish` slice.
+**Against a copy of the real vault** (temp dir, never the original): every read route returns 200; the
+index opens in ~250 ms; six collections, 11 notes; with private mode off no private slug or `[private]` line
+appears in any response, and the private files return 404.
