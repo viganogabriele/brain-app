@@ -12,9 +12,7 @@ the stub `ChatPanel`.
 SPEC §4 (all), §5.1 (layout), §5.9. `docs/design.md` (Chat). `docs/decisions.md`. Contracts:
 `shared/src/chat.ts`, `shared/src/api.ts` (chat routes, `SendMessageRequest`, `UpdateThreadRequest`,
 `UndoRequest`), `shared/src/events.ts` (`run`, `run-text`, `run-tool`, `message`). Web code you use but do not
-change: `web/src/lib/api.ts`, `web/src/lib/queries.ts`, `web/src/lib/sse.ts` (extend it only through the
-hook it exposes for extra event handlers; if it has none, say so and the lead adds it),
-`web/src/lib/chat-dock.tsx` (draft, attachments, open state), `web/src/components/markdown/*` (the
+change: `web/src/lib/api.ts`, `web/src/lib/queries.ts`, `web/src/lib/sse.ts` (subscribe to chat events with `useServerEvents(listener)`), `web/src/lib/chat-dock.tsx` (draft, attachments, open state), `web/src/components/markdown/*` (the
 renderer with wikilinks), `web/src/components/shell/*` (where the pane is mounted), `web/src/components/ui/*`.
 
 ## You own
