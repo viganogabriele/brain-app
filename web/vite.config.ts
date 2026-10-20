@@ -5,8 +5,12 @@ import { defineConfig } from "vite-plus";
 
 const apiTarget = `http://127.0.0.1:${process.env.PORT ?? "3000"}`;
 
-export default defineConfig({
-  plugins: [tanstackRouter({ target: "react", autoCodeSplitting: true }), react(), tailwindcss()],
+export default defineConfig(({ mode }) => ({
+  plugins: [
+    tanstackRouter({ target: "react", autoCodeSplitting: mode !== "test" }),
+    react(),
+    tailwindcss(),
+  ],
   resolve: { alias: { "@": `${import.meta.dirname}/src` } },
   server: {
     port: 5173,
@@ -18,4 +22,4 @@ export default defineConfig({
     include: ["test/**/*.test.{ts,tsx}", "src/**/*.test.{ts,tsx}"],
     environment: "jsdom",
   },
-});
+}));

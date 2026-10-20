@@ -273,6 +273,31 @@ export class GitQueue implements SyncStatusSource {
     });
   }
 
+  squashWorktree(worktree: string, message: string): Promise<string | null> {
+    return this.run("squash worktree", async () => {
+      this.assertWritable();
+
+      const base = (
+        await this.checked(worktree, ["merge-base", await this.head(this.root), "HEAD"])
+      ).trim();
+
+      const count = Number(
+        (await this.checked(worktree, ["rev-list", "--count", `${base}..HEAD`])).trim(),
+      );
+
+      if (count < 1) return null;
+      await this.checked(worktree, ["reset", "--soft", base]);
+      const staged = await this.execute(worktree, ["diff", "--cached", "--quiet"]);
+
+      if (staged.code === 0) return null;
+
+      if (staged.code !== 1) throw failure(staged);
+      await this.checked(worktree, ["commit", "--cleanup=verbatim", "-m", message]);
+
+      return this.head(worktree);
+    });
+  }
+
   fastForward(branch: string): Promise<string> {
     return this.run("fast forward", async () => {
       this.assertWritable();

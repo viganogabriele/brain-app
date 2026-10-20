@@ -113,6 +113,7 @@ export class VaultIndex {
   private readonly listeners = new Set<(change: IndexChange) => void>();
   private checkTimer: ReturnType<typeof setTimeout> | undefined;
   private checkGeneration = 0;
+  private checkRunning: Promise<void> | null = null;
   private closed = false;
   private pending: Promise<IndexChange | null> = Promise.resolve(null);
   private readonly runner: CheckRunner;
@@ -296,10 +297,23 @@ export class VaultIndex {
       this.listeners.delete(listener);
     };
   }
+  /** Resolves once no check run is scheduled or running (a scheduled one is started at once). */
+  async settled(): Promise<void> {
+    while (this.checkTimer !== undefined || this.checkRunning) {
+      if (this.checkTimer !== undefined) {
+        clearTimeout(this.checkTimer);
+        this.checkTimer = undefined;
+        this.startCheck();
+      }
+
+      await this.checkRunning;
+    }
+  }
   close() {
     this.closed = true;
     this.checkGeneration += 1;
     clearTimeout(this.checkTimer);
+    this.checkTimer = undefined;
     this.listeners.clear();
   }
   private async scan() {
@@ -434,12 +448,21 @@ export class VaultIndex {
   }
   private scheduleCheck() {
     clearTimeout(this.checkTimer);
+    this.checkTimer = undefined;
 
     if (!this.model.check || this.closed) return;
     this.checkTimer = setTimeout(() => {
-      void this.runCheck();
+      this.checkTimer = undefined;
+      this.startCheck();
     }, this.options.checkDebounceMs ?? 1000);
     this.checkTimer.unref();
+  }
+  private startCheck() {
+    const running = this.runCheck().finally(() => {
+      if (this.checkRunning === running) this.checkRunning = null;
+    });
+
+    this.checkRunning = running;
   }
   private async runCheck() {
     const command = this.model.check;
