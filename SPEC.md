@@ -8,7 +8,8 @@ vault: it reads the folders, the frontmatter and the links it finds.
 This document is the single source for what the app is and how it is built. Anyone (human or agent)
 building it reads this first.
 
-Status: v2, 2026-10-20. Replaces v1 (domain-specific dashboard). Nothing is built yet.
+Status: v2, 2026-10-20. Replaces v1 (domain-specific dashboard).
+Implementation and verification status: [`docs/progress.md`](docs/progress.md).
 
 ---
 
