@@ -279,12 +279,9 @@ describe("item page", () => {
     expect(within(history).getByText("app")).toBeTruthy();
     expect(within(history).getByText("Update book")).toBeTruthy();
     expect(within(history).getByText("1 day ago")).toBeTruthy();
-    expect(within(history).getByRole("button", { name: "Undo" }).hasAttribute("disabled")).toBe(
-      true,
-    );
-    expect(within(history).getByRole("button", { name: "Undo" }).getAttribute("title")).toBe(
-      "Phase 2",
-    );
+    expect(
+      within(history).getByRole("button", { name: "Undo Update book" }).hasAttribute("disabled"),
+    ).toBe(false);
   });
 
   it("prefills Fix and Ask with the item attached and opens chat", async () => {

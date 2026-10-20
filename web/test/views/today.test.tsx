@@ -24,7 +24,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("groups overdue days first, prefills Ask, renders commits and disables writes", async () => {
+it("groups overdue days first, prefills Ask, and enables task, quick add, and undo controls", async () => {
   const first = items[0];
   const second = items[1];
 
@@ -74,9 +74,9 @@ it("groups overdue days first, prefills Ask, renders commits and disables writes
   expect(
     within(agenda)
       .getAllByRole("checkbox")
-      .every((checkbox) => checkbox.hasAttribute("disabled")),
+      .every((checkbox) => !checkbox.hasAttribute("disabled")),
   ).toBe(true);
-  expect(screen.getByRole("textbox", { name: "Quick add" }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("textbox", { name: "Quick add" }).hasAttribute("disabled")).toBe(false);
   expect(screen.getByRole("link", { name: "2 problems" }).getAttribute("href")).toBe("/problems");
   const stale = screen.getByRole("region", { name: "Getting stale" });
   expect(within(stale).getByText("4 months ago")).toBeTruthy();
@@ -89,9 +89,9 @@ it("groups overdue days first, prefills Ask, renders commits and disables writes
   expect(within(changes).getByText("app")).toBeTruthy();
   expect(within(changes).getByText("Adjust a caption")).toBeTruthy();
   expect(within(changes).getByText(first.path).parentElement?.className).toContain("font-mono");
-  expect(within(changes).getByRole("button", { name: "Undo" }).getAttribute("title")).toBe(
-    "Phase 2",
-  );
+  expect(
+    within(changes).getByRole("button", { name: "Undo Adjust a caption" }).hasAttribute("disabled"),
+  ).toBe(false);
   expect(fetcher.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
 });
 

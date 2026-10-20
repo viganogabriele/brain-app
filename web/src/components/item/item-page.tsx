@@ -15,6 +15,9 @@ import { Markdown, type MarkdownProps } from "../markdown/markdown.tsx";
 import { Badge } from "../ui/badge.tsx";
 import { Button } from "../ui/button.tsx";
 import { PropertyValue } from "./property-value.tsx";
+import { PropertyField } from "../edit/property-field.tsx";
+import { UndoButton } from "../edit/undo-button.tsx";
+import { SourceEditor } from "../edit/source-editor.tsx";
 
 function CollectionBadge({ collection }: { collection?: Collection }) {
   return (
@@ -228,9 +231,7 @@ export function ItemPage({ path }: { path: string }) {
           <Button variant="outline" disabled={copying} onClick={() => void copyContext()}>
             Copy as context
           </Button>
-          <Button variant="ghost" disabled title="Phase 2">
-            Edit source
-          </Button>
+          <SourceEditor item={item} />
         </div>
       </header>
       <section
@@ -246,10 +247,11 @@ export function ItemPage({ path }: { path: string }) {
               <div key={name} className="space-y-1">
                 <dt className="font-mono text-sm text-muted-foreground">{name}</dt>
                 <dd>
-                  <PropertyValue
-                    label={name}
+                  <PropertyField
+                    item={item}
+                    name={name}
+                    def={collection?.fields.find((field) => field.name === name)}
                     value={item.fields[name]}
-                    type={collection?.fields.find((field) => field.name === name)?.type}
                     today={today}
                     resolve={resolve}
                   />
@@ -355,11 +357,9 @@ export function ItemPage({ path }: { path: string }) {
               >
                 {relativeAge(commit.date.slice(0, 10), today)}
               </time>
-              <span title="Phase 2" tabIndex={0} className="ml-2 inline-flex">
-                <Button variant="ghost" disabled title="Phase 2">
-                  Undo
-                </Button>
-              </span>
+              {commit.undoable && (
+                <UndoButton commit={commit.hash} label={`Undo ${commit.subject}`} />
+              )}
             </li>
           ))}
         </ul>

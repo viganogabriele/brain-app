@@ -151,11 +151,17 @@ export function mount(content: ReactNode) {
   });
 
   return render(
-    <PrivateModeProvider>
-      <ChatDockProvider>
-        <RouterProvider router={router} />
-      </ChatDockProvider>
-    </PrivateModeProvider>,
+    <QueryClientProvider
+      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+    >
+      <ApiProvider fetch={async (input) => fetchFixture(input)}>
+        <PrivateModeProvider>
+          <ChatDockProvider>
+            <RouterProvider router={router} />
+          </ChatDockProvider>
+        </PrivateModeProvider>
+      </ApiProvider>
+    </QueryClientProvider>,
   );
 }
 

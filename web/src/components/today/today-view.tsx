@@ -1,14 +1,18 @@
 import type { Collection, Today } from "@brain/shared";
-import { Link } from "@tanstack/react-router";
-import { useState } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
 
 import { useChatDock } from "../../lib/chat-dock.tsx";
 import { collectionDotClass } from "../../lib/collections.ts";
 import { formatDay, relativeAge } from "../../lib/format.ts";
+import { useCreateItem } from "../../lib/ops.ts";
 import { useAgenda } from "../../lib/queries.ts";
 import { MonthCalendar, monthBounds } from "../collection/calendar.tsx";
 import { ItemTitle } from "../collection/item-card.tsx";
 import { ReadState } from "../collection/read-state.tsx";
+import { TaskCheckbox } from "../edit/task-checkbox.tsx";
+import { UndoButton } from "../edit/undo-button.tsx";
 import { Badge } from "../ui/badge.tsx";
 
 function TodayCalendar({ today, collections }: { today: string; collections: Collection[] }) {
@@ -38,14 +42,76 @@ function TodayCalendar({ today, collections }: { today: string; collections: Col
   );
 }
 
+export function QuickAdd({
+  collection,
+  onOpen,
+}: {
+  collection: Collection;
+  onOpen: (path: string) => void;
+}) {
+  const [title, setTitle] = useState("");
+  const create = useCreateItem();
+  const titleField = collection.titleField ?? "title";
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+
+    const text = title.trim();
+
+    if (text === "" || create.isPending) return;
+
+    create.mutate(
+      { collection: collection.name, fields: { [titleField]: text } },
+      {
+        onSuccess: (result) => {
+          setTitle("");
+          const path = result.path;
+
+          toast.success(`Added ${text}`, {
+            action: path
+              ? {
+                  label: "Open",
+                  onClick: () => onOpen(path),
+                }
+              : undefined,
+          });
+        },
+      },
+    );
+  }
+
+  return (
+    <form className="flex items-center gap-2" onSubmit={submit}>
+      <input
+        type="text"
+        className="min-h-11 w-full rounded-md border border-input bg-muted px-3 text-sm"
+        aria-label="Quick add"
+        aria-busy={create.isPending}
+        placeholder="Add a task…"
+        value={title}
+        onChange={(event) => setTitle(event.target.value)}
+      />
+      <button
+        type="submit"
+        className="min-h-11 min-w-11 rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+        disabled={create.isPending || title.trim() === ""}
+      >
+        Add
+      </button>
+    </form>
+  );
+}
+
 export function TodayView({ data, collections }: { data: Today; collections: Collection[] }) {
   const chat = useChatDock();
+  const navigate = useNavigate();
 
   const entries = data.agenda
     .filter((entry) => !entry.done)
     .toSorted((a, b) => Number(b.overdue) - Number(a.overdue) || a.day.localeCompare(b.day));
 
   const days = [...new Set(entries.map((entry) => entry.day))];
+  const quickAdd = collections.find((candidate) => candidate.name === data.quickAddCollection);
 
   return (
     <div className="space-y-4 p-4">
@@ -80,11 +146,11 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
                       className="flex items-center gap-2 border-b py-1"
                     >
                       {collection?.doneField && (
-                        <input
-                          type="checkbox"
-                          disabled
+                        <TaskCheckbox
+                          item={entry.item}
+                          field={collection.doneField}
                           checked={entry.done}
-                          aria-label={`Done: ${entry.item.title}`}
+                          label={`Done: ${entry.item.title}`}
                         />
                       )}
                       <span
@@ -107,18 +173,11 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
           {entries.length === 0 && (
             <p className="text-sm text-muted-foreground">Nothing due or upcoming.</p>
           )}
-          {data.quickAddCollection && (
-            <label className="block text-sm text-subtle-foreground">
-              Coming with direct edits
-              <input
-                type="text"
-                className="min-h-11 w-full rounded-md border border-input bg-muted px-3 text-sm disabled:opacity-50"
-                disabled
-                aria-label="Quick add"
-                placeholder="Add a task…"
-                title="Coming with direct edits"
-              />
-            </label>
+          {quickAdd && (
+            <QuickAdd
+              collection={quickAdd}
+              onOpen={(path) => void navigate({ to: "/items/$", params: { _splat: path } })}
+            />
           )}
         </section>
         <section aria-label="Getting stale" className="space-y-3 rounded-lg border bg-card p-4">
@@ -188,17 +247,8 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
                   >
                     {relativeAge(commit.date.slice(0, 10), data.today)}
                   </time>
-                  {(commit.origin === "app" || commit.origin === "agent") && (
-                    <span title="Phase 2">
-                      <button
-                        type="button"
-                        className="min-h-11 min-w-11 rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2 aria-pressed:bg-muted disabled:opacity-50"
-                        disabled
-                        title="Phase 2"
-                      >
-                        Undo
-                      </button>
-                    </span>
+                  {commit.undoable && (
+                    <UndoButton commit={commit.hash} label={`Undo ${commit.subject}`} />
                   )}
                 </div>
               </li>

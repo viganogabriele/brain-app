@@ -1,5 +1,6 @@
 import type { Collection } from "@brain/shared";
 import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic";
+import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { collectionTextClass } from "../../lib/collections.ts";
@@ -13,6 +14,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "../ui/sheet.tsx";
+import { NewItemDialog } from "../edit/new-item-dialog.tsx";
 import { CollectionCalendar } from "./calendar.tsx";
 import { CollectionBoard } from "./collection-board.tsx";
 import { CollectionTable } from "./collection-table.tsx";
@@ -35,6 +37,7 @@ export function CollectionView({
   onSearch: (search: CollectionSearch) => void;
 }) {
   const query = useCollectionItems(collection.name);
+  const navigate = useNavigate();
   const graph = useGraph();
   const [text, setText] = useState("");
   const items = query.data ?? [];
@@ -192,17 +195,10 @@ export function CollectionView({
             </div>
           </SheetContent>
         </Sheet>
-        <span title="Coming with direct edits">
-          <button
-            type="button"
-            className="min-h-11 min-w-11 rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2 aria-pressed:bg-muted disabled:opacity-50"
-            aria-label="New item"
-            disabled
-          >
-            <span aria-hidden="true">+</span>
-            <span className="hidden md:inline"> New</span>
-          </button>
-        </span>
+        <NewItemDialog
+          collection={collection}
+          onCreated={(path) => void navigate({ to: "/items/$", params: { _splat: path } })}
+        />
       </div>
       <ReadState
         pending={query.isPending}

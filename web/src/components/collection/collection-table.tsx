@@ -3,6 +3,7 @@ import type { Collection, GraphNode, ItemSummary } from "@brain/shared";
 import { FieldValueView, isNumber } from "../fields/field-value-view.tsx";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "../ui/table.tsx";
 import { ItemCard, ItemTitle } from "./item-card.tsx";
+import { TaskCheckbox } from "../edit/task-checkbox.tsx";
 
 const widths = [
   "w-0",
@@ -46,6 +47,7 @@ export function CollectionTable({
   const fields = collection.fields.filter((field) => field.name !== collection.titleField);
 
   const columns = [
+    ...(collection.doneField ? [{ name: "done", label: "Done" }] : []),
     { name: "title", label: collection.titleField ?? "Title" },
     ...fields.map((field) => ({ name: field.name, label: field.name })),
   ];
@@ -96,6 +98,16 @@ export function CollectionTable({
           <TableBody>
             {items.map((item) => (
               <TableRow key={item.path}>
+                {collection.doneField && (
+                  <TableCell>
+                    <TaskCheckbox
+                      item={item}
+                      field={collection.doneField}
+                      checked={item.fields[collection.doneField] === true}
+                      label={`Done: ${item.title}`}
+                    />
+                  </TableCell>
+                )}
                 <TableCell>
                   <ItemTitle item={item} />
                   <div className="font-mono text-xs text-muted-foreground">{item.slug}</div>

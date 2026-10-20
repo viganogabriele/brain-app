@@ -1,8 +1,10 @@
 import type { Collection, GraphNode, ItemSummary } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
-import { GripVertical, LockKeyhole } from "lucide-react";
+import { LockKeyhole } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { FieldValueView } from "../fields/field-value-view.tsx";
+import { TaskCheckbox } from "../edit/task-checkbox.tsx";
 
 export function ItemTitle({ item }: { item: ItemSummary }) {
   return (
@@ -22,21 +24,26 @@ export function ItemCard({
   collection,
   today,
   targets,
-  grip = false,
+  handle,
 }: {
   item: ItemSummary;
   collection: Collection;
   today: string;
   targets?: GraphNode[];
-  grip?: boolean;
+  handle?: ReactNode;
 }) {
+  const doneField = collection.doneField;
+
   return (
     <article className="rounded-lg border bg-card p-3">
-      <div className="flex items-center gap-2">
-        {grip && (
-          <GripVertical
-            className="size-4 text-muted-foreground"
-            aria-label="Drag coming with direct edits"
+      <div className="flex items-center gap-1">
+        {handle}
+        {doneField && (
+          <TaskCheckbox
+            item={item}
+            field={doneField}
+            checked={item.fields[doneField] === true}
+            label={`Done: ${item.title}`}
           />
         )}
         <ItemTitle item={item} />
@@ -45,7 +52,7 @@ export function ItemCard({
         {collection.summary.map((name) => {
           const field = collection.fields.find((candidate) => candidate.name === name);
 
-          return field ? (
+          return field && name !== doneField ? (
             <div className="flex flex-wrap gap-2" key={name}>
               <dt className="font-mono">{name}</dt>
               <dd>
