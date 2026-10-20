@@ -1,0 +1,25 @@
+{
+  "name": "@brain/server",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vpx --watch src/main.ts",
+    "build": "vp pack"
+  },
+  "dependencies": {
+    "@brain/shared": "workspace:*",
+    "@hono/node-server": "^2.1.5",
+    "better-sqlite3": "^13.0.3",
+    "chokidar": "^5.0.0",
+    "hono": "^4.13.13",
+    "minisearch": "^7.2.0",
+    "picomatch": "^4.0.7",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/picomatch": "^4.0.3",
+    "vite-plus": "1.3.0"
+  }
+}

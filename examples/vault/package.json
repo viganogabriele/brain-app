@@ -1,0 +1,5 @@
+{
+  "name": "@brain/example-vault",
+  "private": true,
+  "description": "Synthetic vault for brain-app tests and the demo. Not real data."
+}

@@ -1,0 +1,50 @@
+{
+  "collections": {
+    "contacts": {
+      "label": "Contacts",
+      "icon": "users",
+      "color": "teal",
+      "title": "name",
+      "summary": ["role", "company"],
+      "fields": {
+        "name": { "required": true },
+        "last_seen": { "type": "date", "stale_after_days": 60, "agenda": false },
+        "private": { "type": "boolean" }
+      },
+      "views": [{ "type": "table", "sort": "-last_seen" }]
+    },
+    "gatherings": {
+      "icon": "calendar-days",
+      "summary": ["date", "kind"],
+      "fields": {
+        "date": { "type": "date", "required": true },
+        "kind": { "type": "enum", "values": ["meetup", "workshop", "conference"], "required": true }
+      },
+      "views": [{ "type": "table", "sort": "-date" }, { "type": "calendar", "field": "date" }]
+    },
+    "books": {
+      "folder": "reading/books",
+      "icon": "book-open",
+      "summary": ["author", "status"],
+      "fields": {
+        "status": { "type": "enum", "values": ["want", "reading", "finished"], "required": true },
+        "finished": { "type": "date", "agenda": false }
+      },
+      "views": [{ "type": "board", "group_by": "status" }, { "type": "table" }]
+    },
+    "tasks": {
+      "done": "done",
+      "fields": {
+        "title": { "required": true },
+        "due": { "type": "date" },
+        "done": { "type": "boolean" }
+      },
+      "views": [{ "type": "table", "sort": "due" }]
+    }
+  },
+  "order": ["tasks", "contacts", "gatherings", "books"],
+  "ignore": ["tools/**"],
+  "private": ["journal/diary.md"],
+  "readonly": ["notes/manifesto.md"],
+  "check": "python3 tools/check.py"
+}

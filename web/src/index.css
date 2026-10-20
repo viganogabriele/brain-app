@@ -1,0 +1,102 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/jetbrains-mono";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Design tokens: SPEC §5.9. Dark theme only in v1; every colour is a variable so a light theme can follow. */
+:root {
+  --radius: 12px;
+  --background: #060708;
+  --foreground: #e6e8eb;
+  --card: #0f1114;
+  --card-foreground: #e6e8eb;
+  --popover: #13161b;
+  --popover-foreground: #e6e8eb;
+  --primary: #b6f25c;
+  --primary-foreground: #060708;
+  --secondary: #13161b;
+  --secondary-foreground: #e6e8eb;
+  --muted: #13161b;
+  --muted-foreground: #8b919b;
+  --subtle-foreground: #a7adb6;
+  --accent: #13161b;
+  --accent-foreground: #e6e8eb;
+  --destructive: #fb7185;
+  --destructive-foreground: #060708;
+  --warning: #fbbf24;
+  --border: #1e2128;
+  --input: #2c3038;
+  --ring: #b6f25c;
+  --collection-teal: #2dd4bf;
+  --collection-blue: #60a5fa;
+  --collection-violet: #a78bfa;
+  --collection-pink: #f472b6;
+  --collection-amber: #fbbf24;
+  --collection-lime: #b6f25c;
+  --collection-white: #e6e8eb;
+}
+
+@theme inline {
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: var(--radius);
+  --radius-xl: 16px;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-warning: var(--warning);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-collection-teal: var(--collection-teal);
+  --color-collection-blue: var(--collection-blue);
+  --color-collection-violet: var(--collection-violet);
+  --color-collection-pink: var(--collection-pink);
+  --color-collection-amber: var(--collection-amber);
+  --color-collection-lime: var(--collection-lime);
+  --color-collection-white: var(--collection-white);
+}
+
+/* Sonner reads these variables from its container. */
+[data-sonner-toaster] {
+  --normal-bg: var(--popover);
+  --normal-text: var(--popover-foreground);
+  --normal-border: var(--border);
+  --border-radius: var(--radius);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+}
