@@ -20,6 +20,7 @@ export const queryKeys = {
   meta: (isPrivate = false) => ["meta", { private: isPrivate }] as const,
   collectionItems: (name: string, isPrivate = false) =>
     ["collectionItems", name, { private: isPrivate }] as const,
+  notes: (isPrivate = false) => ["notes", { private: isPrivate }] as const,
   item: (path: string, isPrivate = false) => ["item", path, { private: isPrivate }] as const,
   today: (isPrivate = false) => ["today", { private: isPrivate }] as const,
   agenda: (from: string, to: string, isPrivate = false) =>
@@ -81,6 +82,12 @@ export function useCollectionItems(name: string) {
     `collections/${encodeURIComponent(name)}/items`,
     ItemSummarySchema.array(),
   );
+}
+
+export function useNotes() {
+  const { isPrivate } = usePrivateMode();
+
+  return useRead(queryKeys.notes(isPrivate), "notes", ItemSummarySchema.array());
 }
 
 export function useItem(path: string) {

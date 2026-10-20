@@ -1,4 +1,4 @@
-import { ServerEventSchema, type Meta } from "@brain/shared";
+import { ServerEventSchema, type Meta, type ServerEvent } from "@brain/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
@@ -11,6 +11,27 @@ export interface EventStream {
 }
 
 export type EventSourceFactory = (url: string) => EventStream;
+
+type ServerEventListener = (event: ServerEvent) => void;
+
+const listeners = new Set<ServerEventListener>();
+
+/** Subscribe to every parsed server event (chat runs, messages, …) while the component is mounted. */
+export function useServerEvents(listener: ServerEventListener) {
+  const latest = useRef(listener);
+
+  latest.current = listener;
+
+  useEffect(() => {
+    const forward: ServerEventListener = (event) => latest.current(event);
+
+    listeners.add(forward);
+
+    return () => {
+      listeners.delete(forward);
+    };
+  }, []);
+}
 
 const createEventSource: EventSourceFactory = (url) => new EventSource(url);
 
@@ -40,6 +61,10 @@ export function useSSE(factory: EventSourceFactory = createEventSource) {
       }
 
       const data = event.data;
+
+      for (const listener of listeners) {
+        listener(data);
+      }
 
       if (data.type === "hello") {
         const previous =
