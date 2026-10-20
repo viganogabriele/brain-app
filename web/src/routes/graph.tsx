@@ -1,11 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { z } from "zod";
 
-export const Route = createFileRoute("/graph")({ component: GraphPage });
+import { GraphPage } from "../components/graph/graph-page.tsx";
 
-function GraphPage() {
-  return (
-    <div className="p-4">
-      <h1 className="text-xl font-semibold">Graph</h1>
-    </div>
-  );
+export const Route = createFileRoute("/graph")({
+  validateSearch: z.object({ focus: z.string().optional() }),
+  component: GraphRoute,
+});
+
+function GraphRoute() {
+  const { focus } = Route.useSearch();
+
+  return <GraphPage focus={focus} />;
 }
