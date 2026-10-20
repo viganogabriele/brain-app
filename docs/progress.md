@@ -54,3 +54,27 @@ polish items went to a `web-polish` slice.
 **Against a copy of the real vault** (temp dir, never the original): every read route returns 200; the
 index opens in ~250 ms; six collections, 11 notes; with private mode off no private slug or `[private]` line
 appears in any response, and the private files return 404.
+
+## Phase 2 — write path and chat (in progress)
+
+- `git-queue` (finished on Sonnet after Codex ran out of credits): one serialised queue for every git
+  operation. Lead additions: undoing an already-undone change is refused cleanly (no revert left in
+  progress); a pull now fetches first and only rebases (with `--rebase-merges`) when the remote tip is not
+  already in HEAD — found with a real three-clone test where a conflict the user had merged by hand kept
+  coming back.
+- Real sync test (bare remote, server clone running the app, laptop clone): a laptop push shows through the
+  API within one pull interval (now 30 s, see decisions); a stray edit on the server is committed as
+  `external: <file>` with the owner's identity and pushed; a conflicting edit on both sides aborts the
+  rebase, keeps the server's file, shows `conflict` with the file, and clears after a hand merge.
+- `agent-providers`: verified with real runs of Claude Code and Codex on a copy of the example vault (file
+  tools only, the exact check command allowed, `[[slug]]` in replies).
+- `chat-ui` merged; `agent-runs` in progress.
+
+## Phase 3 — deployment, part one
+
+- `deploy` (Sonnet): Dockerfile, compose, access check, health route, PWA, `docs/deploy.md`.
+- Image built from `main` and run against a copy of the real vault (origin removed, so nothing could be
+  pushed): 401 without the `Tailscale-User-Login` header, 200 with it, container healthy, runs as the
+  host uid, Claude Code 2.1.304 and codex 0.163.0 inside, a stray edit committed as `external:` with the
+  owner's identity.
+- Part two (deploying to the VPS) waits for the owner's go-ahead.
