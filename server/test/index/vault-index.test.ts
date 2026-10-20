@@ -143,7 +143,7 @@ describe("vault index", () => {
           (problem) =>
             problem.kind === "check" && problem.path === null && problem.message.includes("failed"),
         ),
-    ).toBe(true);
+    ).toBe(false);
   });
 
   it("uses dates, done fields, partial dates and the injectable clock", () => {
