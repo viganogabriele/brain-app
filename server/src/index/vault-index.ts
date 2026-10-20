@@ -1,0 +1,466 @@
+import { readFile } from "node:fs/promises";
+import { isAbsolute, join, relative, resolve } from "node:path";
+import { z } from "zod";
+import { todayIn } from "@brain/shared";
+import type { Collection, Graph, ItemDetail, ItemSummary, LinkRef, Problem } from "@brain/shared";
+import { parseBrainSchema, rulesOf } from "../schema/brain-schema.ts";
+import type { BrainSchema } from "../schema/brain-schema.ts";
+import { buildVaultModel } from "../schema/model.ts";
+import { compileRules } from "../vault/globs.ts";
+import { isTemplatePath } from "../vault/read-file.ts";
+import type { VaultFile, VaultModel } from "../vault/types.ts";
+import { agendaEntries, staleEntries, todayEntries } from "./agenda.ts";
+import { createShellCheckRunner } from "./check-runner.ts";
+import type { CheckRunner } from "./check-runner.ts";
+import { linkResolver, resolvedLinks } from "./links.ts";
+import { checkProblems, genericProblems, problem } from "./problems.ts";
+import { readIndexFile, scanIndexFiles } from "./read.ts";
+import { VaultSearch } from "./search.ts";
+import { publicFile, publicRedactor } from "./visibility.ts";
+
+export interface IndexOptions {
+  timezone: string;
+  now?: () => Date;
+  checkRunner?: CheckRunner;
+  checkDebounceMs?: number;
+}
+
+export interface IndexChange {
+  version: number;
+  changed: Array<{ path: string; private: boolean }>;
+}
+
+export interface Visibility {
+  includePrivate: boolean;
+}
+
+interface View {
+  files: Map<string, VaultFile>;
+  items: Map<string, ItemSummary>;
+  links: Map<string, LinkRef[]>;
+  model: VaultModel;
+  problems: Problem[];
+}
+
+function makeView(
+  files: VaultFile[],
+  templates: VaultFile[],
+  schema: BrainSchema | null,
+  schemaError: string | null,
+  resolveLink: (target: string) => string | null,
+  sources?: Map<string, VaultFile>,
+  problemResolver = resolveLink,
+): View {
+  const model = buildVaultModel({ items: files, templates }, schema, schemaError);
+  const links = new Map(files.map((file) => [file.path, resolvedLinks(file, resolveLink)]));
+  const neighbors = new Map<string, Set<string>>();
+
+  for (const [path, refs] of links) {
+    for (const ref of refs) {
+      if (!ref.resolved) continue;
+
+      for (const [from, to] of [
+        [path, ref.resolved],
+        [ref.resolved, path],
+      ]) {
+        if (from === undefined || to === undefined) continue;
+        const set = neighbors.get(from) ?? new Set<string>();
+        set.add(to);
+        neighbors.set(from, set);
+      }
+    }
+  }
+
+  const items = new Map(
+    files.map((file) => [
+      file.path,
+      {
+        path: file.path,
+        slug: file.slug,
+        title: model.titleOf(file),
+        collection: model.collectionOf(file.path),
+        fields: file.frontmatter.fields,
+        private: file.isPrivate,
+        readonly: file.isReadonly,
+        hash: file.hash,
+        linkCount: neighbors.get(file.path)?.size ?? 0,
+      },
+    ]),
+  );
+
+  return {
+    files: new Map(files.map((file) => [file.path, file])),
+    items,
+    links,
+    model,
+    problems: genericProblems(files, model, schema, problemResolver, sources),
+  };
+}
+
+export class VaultIndex {
+  readonly root: string;
+  private revision = 1;
+  private files = new Map<string, VaultFile>();
+  private schema: BrainSchema | null = null;
+  private schemaText: string | null = null;
+  private schemaError: string | null = null;
+  private full: View = makeView([], [], null, null, () => null);
+  private visible: View = this.full;
+  private searchIndex = new VaultSearch(new Map(), new Map(), new Map(), new Map());
+  private checks: Problem[] = [];
+  private readErrors = new Map<string, Problem>();
+  private readonly deletedPrivate = new Set<string>();
+  private readonly listeners = new Set<(change: IndexChange) => void>();
+  private checkTimer: ReturnType<typeof setTimeout> | undefined;
+  private checkGeneration = 0;
+  private closed = false;
+  private pending: Promise<IndexChange | null> = Promise.resolve(null);
+  private readonly runner: CheckRunner;
+  private readonly options: IndexOptions;
+  private constructor(root: string, options: IndexOptions) {
+    this.options = options;
+    this.root = resolve(root);
+    this.runner = options.checkRunner ?? createShellCheckRunner();
+  }
+  static async open(root: string, options: IndexOptions): Promise<VaultIndex> {
+    const index = new VaultIndex(root, options);
+    await index.scan();
+    index.rebuild();
+    index.scheduleCheck();
+
+    return index;
+  }
+  get version() {
+    return this.revision;
+  }
+  get model() {
+    return this.full.model;
+  }
+  private view(v: Visibility) {
+    return v.includePrivate ? this.full : this.visible;
+  }
+  private day() {
+    return todayIn(this.options.timezone, this.options.now?.() ?? new Date());
+  }
+  private redactor() {
+    return publicRedactor(
+      [...this.files.values()],
+      [...this.deletedPrivate].filter((path) => !this.files.has(path)),
+    );
+  }
+  collections(v: Visibility): Collection[] {
+    const view = this.view(v);
+
+    return view.model.collections.map((collection) => ({
+      ...collection,
+      count: [...view.items.values()].filter((item) => item.collection === collection.name).length,
+    }));
+  }
+  notesCount(v: Visibility) {
+    return this.notes(v).length;
+  }
+  items(collection: string, v: Visibility): ItemSummary[] | null {
+    const view = this.view(v);
+
+    if (!view.model.collections.some((candidate) => candidate.name === collection)) return null;
+
+    return [...view.items.values()]
+      .filter((item) => item.collection === collection)
+      .toSorted((a, b) => a.title.localeCompare(b.title) || a.path.localeCompare(b.path));
+  }
+  notes(v: Visibility): ItemSummary[] {
+    return [...this.view(v).items.values()]
+      .filter((item) => item.collection === null)
+      .toSorted((a, b) => a.path.localeCompare(b.path));
+  }
+  item(path: string, v: Visibility): Omit<ItemDetail, "history"> | null {
+    const view = this.view(v);
+    const item = view.items.get(path);
+    const file = view.files.get(path);
+    const raw = this.files.get(path);
+
+    if (!item || !file || !raw) return null;
+    const refs = view.links.get(path) ?? [];
+
+    const linked = [...view.items.values()]
+      .flatMap((candidate) => {
+        const outgoing = refs.some((ref) => ref.resolved === candidate.path);
+
+        const incoming =
+          view.links.get(candidate.path)?.some((ref) => ref.resolved === path) ?? false;
+
+        return outgoing || incoming ? [{ item: candidate, outgoing, incoming }] : [];
+      })
+      .toSorted((a, b) => a.item.title.localeCompare(b.item.title));
+
+    return {
+      ...item,
+      body: file.body,
+      source: v.includePrivate || raw.content === file.content ? raw.content : null,
+      frontmatterError: file.frontmatter.error,
+      links: refs,
+      linked,
+      problems: this.problems(v).filter((entry) => entry.path === path),
+    };
+  }
+  graph(v: Visibility): Graph {
+    const view = this.view(v);
+    const edges = new Map<string, { source: string; target: string }>();
+
+    for (const [path, refs] of view.links)
+      for (const ref of refs) {
+        if (!ref.resolved || ref.resolved === path || !view.items.has(ref.resolved)) continue;
+        const source = path < ref.resolved ? path : ref.resolved;
+        const target = path < ref.resolved ? ref.resolved : path;
+        edges.set(JSON.stringify([source, target]), { source, target });
+      }
+
+    return {
+      nodes: [...view.items.values()].map((item) => ({
+        id: item.path,
+        slug: item.slug,
+        title: item.title,
+        collection: item.collection,
+        linkCount: item.linkCount,
+        tags: z.array(z.string()).safeParse(item.fields.tags).data ?? [],
+      })),
+      edges: [...edges.values()],
+    };
+  }
+  search(query: string, limit: number, v: Visibility) {
+    return this.searchIndex.search(query, limit, this.view(v).items, v.includePrivate);
+  }
+  agenda(from: string, to: string, v: Visibility) {
+    const view = this.view(v);
+
+    return agendaEntries([...view.items.values()], view.model, this.day()).filter(
+      (entry) => entry.day >= from && entry.day <= to,
+    );
+  }
+  today(v: Visibility) {
+    const view = this.view(v);
+    const today = this.day();
+    const items = [...view.items.values()];
+
+    return {
+      today,
+      agenda: todayEntries(agendaEntries(items, view.model, today), view.model, today),
+      stale: staleEntries(items, view.model, today),
+      problemCount: this.problems(v).length,
+      quickAddCollection:
+        view.model.collections.find((collection) => collection.doneField !== null)?.name ?? null,
+    };
+  }
+  problems(v: Visibility): Problem[] {
+    const redact = this.redactor();
+
+    const checks = v.includePrivate
+      ? this.checks
+      : this.checks.flatMap((entry) => {
+          if (entry.path && this.isPrivatePath(entry.path)) return [];
+          const message = redact(entry.message);
+
+          return message === entry.message && !/\[private\]/i.test(message) ? [entry] : [];
+        });
+
+    return [
+      ...this.view(v).problems,
+      ...[...this.readErrors.values()].filter(
+        (entry) =>
+          entry.path !== null &&
+          !isTemplatePath(entry.path) &&
+          (v.includePrivate || !this.isPrivatePath(entry.path)),
+      ),
+      ...checks,
+    ];
+  }
+  file(path: string) {
+    return this.files.get(path);
+  }
+  isPrivatePath(path: string) {
+    return (
+      this.files.get(path)?.isPrivate ??
+      (this.deletedPrivate.has(path) || compileRules(this.model.rules).isPrivatePath(path))
+    );
+  }
+  reload(paths?: string[]): Promise<IndexChange | null> {
+    const next = this.pending.then(() => this.performReload(paths));
+    this.pending = next.catch(() => null);
+
+    return next;
+  }
+  onChange(listener: (change: IndexChange) => void) {
+    this.listeners.add(listener);
+
+    return () => {
+      this.listeners.delete(listener);
+    };
+  }
+  close() {
+    this.closed = true;
+    this.checkGeneration += 1;
+    clearTimeout(this.checkTimer);
+    this.listeners.clear();
+  }
+  private async scan() {
+    let readError: string | null = null;
+
+    try {
+      this.schemaText = await readFile(join(this.root, ".brain/schema.json"), "utf8");
+    } catch (error) {
+      this.schemaText = null;
+
+      if (!z.object({ code: z.literal("ENOENT") }).safeParse(error).success)
+        readError = "Could not read schema";
+    }
+
+    const parsed = parseBrainSchema(this.schemaText);
+    this.schema = parsed.schema;
+    this.schemaError = readError ?? parsed.error;
+    this.readErrors = new Map();
+    this.files = await scanIndexFiles(
+      this.root,
+      compileRules(rulesOf(this.schema)),
+      this.readErrors,
+    );
+  }
+  private rebuild() {
+    const files = [...this.files.values()]
+      .filter((file) => !file.isTemplate)
+      .toSorted((a, b) => a.path.localeCompare(b.path));
+
+    const templates = [...this.files.values()].filter((file) => file.isTemplate);
+    const resolveLink = linkResolver(files);
+    this.full = makeView(files, templates, this.schema, this.schemaError, resolveLink);
+    const redact = this.redactor();
+    const publicFiles = files.flatMap((file) => (file.isPrivate ? [] : [publicFile(file, redact)]));
+    const publicPaths = new Set(publicFiles.map((file) => file.path));
+    this.visible = makeView(
+      publicFiles,
+      templates.flatMap((file) => (file.isPrivate ? [] : [publicFile(file, redact)])),
+      this.schema,
+      this.schemaError,
+      (target) => {
+        const path = resolveLink(target);
+
+        return path && publicPaths.has(path) ? path : null;
+      },
+      this.files,
+      resolveLink,
+    );
+    this.visible.problems = this.visible.problems.filter((entry) => {
+      if (!entry.path || !entry.field) return true;
+      const raw = this.files.get(entry.path);
+      const projected = this.visible.files.get(entry.path);
+
+      return (
+        JSON.stringify(raw?.frontmatter.fields[entry.field]) ===
+        JSON.stringify(projected?.frontmatter.fields[entry.field])
+      );
+    });
+    this.searchIndex = new VaultSearch(
+      this.full.items,
+      this.visible.items,
+      this.full.files,
+      this.visible.files,
+    );
+  }
+  private async performReload(paths?: string[]): Promise<IndexChange | null> {
+    if (this.closed) return null;
+    const previous = this.files;
+    const previousSchema = this.schemaText;
+    const previousSchemaError = this.schemaError;
+    const previousErrors = this.readErrors;
+
+    if (!paths || paths.includes(".brain/schema.json")) await this.scan();
+    else {
+      this.files = new Map(previous);
+      this.readErrors = new Map(previousErrors);
+      const rules = compileRules(this.model.rules);
+
+      for (const path of new Set(paths)) {
+        const local = relative(this.root, resolve(this.root, path));
+
+        if (isAbsolute(path) || local.startsWith("..")) continue;
+        const file = await readIndexFile(this.root, path, rules, this.readErrors);
+
+        if (file) this.files.set(path, file);
+        else this.files.delete(path);
+      }
+    }
+
+    const changed: IndexChange["changed"] = [];
+
+    for (const path of new Set([
+      ...previous.keys(),
+      ...this.files.keys(),
+      ...previousErrors.keys(),
+      ...this.readErrors.keys(),
+    ])) {
+      const before = previous.get(path);
+      const after = this.files.get(path);
+
+      if (
+        before?.hash === after?.hash &&
+        before?.isPrivate === after?.isPrivate &&
+        before?.isReadonly === after?.isReadonly &&
+        previousErrors.get(path)?.id === this.readErrors.get(path)?.id
+      )
+        continue;
+
+      if (before?.isPrivate) this.deletedPrivate.add(path);
+      changed.push({ path, private: before?.isPrivate === true || after?.isPrivate === true });
+    }
+
+    if (previousSchema !== this.schemaText || previousSchemaError !== this.schemaError)
+      changed.push({ path: ".brain/schema.json", private: false });
+
+    if (!changed.length) return null;
+    this.checkGeneration += 1;
+    this.rebuild();
+
+    if (!this.model.check) this.checks = [];
+    const change = this.emit(changed);
+    this.scheduleCheck();
+
+    return change;
+  }
+  private emit(changed: IndexChange["changed"]) {
+    const change = { version: ++this.revision, changed };
+
+    for (const listener of this.listeners) listener(change);
+
+    return change;
+  }
+  private scheduleCheck() {
+    clearTimeout(this.checkTimer);
+
+    if (!this.model.check || this.closed) return;
+    this.checkTimer = setTimeout(() => {
+      void this.runCheck();
+    }, this.options.checkDebounceMs ?? 1000);
+    this.checkTimer.unref();
+  }
+  private async runCheck() {
+    const command = this.model.check;
+
+    if (!command) return;
+    const generation = this.checkGeneration;
+    let checks: Problem[];
+
+    try {
+      checks = checkProblems(await this.runner.run(command, this.root), this.files);
+    } catch (error) {
+      checks = [
+        problem("check", null, error instanceof Error ? error.message : "Check command failed"),
+      ];
+    }
+
+    if (this.closed || generation !== this.checkGeneration) return;
+
+    if (JSON.stringify(checks) !== JSON.stringify(this.checks)) {
+      this.checks = checks;
+      this.emit([]);
+    }
+  }
+}
