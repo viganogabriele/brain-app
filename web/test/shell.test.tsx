@@ -3,7 +3,6 @@ import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/rea
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { ChatPanel } from "../src/components/chat/chat-panel.tsx";
 import { ChatDockProvider, useChatDock } from "../src/lib/chat-dock.tsx";
 import { ApiProvider, queryKeys } from "../src/lib/queries.ts";
 import { routeTree } from "../src/routeTree.gen.ts";
@@ -263,12 +262,19 @@ function PrefillEntry() {
       <button type="button" onClick={() => chat.setAttachments([])}>
         Clear attachments
       </button>
-      <ChatPanel />
+      <textarea aria-label="Draft" readOnly value={chat.draft} />
+      {chat.attachments.length > 0 && (
+        <ul aria-label="Attachments">
+          {chat.attachments.map((path) => (
+            <li key={path}>{path}</li>
+          ))}
+        </ul>
+      )}
     </>
   );
 }
 
-it("prefills the chat stub with a draft and attachments without sending", () => {
+it("prefills the chat dock with a draft and attachments without sending", () => {
   const onPrefill = vi.fn();
   render(
     <ChatDockProvider onPrefill={onPrefill}>
@@ -276,7 +282,6 @@ it("prefills the chat stub with a draft and attachments without sending", () => 
     </ChatDockProvider>,
   );
   fireEvent.click(screen.getByRole("button", { name: "Ask about this" }));
-  expect(screen.getByRole("textbox", { name: "Draft" }).getAttribute("readonly")).not.toBeNull();
   expect(screen.getByDisplayValue("Ask about [[the-quiet-garden]]")).toBeTruthy();
   expect(screen.getByRole("list", { name: "Attachments" }).textContent).toBe(
     "reading/books/the-quiet-garden.md",

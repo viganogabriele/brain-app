@@ -1,0 +1,221 @@
+import type { ModelChoice, Run } from "@brain/shared";
+import { Mic, Square, ArrowUp, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
+import { useChatDock } from "../../lib/chat-dock.tsx";
+import { useRunAction } from "../../lib/chat.ts";
+import { ChatButton } from "./chat-button.tsx";
+import { Textarea } from "../ui/textarea.tsx";
+
+interface Recognition {
+  start(): void;
+  abort(): void;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onend: (() => void) | null;
+  addEventListener(type: "error", listener: () => void): void;
+}
+
+declare global {
+  interface Window {
+    SpeechRecognition?: new () => Recognition;
+    webkitSpeechRecognition?: new () => Recognition;
+  }
+}
+
+export function Composer({
+  model,
+  active,
+  pending,
+  onSend,
+  onModel,
+  visible,
+}: {
+  model: ModelChoice;
+  active: Run | undefined;
+  pending: boolean;
+  onSend: () => void;
+  onModel: () => void;
+  visible: boolean;
+}) {
+  const dock = useChatDock();
+  const draftRef = useRef(dock);
+  draftRef.current = dock;
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const recognition = useRef<Recognition | null>(null);
+  const [listening, setListening] = useState(false);
+  const [speechError, setSpeechError] = useState<string | null>(null);
+  const stop = useRunAction();
+  const Speech = window.SpeechRecognition ?? window.webkitSpeechRecognition;
+
+  useEffect(() => {
+    const input = textarea.current;
+
+    if (input) {
+      input.rows = 1;
+      const lineHeight = Number.parseFloat(getComputedStyle(input).lineHeight) || 24;
+      input.rows = Math.min(10, Math.max(1, Math.ceil((input.scrollHeight - 16) / lineHeight)));
+    }
+  }, [dock.draft]);
+
+  useEffect(() => {
+    const focus = (event: KeyboardEvent) => {
+      const target = event.target;
+
+      if (
+        !visible ||
+        event.key !== "/" ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        (target instanceof HTMLElement &&
+          (target.isContentEditable || target.closest("input, textarea, select")))
+      )
+        return;
+      event.preventDefault();
+      textarea.current?.focus();
+    };
+
+    window.addEventListener("keydown", focus);
+
+    return () => window.removeEventListener("keydown", focus);
+  }, [visible]);
+
+  useEffect(() => () => recognition.current?.abort(), []);
+
+  function dictate() {
+    if (!Speech) return;
+
+    if (listening) {
+      recognition.current?.abort();
+      setListening(false);
+
+      return;
+    }
+
+    const session = new Speech();
+    recognition.current = session;
+    session.onresult = (event) => {
+      const transcript = Array.from(event.results, (result) => result[0]?.transcript ?? "").join(
+        " ",
+      );
+
+      const current = draftRef.current;
+      current.prefill(
+        `${current.draft}${current.draft ? " " : ""}${transcript}`,
+        current.attachments,
+      );
+    };
+
+    session.onend = () => setListening(false);
+    session.addEventListener("error", () => {
+      setListening(false);
+      setSpeechError("Dictation could not start. Try again.");
+    });
+
+    try {
+      session.start();
+      setSpeechError(null);
+      setListening(true);
+    } catch {
+      setSpeechError("Dictation could not start. Try again.");
+    }
+  }
+
+  return (
+    <form
+      className="space-y-2 border-t pt-3"
+      onSubmit={(event) => {
+        event.preventDefault();
+
+        if (!pending && !active && dock.draft.trim()) onSend();
+      }}
+    >
+      {dock.attachments.length > 0 && (
+        <ul aria-label="Attachments" className="flex flex-wrap gap-2">
+          {dock.attachments.map((path) => (
+            <li key={path} className="flex min-w-0 items-center rounded-md bg-muted pl-2 text-xs">
+              <span className="break-all font-mono">{path}</span>
+              <ChatButton
+                type="button"
+
+                aria-label={`Remove ${path}`}
+                onClick={() =>
+                  dock.setAttachments(dock.attachments.filter((entry) => entry !== path))
+                }
+              >
+                <X />
+              </ChatButton>
+            </li>
+          ))}
+        </ul>
+      )}
+      <label htmlFor="chat-draft" className="sr-only">
+        Draft
+      </label>
+      <Textarea
+        ref={textarea}
+        id="chat-draft"
+        value={dock.draft}
+        rows={1}
+        placeholder="Ask about your vault…"
+        onChange={(event) => dock.prefill(event.target.value, dock.attachments)}
+        onKeyDown={(event) => {
+          if (
+            event.key === "Enter" &&
+            !event.shiftKey &&
+            !event.nativeEvent.isComposing &&
+            (window.matchMedia?.("(min-width: 768px)").matches ?? true)
+          ) {
+            event.preventDefault();
+
+            if (!pending && !active && dock.draft.trim()) onSend();
+          }
+        }}
+      />
+      <div className="flex items-center gap-2">
+        <ChatButton
+          type="button"
+
+          disabled={pending}
+          onClick={onModel}
+          aria-label="Change model"
+        >
+          {model === "deep" ? "Opus" : "Sonnet"}
+        </ChatButton>
+        <div className="flex-1" />
+        {Speech && (
+          <ChatButton
+            type="button"
+
+            aria-label={listening ? "Stop dictation" : "Dictate message"}
+            aria-pressed={listening}
+            onClick={dictate}
+          >
+            <Mic />
+          </ChatButton>
+        )}
+        {active ? (
+          <ChatButton
+            type="button"
+
+            disabled={stop.isPending}
+            onClick={() => stop.mutate({ id: active.id, action: "stop" })}
+          >
+            <Square />
+            Stop
+          </ChatButton>
+        ) : (
+          <ChatButton primary type="submit" disabled={pending || !dock.draft.trim()}>
+            <ArrowUp />
+            Send
+          </ChatButton>
+        )}
+      </div>
+      {(stop.error || speechError) && (
+        <p role="alert" className="text-sm text-destructive">
+          {stop.error?.message ?? speechError}
+        </p>
+      )}
+    </form>
+  );
+}
