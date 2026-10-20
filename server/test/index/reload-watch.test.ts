@@ -156,6 +156,7 @@ describe("reload, watcher and check runner", () => {
     expect(await runner.run("pwd", root)).toEqual([root]);
     expect(await runner.run("printf 'first\\nsecond\\n'", root)).toEqual(["first", "second"]);
     expect(await runner.run("exit 3", root)).toEqual(["Check command failed: 3"]);
+    expect(await runner.run("echo 'a.md: bad'; exit 1", root)).toEqual(["a.md: bad"]);
     await expect(runner.run("sleep 1", root)).rejects.toThrow("timed out");
     index.close();
     index = await VaultIndex.open(root, {

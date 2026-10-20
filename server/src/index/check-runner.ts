@@ -41,7 +41,11 @@ export function createShellCheckRunner(options: { timeoutMs?: number } = {}): Ch
           clearTimeout(timer);
           const lines = stdout.split(/\r?\n/).filter((line) => line.trim() !== "");
 
-          if (code !== 0) lines.push(`Check command failed: ${code ?? signal ?? "unknown exit"}`);
+          // A check that finds problems usually exits non-zero; only a silent failure is reported.
+          if (code !== 0 && lines.length === 0) {
+            lines.push(`Check command failed: ${code ?? signal ?? "unknown exit"}`);
+          }
+
           resolve(lines);
         });
       }),
