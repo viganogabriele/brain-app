@@ -1,0 +1,75 @@
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { GraphSchema, ItemDetailSchema, WriteResultSchema } from "../shared/src/index.ts";
+import { expect, test } from "@playwright/test";
+
+test("direct writes become single commits, update the open page, and undo exactly", async ({
+  page,
+  request,
+}, testInfo) => {
+  const vault = process.env.E2E_VAULT ?? "";
+  const slug = `write-flow-${testInfo.project.name}`;
+  const path = `tasks/${slug}.md`;
+
+  const command = (args: string[]) =>
+    execFileSync("git", args, { cwd: vault, encoding: "utf8" }).trim();
+
+  const count = () => Number(command(["rev-list", "--count", "HEAD"]));
+  const initial = count();
+
+  const created = await request.post("/api/ops/create-item", {
+    data: { collection: "tasks", fields: { title: slug, due: "2026-11-01", done: false } },
+  });
+
+  expect(created.status()).toBe(200);
+  expect(WriteResultSchema.parse(await created.json()).path).toBe(path);
+  expect(count()).toBe(initial + 1);
+  expect(command(["log", "-1", "--format=%s"])).toBe(`app: createItem ${path}`);
+
+  await page.goto(`/items/${path}`);
+  await expect(page.getByRole("heading", { name: slug, exact: true })).toBeVisible();
+  const original = readFileSync(join(vault, path), "utf8");
+  const item = ItemDetailSchema.parse(await (await request.get(`/api/items/${path}`)).json());
+
+  const edited = await request.post("/api/ops/set-field", {
+    data: { path, key: "due", value: "2026-11-02", baseHash: item.hash },
+  });
+
+  expect(edited.status()).toBe(200);
+  expect(count()).toBe(initial + 2);
+  expect(readFileSync(join(vault, path), "utf8")).toBe(
+    original.replace("2026-11-01", "2026-11-02"),
+  );
+  expect(command(["status", "--porcelain=v1"])).toBe("");
+
+  const stale = await request.post("/api/ops/set-field", {
+    data: { path, key: "done", value: true, baseHash: item.hash },
+  });
+
+  expect(stale.status()).toBe(409);
+  expect(count()).toBe(initial + 2);
+
+  const updated = WriteResultSchema.parse(await edited.json());
+  const previous = readFileSync(join(vault, path), "utf8");
+  const marker = `Source saved from ${testInfo.project.name}`;
+
+  const saved = await request.post("/api/ops/write-source", {
+    data: { path, content: `${previous}\n${marker}\n`, baseHash: updated.hash },
+  });
+
+  expect(saved.status()).toBe(200);
+  const source = WriteResultSchema.parse(await saved.json());
+  expect(count()).toBe(initial + 3);
+  await expect(page.getByText(marker, { exact: true })).toBeVisible({ timeout: 2_000 });
+
+  const graph = GraphSchema.parse(await (await request.get("/api/graph")).json());
+  expect(graph.nodes.some((node) => node.id === path)).toBe(true);
+  const undone = await request.post("/api/ops/undo", { data: { commit: source.commit } });
+  expect(undone.status()).toBe(200);
+  expect(count()).toBe(initial + 4);
+  expect(readFileSync(join(vault, path), "utf8")).toBe(previous);
+  await expect(page.getByText(marker, { exact: true })).toHaveCount(0);
+  expect(command(["status", "--porcelain=v1"])).toBe("");
+});

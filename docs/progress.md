@@ -55,7 +55,7 @@ polish items went to a `web-polish` slice.
 index opens in ~250 ms; six collections, 11 notes; with private mode off no private slug or `[private]` line
 appears in any response, and the private files return 404.
 
-## Phase 2 — write path and chat (in progress)
+## Phase 2 — write path and chat
 
 - `git-queue` (finished on Sonnet after Codex ran out of credits): one serialised queue for every git
   operation. Lead additions: undoing an already-undone change is refused cleanly (no revert left in
@@ -68,7 +68,18 @@ appears in any response, and the private files return 404.
   rebase, keeps the server's file, shows `conflict` with the file, and clears after a hand merge.
 - `agent-providers`: verified with real runs of Claude Code and Codex on a copy of the example vault (file
   tools only, the exact check command allowed, `[[slug]]` in replies).
-- `chat-ui` merged; `agent-runs` in progress.
+- `chat-ui` and `agent-runs` merged: SQLite threads and sessions, one provider run at a time, streaming,
+  guarded landing, review, follow-ups, stop, recovery and Undo. Review approval claims the run before any
+  asynchronous work; shutdown waits for active approvals. Follow-ups land as one commit with the original
+  request's subject and the configured identity, and Undo reverts the whole change.
+- The runtime now opens the store, creates the configured providers, registers chat and write routes, and
+  closes the runner before the store and index. Cleanup of an owned agent worktree remains available
+  during a sync conflict; protections against deleting the vault or another branch remain in place.
+- Real HTTP flow against a fresh temporary copy of the real vault, with no remote: Claude reported its
+  usage limit, the app fell back to Codex, and the requested new item landed as one commit with the owner's
+  identity and no attribution trailer. It appeared in its collection and the graph with the requested
+  link. Undo removed it, restored the original git tree, removed the graph node, and left the copy clean.
+  This verifies the real fallback path; Claude's editing path was unavailable during this run.
 
 ## Phase 3 — deployment, part one
 
@@ -78,3 +89,15 @@ appears in any response, and the private files return 404.
   host uid, Claude Code 2.1.304 and codex 0.163.0 inside, a stray edit committed as `external:` with the
   owner's identity.
 - Part two (deploying to the VPS) waits for the owner's go-ahead.
+
+## Phase 4 — direct edits (in progress)
+
+- Server operations merged and pushed: validated `setField`, `createItem` and `writeSource`, stale-hash
+  refusal, atomic replacement with mode preservation, rollback on commit failure, and one app commit per
+  accepted write. Hash validation through rollback holds the shared git queue. Validation reloads the
+  index after pulling, so newly pulled readonly rules apply immediately, including to new destinations.
+- The server slice passed all 705 tests both in its worktree and after integration on `main`.
+- `e2e/write-flow.spec.ts` checks create, set-field, stale-hash refusal, source save, graph visibility and
+  exact Undo through the real HTTP server with the item page open. Together with the disk-update test,
+  all four Playwright cases pass on desktop and a 390 px phone; updates stay within 2 seconds.
+- Direct editing controls and their browser verification are being completed separately.

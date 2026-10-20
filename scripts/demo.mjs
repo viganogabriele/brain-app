@@ -5,9 +5,10 @@ import { promisify } from "node:util";
 
 const run = promisify(execFile);
 const root = resolve(import.meta.dirname, "..");
-const vault = resolve(root, "data/demo/vault");
+const demoPath = resolve(root, "data/demo");
+const vault = resolve(demoPath, "vault");
 
-await rm(vault, { recursive: true, force: true });
+await rm(demoPath, { recursive: true, force: true });
 
 await mkdir(vault, { recursive: true });
 
@@ -51,7 +52,7 @@ for (const name of ["server", "web"]) {
     cwd: root,
     stdio: "inherit",
     detached: process.platform !== "win32",
-    env: { ...process.env, VAULT_PATH: vault, DATA_PATH: resolve(root, "data/demo") },
+    env: { ...process.env, VAULT_PATH: vault, DATA_PATH: demoPath },
   });
 
   children.push(child);

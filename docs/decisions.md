@@ -26,3 +26,7 @@ Where SPEC.md is silent, the simplest option that respects its principles (§1).
 - The PWA `start_url` is `/chat`: the phone's landing tab is Chat (SPEC §5.1).
 - Codex ran out of credits during Phase 2; from then on, slices run on Claude Sonnet subagents in the same worktrees with the same briefs and rules.
 - The sync loop pulls every 30 s, not 60 s: with 60 s polling a laptop push could take over 60 s to show, missing the Phase 3 target. A pull also fetches first and skips the rebase when HEAD already contains the remote tip, so a conflict the user merged by hand is not replayed.
+- The owner requested GPT-6-Luna for the remaining workers and reviews; write-safety slices use high reasoning.
+- A reviewed run and its follow-ups land as one commit named after the original request, so Undo reverses the entire change.
+- Direct writes hold the shared git queue from hash validation through replacement, commit and rollback; queue transactions expose operations that do not enqueue another job.
+- An open editor retains the content hash from the start of its draft; live updates cannot replace an unsaved source draft or silently approve an overwrite.

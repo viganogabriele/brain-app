@@ -1,9 +1,20 @@
 import { Server } from "node:http";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import { serve } from "@hono/node-server";
+import type { ProviderName } from "@brain/shared";
+import { createClaudeProvider } from "./agent/claude.ts";
+import { createCodexProvider } from "./agent/codex.ts";
+import type { AgentProvider } from "./agent/provider.ts";
+import { RunManager } from "./chat/runner.ts";
+import { openStore } from "./chat/store.ts";
 import { loadConfig } from "./config.ts";
 import { EventHub, publishIndexChanges } from "./events/hub.ts";
 import { readLog } from "./git/log.ts";
 import { createApp } from "./http/app.ts";
+import { registerChatRoutes } from "./http/routes/chat.ts";
+import { registerOpsRoutes } from "./http/routes/ops.ts";
+import { registerUndoRoute } from "./http/routes/undo.ts";
 import { VaultIndex } from "./index/vault-index.ts";
 import { watchVault } from "./index/watcher.ts";
 import { GitQueue } from "./git/queue.ts";
@@ -35,12 +46,42 @@ const stopSync = isRepository ? startSyncLoop(queue, { intervalMs: 30_000 }) : (
 
 if (isRepository) void tick();
 
+await mkdir(config.dataPath, { recursive: true });
+
+const store = openStore(join(config.dataPath, "app.db"));
+const providers = new Map<ProviderName, AgentProvider>();
+
+for (const name of config.agentProviders) {
+  if (name === "claude")
+    providers.set(name, createClaudeProvider({ defaultModel: config.claudeModel }));
+  else if (name === "codex") providers.set(name, createCodexProvider({ model: config.codexModel }));
+  else console.warn(`Unknown agent provider: ${name}`);
+}
+
+const manager = new RunManager({
+  config,
+  store,
+  queue,
+  index,
+  hub,
+  providers,
+  worktreesDir: join(config.dataPath, "worktrees"),
+});
+
+await manager.start();
+
 const app = createApp({
   config,
   index,
   hub,
   sync: queue,
   readLog,
+  agentEnabled: providers.size > 0,
+  register(routes) {
+    registerChatRoutes(routes, { manager, store });
+    registerUndoRoute(routes, { manager });
+    registerOpsRoutes(routes, { root: config.vaultPath, index, queue });
+  },
 });
 
 const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, () => {
@@ -58,7 +99,10 @@ async function close() {
   unsubscribe();
   stopSync();
   stopStatus();
+  await manager.close();
+  await queue.run("shutdown", async () => {});
   await watcher.close();
+  store.close();
   index.close();
 }
 

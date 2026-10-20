@@ -29,6 +29,7 @@ pnpm demo
 
 `pnpm demo` copies [`examples/vault/`](examples/vault) (a small, invented vault) to `data/demo/vault`,
 makes it a git repository, and starts the server and the web app. Open <http://localhost:5173>.
+Each demo start resets its vault, chat history and agent worktrees in `data/demo`.
 To use the chat, log in to `claude` and/or `codex` on the same machine first.
 
 ## Your vault: the contract in short

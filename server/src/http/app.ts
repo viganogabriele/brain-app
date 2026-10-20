@@ -26,6 +26,7 @@ export interface AppDeps {
   sync: SyncStatusSource;
   readLog: typeof readLog;
   now?: () => Date;
+  agentEnabled?: boolean;
   /** Registers further `/api` routes (chat, operations) before the catch-all. */
   register?: (app: Hono) => void;
 }
@@ -79,7 +80,7 @@ export function createApp(deps: AppDeps): Hono {
       notesCount: index.notesCount(v),
       problemCount: index.problems(v).length,
       sync: deps.sync.get(),
-      agent: { enabled: false, providers: config.agentProviders },
+      agent: { enabled: deps.agentEnabled ?? false, providers: config.agentProviders },
     });
   });
   app.get("/api/collections/:name/items", (c) => {
