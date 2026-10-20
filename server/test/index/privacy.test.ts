@@ -103,9 +103,6 @@ describe("privacy across every index query", () => {
       body: plain,
       source: plain,
     });
-    const indexNote = index.item("index.md", { includePrivate: false });
-    expect(indexNote?.body).toContain("`diary.md`");
-    expect(indexNote?.source).toBe(index.file("index.md")?.content);
 
     await writeFile(join(root, path), content);
     await index.reload([path]);

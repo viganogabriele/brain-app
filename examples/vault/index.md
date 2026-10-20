@@ -10,6 +10,6 @@ The second brain of Ada Rivera, an invented person. Nothing here is real.
 | `recipes/` | recipes worth repeating |
 | `tasks/` | to-dos, `done: true` when finished |
 | `notes/` | everything else |
-| `journal/` | dated notes; `diary.md` is private |
+| `journal/` | dated notes; one of them is private |
 
 Start with [[about]] and the [[manifesto|house rules]].
