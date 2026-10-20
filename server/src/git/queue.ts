@@ -323,14 +323,30 @@ export class GitQueue implements SyncStatusSource {
   private async pullFrom(remote: string): Promise<{ ok: boolean }> {
     const branch = await this.branch();
 
-    const result = await this.execute(this.root, [
-      "pull",
-      "--rebase",
-      "--no-autostash",
-      "--",
-      remote,
-      branch,
-    ]);
+    const fetched = await this.execute(this.root, ["fetch", "--no-tags", "--", remote, branch]);
+    let result = fetched;
+
+    if (fetched.code === 0) {
+      // Already containing the remote tip (e.g. after the user merged a conflict by hand): nothing to
+      // rebase. Otherwise rebase, keeping merge commits so a hand resolution is never replayed away.
+      const contained = await this.execute(this.root, [
+        "merge-base",
+        "--is-ancestor",
+        "FETCH_HEAD",
+        "HEAD",
+      ]);
+
+      if (contained.code !== 0) {
+        result = await this.execute(this.root, [
+          "-c",
+          "rebase.autoStash=false",
+          "rebase",
+          "--rebase-merges",
+          "--no-autostash",
+          "FETCH_HEAD",
+        ]);
+      }
+    }
 
     if (result.code !== 0 && !result.stderr.includes("couldn't find remote ref")) {
       const conflictFiles = await this.conflicts(this.root);

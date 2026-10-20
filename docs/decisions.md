@@ -25,3 +25,4 @@ Where SPEC.md is silent, the simplest option that respects its principles (§1).
 - `pnpm demo` copies `examples/vault/` into `data/demo/vault` and `git init`s it, so demo commits never touch this repository.
 - The PWA `start_url` is `/chat`: the phone's landing tab is Chat (SPEC §5.1).
 - Codex ran out of credits during Phase 2; from then on, slices run on Claude Sonnet subagents in the same worktrees with the same briefs and rules.
+- The sync loop pulls every 30 s, not 60 s: with 60 s polling a laptop push could take over 60 s to show, missing the Phase 3 target. A pull also fetches first and skips the rebase when HEAD already contains the remote tip, so a conflict the user merged by hand is not replayed.

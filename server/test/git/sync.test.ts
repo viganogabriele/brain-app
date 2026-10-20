@@ -116,13 +116,37 @@ it("aborts pull conflicts, blocks writes, and clears only after a later successf
   expect(await readFile(join(repo.root, "entry.md"), "utf8")).toBe("server\n");
 });
 
+it("pulls nothing and touches nothing when the remote has no new commits, even if dirty", async () => {
+  await writeFile(join(repo.root, "entry.md"), "unsaved\n");
+  expect(await queue.pull()).toEqual({ ok: true });
+  expect(await readFile(join(repo.root, "entry.md"), "utf8")).toBe("unsaved\n");
+});
+
 it("preserves dirty files when pull fails and keeps the queue usable", async () => {
+  await save(repo.laptop, "laptop.md", "laptop\n");
+  await command(repo.laptop, ["push"]);
   await writeFile(join(repo.root, "entry.md"), "unsaved\n");
   expect(await queue.pull()).toEqual({ ok: false });
   expect(queue.blocked).toBe(false);
   expect(queue.status().state).toBe("error");
   expect(await readFile(join(repo.root, "entry.md"), "utf8")).toBe("unsaved\n");
   expect(await queue.run("read", async () => "works")).toBe("works");
+});
+
+it("clears a conflict once the user merges the remote by hand", async () => {
+  await save(repo.laptop, "entry.md", "laptop\n");
+  await command(repo.laptop, ["push"]);
+  await writeFile(join(repo.root, "entry.md"), "server\n");
+  await queue.commitStray();
+  expect(await queue.pull()).toEqual({ ok: false });
+  expect(queue.blocked).toBe(true);
+  // The user resolves it in a terminal with a merge that keeps the server's line.
+  await command(repo.root, ["pull", "--no-rebase", "--no-edit", "-X", "ours", "origin", "main"]);
+  expect(await queue.pull()).toEqual({ ok: true });
+  expect(queue.blocked).toBe(false);
+  expect(queue.status()).toMatchObject({ state: "idle", conflictFiles: [] });
+  expect(await readFile(join(repo.root, "entry.md"), "utf8")).toBe("server\n");
+  expect(await queue.push()).toEqual({ ok: true });
 });
 
 it("reports an unreachable remote as an error without blocking writes", async () => {
