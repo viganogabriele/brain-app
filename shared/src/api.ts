@@ -10,6 +10,7 @@ import { ScalarSchema } from "./vault.ts";
  * Read (Phase 1)
  *   GET  /api/meta                         → Meta
  *   GET  /api/collections/:name/items      → ItemSummary[]                  404 unknown collection
+ *   GET  /api/notes                        → ItemSummary[]  (items with no collection, by path)
  *   GET  /api/items/:path{.+}              → ItemDetail                     404 unknown or hidden
  *   GET  /api/today                        → Today
  *   GET  /api/agenda?from=&to=             → AgendaEntry[]  (all collections, inclusive range)
