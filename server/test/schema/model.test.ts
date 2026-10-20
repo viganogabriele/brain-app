@@ -128,6 +128,7 @@ describe("example vault model", () => {
     expect(collection("contacts").titleField).toBe("name");
     expect(collection("books").titleField).toBe("title");
     expect(collection("recipes").titleField).toBeNull();
+    expect(collection("tasks").titleField).toBe("title");
     expect(title("contacts/sam-oduya.md")).toBe("sam-oduya");
     expect(title("contacts/marta-quiroga.md")).toBe("Marta Quiroga");
     expect(title("notes/about.md")).toBe("About Ada");

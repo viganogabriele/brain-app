@@ -199,7 +199,9 @@ export function buildVaultModel(
 
     const titleField =
       declaration.title ??
-      ["title", "name"].find((key) => fieldValues(members, key).length > 0) ??
+      ["title", "name"].find(
+        (key) => fieldValues(members, key).length > 0 || declaration.fields?.[key] !== undefined,
+      ) ??
       null;
 
     const doneField = fields.some((field) => field.name === declaration.done)
