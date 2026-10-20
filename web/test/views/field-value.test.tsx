@@ -1,0 +1,46 @@
+import { cleanup, screen } from "@testing-library/react";
+import { afterEach, expect, it } from "vite-plus/test";
+
+import { FieldValueView } from "../../src/components/fields/field-value-view.tsx";
+import { field, mount } from "./fixtures.tsx";
+
+afterEach(cleanup);
+
+it("renders every field type, exact dates, resolved titles, lists and raw YAML", async () => {
+  const { container } = mount(
+    <>
+      <FieldValueView field={field("caption", "text")} value="Plain text" today="2026-10-20" />
+      <FieldValueView field={field("score", "number")} value={42} today="2026-10-20" />
+      <FieldValueView field={field("when", "date")} value="2026-10-18" today="2026-10-20" />
+      <FieldValueView field={field("phase", "enum")} value="Second" today="2026-10-20" />
+      <FieldValueView field={field("checked", "boolean")} value={true} today="2026-10-20" />
+      <FieldValueView
+        field={field("reference", "link")}
+        value="[[alpha]]"
+        today="2026-10-20"
+        targets={[{ id: "shelves/alpha.md", slug: "alpha", title: "Target title" }]}
+      />
+      <FieldValueView field={field("tags", "list")} value={["One", "Two"]} today="2026-10-20" />
+      <FieldValueView
+        field={field("nested", "text")}
+        value={{ raw: "key: value" }}
+        today="2026-10-20"
+      />
+      <FieldValueView field={field("absent", "text")} value={null} today="2026-10-20" />
+    </>,
+  );
+
+  expect(await screen.findByText("Plain text")).toBeTruthy();
+  expect(screen.getByText("42")).toBeTruthy();
+  expect(screen.getByText("2 days ago").getAttribute("title")).toBe("2026-10-18");
+  expect(screen.getByText("Second").getAttribute("data-slot")).toBe("badge");
+  expect(screen.getByRole("checkbox").hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("checkbox").getAttribute("checked")).not.toBeNull();
+  expect(screen.getByRole("link", { name: "Target title" }).getAttribute("href")).toBe(
+    "/items/shelves/alpha.md",
+  );
+  expect(screen.getByText("One").getAttribute("data-slot")).toBe("badge");
+  expect(screen.getByText("Two")).toBeTruthy();
+  expect(container.querySelector("pre")?.textContent).toBe("key: value");
+  expect(screen.getByLabelText("Empty")).toBeTruthy();
+});

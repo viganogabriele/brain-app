@@ -1,13 +1,29 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-export const Route = createFileRoute("/")({
-  component: TodayPage,
-});
+import { ReadState } from "../components/collection/read-state.tsx";
+import { TodayView } from "../components/today/today-view.tsx";
+import { useMeta, useToday } from "../lib/queries.ts";
+
+export const Route = createFileRoute("/")({ component: TodayPage });
 
 function TodayPage() {
+  const meta = useMeta();
+  const query = useToday();
+
   return (
-    <div className="p-4">
-      <h1 className="text-xl font-semibold">Today</h1>
-    </div>
+    <>
+      {!query.data && <h1 className="p-4 text-xl font-semibold">Today</h1>}
+      <ReadState
+        pending={query.isPending || meta.isPending}
+        error={query.error ?? meta.error}
+        retry={() => {
+          void query.refetch();
+          void meta.refetch();
+        }}
+      />
+      {query.data && meta.data && (
+        <TodayView data={query.data} collections={meta.data.collections} />
+      )}
+    </>
   );
 }

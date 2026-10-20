@@ -1,0 +1,111 @@
+import {
+  firstDay,
+  parseVaultDate,
+  type Collection,
+  type FieldValue,
+  type ItemSummary,
+  type View,
+} from "@brain/shared";
+import { z } from "zod";
+
+import { fieldText, isNumber } from "../fields/field-value-view.tsx";
+
+export const collectionSearchSchema = z.object({
+  view: z.enum(["table", "board", "calendar"]).optional().catch(undefined),
+  field: z.string().optional().catch(undefined),
+  sort: z.string().optional().catch(undefined),
+  filter: z.string().optional().catch(undefined),
+  value: z.string().optional().catch(undefined),
+});
+
+export type CollectionSearch = z.infer<typeof collectionSearchSchema>;
+
+export function supportedViews(collection: Collection, items: ItemSummary[]): View[] {
+  const result = [...collection.views];
+
+  if (!result.some((view) => view.type === "table")) result.push({ type: "table", sort: null });
+
+  for (const field of collection.fields.toSorted(
+    (a, b) => Number(b.type === "enum") - Number(a.type === "enum"),
+  )) {
+    const values = new Set(
+      items.flatMap((item) => {
+        const text = fieldText(item.fields[field.name]);
+
+        return text ? [text] : [];
+      }),
+    );
+
+    if (
+      (field.type === "enum" || (field.type === "text" && values.size <= 8)) &&
+      !result.some((view) => view.type === "board" && view.groupBy === field.name)
+    )
+      result.push({ type: "board", groupBy: field.name });
+
+    if (
+      field.type === "date" &&
+      field.agenda &&
+      !result.some((view) => view.type === "calendar" && view.field === field.name)
+    )
+      result.push({ type: "calendar", field: field.name });
+  }
+
+  return result;
+}
+
+function empty(value: FieldValue | undefined) {
+  return (
+    value === undefined ||
+    value === null ||
+    value === "" ||
+    (Array.isArray(value) && value.length === 0)
+  );
+}
+
+export function visibleItems(
+  items: ItemSummary[],
+  collection: Collection,
+  search: CollectionSearch,
+  query: string,
+  sort: string,
+): ItemSummary[] {
+  const needle = query.toLocaleLowerCase();
+
+  const filtered = items.filter((item) => {
+    if (
+      ![item.title, ...Object.values(item.fields).map(fieldText)].some((text) =>
+        text.toLocaleLowerCase().includes(needle),
+      )
+    )
+      return false;
+
+    return (
+      !search.filter ||
+      search.value === undefined ||
+      fieldText(item.fields[search.filter]).toLocaleLowerCase() === search.value.toLocaleLowerCase()
+    );
+  });
+
+  const descending = sort.startsWith("-");
+  const name = descending ? sort.slice(1) : sort;
+  const field = collection.fields.find((entry) => entry.name === name);
+
+  return filtered.toSorted((left, right) => {
+    const a = name === "title" ? left.title : left.fields[name];
+    const b = name === "title" ? right.title : right.fields[name];
+
+    if (empty(a) || empty(b)) return Number(empty(a)) - Number(empty(b));
+    let difference: number;
+
+    if (field?.type === "number" && isNumber(a) && isNumber(b)) difference = a - b;
+    else if (field?.type === "date") {
+      const ad = parseVaultDate(fieldText(a));
+      const bd = parseVaultDate(fieldText(b));
+      difference = (ad ? firstDay(ad) : fieldText(a)).localeCompare(
+        bd ? firstDay(bd) : fieldText(b),
+      );
+    } else difference = fieldText(a).localeCompare(fieldText(b), undefined, { numeric: true });
+
+    return descending ? -difference : difference;
+  });
+}

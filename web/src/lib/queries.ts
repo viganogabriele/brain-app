@@ -64,7 +64,8 @@ function useRead<T>(
   return useQuery({
     queryKey: key,
     queryFn: () => api.get(path, schema, query),
-    staleTime: 0,
+    // Server-sent events invalidate queries when the vault changes, so data stays fresh until then.
+    staleTime: Number.POSITIVE_INFINITY,
   });
 }
 

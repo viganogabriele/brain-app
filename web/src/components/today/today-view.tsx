@@ -1,0 +1,215 @@
+import type { Collection, Today } from "@brain/shared";
+import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+
+import { useChatDock } from "../../lib/chat-dock.tsx";
+import { collectionDotClass } from "../../lib/collections.ts";
+import { formatDay, relativeAge } from "../../lib/format.ts";
+import { useAgenda } from "../../lib/queries.ts";
+import { MonthCalendar, monthBounds } from "../collection/calendar.tsx";
+import { ItemTitle } from "../collection/item-card.tsx";
+import { ReadState } from "../collection/read-state.tsx";
+import { Badge } from "../ui/badge.tsx";
+
+function TodayCalendar({ today, collections }: { today: string; collections: Collection[] }) {
+  const [month, setMonth] = useState(today);
+  const { first, last } = monthBounds(month);
+  const query = useAgenda(first, last);
+
+  return (
+    <div className="hidden md:block">
+      <ReadState
+        pending={query.isPending}
+        error={query.error}
+        retry={() => {
+          void query.refetch();
+        }}
+      />
+      {query.data && (
+        <MonthCalendar
+          month={month}
+          onMonth={setMonth}
+          today={today}
+          entries={query.data}
+          collections={collections}
+        />
+      )}
+    </div>
+  );
+}
+
+export function TodayView({ data, collections }: { data: Today; collections: Collection[] }) {
+  const chat = useChatDock();
+
+  const entries = data.agenda
+    .filter((entry) => !entry.done)
+    .toSorted((a, b) => Number(b.overdue) - Number(a.overdue) || a.day.localeCompare(b.day));
+
+  const days = [...new Set(entries.map((entry) => entry.day))];
+
+  return (
+    <div className="space-y-4 p-4">
+      <h1 className="text-xl font-semibold">Today</h1>
+      <div className="grid gap-2.5 lg:grid-cols-2">
+        <section aria-label="Due and upcoming" className="space-y-3 rounded-lg border bg-card p-4">
+          <h2 className="font-semibold">Due and upcoming</h2>
+          {days.map((day) => (
+            <section key={day} aria-label={day}>
+              <h3
+                className={
+                  day < data.today
+                    ? "text-sm font-semibold text-warning"
+                    : "text-sm font-semibold text-subtle-foreground"
+                }
+              >
+                {day < data.today
+                  ? `Overdue · ${formatDay(day, data.today)}`
+                  : formatDay(day, data.today)}
+              </h3>
+              <ul>
+                {entries.flatMap((entry) => {
+                  if (entry.day !== day) return [];
+
+                  const collection = collections.find(
+                    (candidate) => candidate.name === entry.item.collection,
+                  );
+
+                  return [
+                    <li
+                      key={`${entry.item.path}:${entry.field}`}
+                      className="flex items-center gap-2 border-b py-1"
+                    >
+                      {collection?.doneField && (
+                        <input
+                          type="checkbox"
+                          disabled
+                          checked={entry.done}
+                          aria-label={`Done: ${entry.item.title}`}
+                        />
+                      )}
+                      <span
+                        aria-hidden="true"
+                        className={`size-2 shrink-0 rounded-full ${collectionDotClass[collection?.color ?? "white"]}`}
+                      />
+                      <div>
+                        <ItemTitle item={entry.item} />
+                        <p className="text-xs text-muted-foreground">
+                          {collection?.label}
+                          <span className="ml-2 font-mono">{entry.field}</span>
+                        </p>
+                      </div>
+                    </li>,
+                  ];
+                })}
+              </ul>
+            </section>
+          ))}
+          {entries.length === 0 && (
+            <p className="text-sm text-muted-foreground">Nothing due or upcoming.</p>
+          )}
+          {data.quickAddCollection && (
+            <label className="block text-sm text-subtle-foreground">
+              Coming with direct edits
+              <input
+                type="text"
+                className="min-h-11 w-full rounded-md border border-input bg-muted px-3 text-sm disabled:opacity-50"
+                disabled
+                aria-label="Quick add"
+                placeholder="Add a task…"
+                title="Coming with direct edits"
+              />
+            </label>
+          )}
+        </section>
+        <section aria-label="Getting stale" className="space-y-3 rounded-lg border bg-card p-4">
+          <h2 className="font-semibold">Getting stale</h2>
+          <ul>
+            {data.stale
+              .toSorted((a, b) => b.ageDays - a.ageDays)
+              .slice(0, 5)
+              .map((entry) => (
+                <li
+                  key={`${entry.item.path}:${entry.field}`}
+                  className="flex items-center justify-between gap-2 border-b py-1"
+                >
+                  <div>
+                    <ItemTitle item={entry.item} />
+                    <p className="text-sm text-muted-foreground">
+                      <time dateTime={entry.date} title={entry.date}>
+                        {relativeAge(entry.date, data.today)}
+                      </time>
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    className="min-h-11 min-w-11 rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2 aria-pressed:bg-muted disabled:opacity-50"
+                    onClick={() =>
+                      chat.prefill(`Draft a message to [[${entry.item.slug}]]`, [entry.item.path])
+                    }
+                  >
+                    Ask
+                  </button>
+                </li>
+              ))}
+          </ul>
+          {data.stale.length === 0 && (
+            <p className="text-sm text-muted-foreground">Nothing getting stale.</p>
+          )}
+        </section>
+        <section className="rounded-lg border bg-card p-4">
+          <h2 className="font-semibold">Problems</h2>
+          <Link
+            to="/problems"
+            aria-label={`${data.problemCount} problems`}
+            className="inline-flex min-h-11 items-center font-mono text-3xl text-warning hover:underline"
+          >
+            {data.problemCount}
+          </Link>
+        </section>
+        <section aria-label="Recent changes" className="space-y-3 rounded-lg border bg-card p-4">
+          <h2 className="font-semibold">Recent changes</h2>
+          <ul className="space-y-3">
+            {data.recent.slice(0, 10).map((commit) => (
+              <li key={commit.hash} className="space-y-1 border-b pb-2">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge>{commit.origin}</Badge>
+                  <span>{commit.subject}</span>
+                </div>
+                <ul className="font-mono text-xs text-subtle-foreground">
+                  {commit.files.map((file) => (
+                    <li key={file}>{file}</li>
+                  ))}
+                </ul>
+                <div className="flex items-center justify-between">
+                  <time
+                    dateTime={commit.date}
+                    title={commit.date}
+                    className="text-sm text-muted-foreground"
+                  >
+                    {relativeAge(commit.date.slice(0, 10), data.today)}
+                  </time>
+                  {(commit.origin === "app" || commit.origin === "agent") && (
+                    <span title="Phase 2">
+                      <button
+                        type="button"
+                        className="min-h-11 min-w-11 rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2 aria-pressed:bg-muted disabled:opacity-50"
+                        disabled
+                        title="Phase 2"
+                      >
+                        Undo
+                      </button>
+                    </span>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+          {data.recent.length === 0 && (
+            <p className="text-sm text-muted-foreground">No recent changes.</p>
+          )}
+        </section>
+      </div>
+      <TodayCalendar today={data.today} collections={collections} />
+    </div>
+  );
+}
