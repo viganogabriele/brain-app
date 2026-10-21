@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vp run -r --parallel dev",
+    "dev": "node --env-file-if-exists=.env node_modules/vite-plus/bin/vp run --filter '@brain/*' --parallel dev",
     "demo": "node scripts/demo.mjs",
     "build": "vp run -r build",
     "start": "node server/dist/main.mjs",

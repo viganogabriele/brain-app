@@ -79,6 +79,11 @@ Serve and installing the PWA on a phone.
 
 ## Development
 
+Copy `.env.example` to `.env` and set `VAULT_PATH` to your vault's absolute path and `DATA_PATH` to
+the absolute path for app data. `pnpm dev` loads this file for both the backend and frontend;
+variables already set in your shell take precedence. Absolute paths are needed because workspace
+scripts run from `server/` and `web/`. The local `.env` is ignored by Git.
+
 ```sh
 pnpm dev          # server (node --watch) and web (Vite) against VAULT_PATH
 pnpm check        # format, lint (oxlint, anti-slop, shadcn lint) and typecheck
