@@ -202,28 +202,28 @@ export function ItemPage({ path }: { path: string }) {
   }
 
   return (
-    <article
-      data-item-page-container
-      className="min-w-0 p-4 [&_button]:min-h-11 [&_button]:min-w-11"
-    >
+    <article data-item-page-container className="min-w-0 p-4 md:p-6">
       <div data-item-page-layout className="mx-auto min-w-0 max-w-7xl">
         <div data-item-page-reading className="min-w-0">
-          <header data-item-page-header className="min-w-0 space-y-4">
+          <header data-item-page-header className="min-w-0 space-y-3 border-b pb-5">
             {collection ? (
               <Link
-                className="inline-flex min-h-11 items-center"
+                className="inline-flex min-h-11 items-center text-sm text-subtle-foreground md:min-h-8"
                 to="/c/$name"
                 params={{ name: collection.name }}
               >
                 <CollectionBadge collection={collection} />
               </Link>
             ) : (
-              <Link className="inline-flex min-h-11 items-center" to="/notes">
+              <Link
+                className="inline-flex min-h-11 items-center text-sm text-subtle-foreground md:min-h-8"
+                to="/notes"
+              >
                 <CollectionBadge />
               </Link>
             )}
             <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h1 className="min-w-0 break-words text-3xl leading-tight font-semibold sm:text-4xl">
+              <h1 className="min-w-0 break-words text-2xl leading-tight font-semibold tracking-tight sm:text-3xl">
                 {item.title}
               </h1>
               {item.private && <Lock aria-label="Private" className="size-4" />}
@@ -277,22 +277,19 @@ export function ItemPage({ path }: { path: string }) {
             </div>
           </section>
         </div>
-        <aside data-item-page-inspector className="min-w-0 space-y-4">
+        <aside data-item-page-inspector className="min-w-0 space-y-3 border-b pb-5">
           <section
             aria-label="Properties"
             data-item-page-properties
             className="min-w-0 rounded-lg border bg-card p-4"
           >
             <details open>
-              <summary className="flex min-h-11 cursor-pointer items-center font-semibold">
+              <summary className="panel-heading min-h-11 cursor-pointer md:min-h-8">
                 Properties
               </summary>
               <dl className="divide-y divide-border">
                 {names.map((name) => (
-                  <div
-                    key={name}
-                    className="grid min-w-0 gap-1 py-2.5 sm:grid-cols-2 sm:items-start sm:gap-3"
-                  >
+                  <div key={name} data-property-row className="min-w-0 py-2.5">
                     <dt className="break-words pt-2 font-mono text-xs text-muted-foreground">
                       {name}
                     </dt>
@@ -312,7 +309,7 @@ export function ItemPage({ path }: { path: string }) {
             </details>
           </section>
           <section aria-label="Linked" className="min-w-0 space-y-3 rounded-lg border bg-card p-4">
-            <h2 className="text-sm font-semibold">Linked</h2>
+            <h2 className="panel-heading">Linked</h2>
             {item.linked.length === 0 && <p className="text-muted-foreground">No linked items</p>}
             {groups.map((group) => {
               const rows = item.linked.filter((entry) => entry.item.collection === group.name);
@@ -365,7 +362,7 @@ export function ItemPage({ path }: { path: string }) {
             })}
           </section>
           <section aria-label="History" className="min-w-0 rounded-lg border bg-card p-4">
-            <h2 className="text-sm font-semibold">History</h2>
+            <h2 className="panel-heading">History</h2>
             {item.history.length === 0 && <p className="text-muted-foreground">No history</p>}
             <ul className="space-y-1">
               {item.history.map((commit) => (

@@ -3,6 +3,7 @@ import "../components/collection/collection.css";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
+import { PageHeader } from "../components/ui/page-header.tsx";
 import { ItemTitle } from "../components/collection/item-card.tsx";
 import { ReadState } from "../components/collection/read-state.tsx";
 import {
@@ -27,15 +28,10 @@ function NotesPage() {
 
   return (
     <div className="min-w-0 space-y-5 p-4 md:p-6">
-      <header className="flex items-center justify-between border-b pb-4">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">Notes</h1>
-          {items && <p className="mt-1 text-sm text-muted-foreground">{items.length} notes</p>}
-        </div>
-      </header>
+      <PageHeader title="Notes" count={items?.length} />
       <input
         type="text"
-        className="min-h-11 w-full max-w-xl rounded-md border border-input bg-muted px-3 text-sm disabled:opacity-50"
+        className="app-control w-full max-w-sm"
         aria-label="Search notes"
         placeholder="Search notes…"
         value={search}

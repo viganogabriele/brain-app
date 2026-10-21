@@ -132,7 +132,7 @@ export function PropertyField({
           />
         </div>
       ) : (
-        <div className="group flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-md hover:bg-muted">
+        <div className="group flex min-h-11 md:min-h-8 min-w-0 items-center justify-between gap-2 rounded-md hover:bg-muted">
           <div className="min-w-0 break-words">
             <PropertyValue
               label={name}
@@ -145,7 +145,7 @@ export function PropertyField({
           <button
             ref={editButtonRef}
             type="button"
-            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-60 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+            className="inline-flex min-h-11 min-w-11 md:min-h-8 md:min-w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-60 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
             aria-label={`Edit ${name}`}
             onClick={startEditing}
           >

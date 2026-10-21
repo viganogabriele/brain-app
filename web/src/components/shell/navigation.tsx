@@ -42,7 +42,7 @@ function CollectionIcon({ collection }: { collection: Collection }) {
 }
 
 const rowClass =
-  "flex min-h-13 items-center gap-2.5 rounded-md px-3 text-sm text-subtle-foreground hover:bg-muted aria-[current=page]:bg-muted aria-[current=page]:text-foreground md:min-h-10";
+  "flex min-h-13 items-center gap-2.5 rounded-md px-3 text-sm text-subtle-foreground hover:bg-muted aria-[current=page]:bg-muted aria-[current=page]:text-primary md:min-h-10";
 
 export function CollectionLinks({ meta }: { meta: Meta }) {
   return (
@@ -112,9 +112,9 @@ function ProblemsLink({ count }: { count: number }) {
 
 export function LeftNav({ meta }: { meta?: Meta }) {
   return (
-    <aside className="flex h-full w-56 shrink-0 flex-col border-r bg-card p-2">
+    <aside className="flex h-full w-52 shrink-0 flex-col rounded-lg border bg-card p-2">
       <nav aria-label="Main navigation" className="flex-1 overflow-y-auto">
-        <p className="px-3 pb-1 pt-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        <p className="px-3 pb-1 pt-2 text-xs font-medium tracking-wide text-muted-foreground">
           Workspace
         </p>
         <Link
@@ -127,13 +127,14 @@ export function LeftNav({ meta }: { meta?: Meta }) {
           Today
         </Link>
         <GraphLink />
-        <p className="px-3 pb-1 pt-5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+        <p className="px-3 pb-1 pt-5 text-xs font-medium tracking-wide text-muted-foreground">
           Collections
         </p>
         {meta && (
           <>
             <CollectionLinks meta={meta} />
             <NotesLink count={meta.notesCount} />
+            <div className="mx-3 my-3 border-t" />
             <ProblemsLink count={meta.problemCount} />
           </>
         )}

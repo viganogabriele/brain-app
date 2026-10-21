@@ -1,3 +1,6 @@
+import "./collection.css";
+
+import { Search, SlidersHorizontal } from "lucide-react";
 import type { Collection } from "@brain/shared";
 import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic";
 import { useNavigate } from "@tanstack/react-router";
@@ -14,6 +17,8 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "../ui/sheet.tsx";
+import { Button } from "../ui/button.tsx";
+import { PageHeader } from "../ui/page-header.tsx";
 import { NewItemDialog } from "../edit/new-item-dialog.tsx";
 import { CollectionCalendar } from "./calendar.tsx";
 import { CollectionBoard } from "./collection-board.tsx";
@@ -40,6 +45,7 @@ export function CollectionView({
   const navigate = useNavigate();
   const graph = useGraph();
   const [text, setText] = useState("");
+  const [controlsOpen, setControlsOpen] = useState(Boolean(search.filter));
   const items = query.data ?? [];
   const views = supportedViews(collection, items);
 
@@ -61,7 +67,7 @@ export function CollectionView({
   const searchControl = (
     <input
       type="text"
-      className="min-h-11 min-w-0 flex-1 basis-48 rounded-md border border-input bg-muted px-3 text-sm disabled:opacity-50"
+      className="app-control w-full"
       aria-label="Search collection"
       placeholder="Search collection…"
       value={text}
@@ -72,10 +78,10 @@ export function CollectionView({
   const secondaryControls = (
     <>
       {selected && selected.type !== "table" && (
-        <label className="text-sm">
+        <label className="flex min-w-0 flex-col gap-1.5 text-xs text-muted-foreground">
           {selected.type === "board" ? "Group by" : "Date field"}
           <select
-            className="min-h-11 rounded-md border bg-muted px-2"
+            className="app-control"
             aria-label={selected.type === "board" ? "Group by" : "Date field"}
             value={selected.type === "board" ? selected.groupBy : selected.field}
             onChange={(event) => onSearch({ ...search, field: event.target.value })}
@@ -92,11 +98,11 @@ export function CollectionView({
           </select>
         </label>
       )}
-      <label className="text-sm">
+      <label className="flex min-w-0 flex-col gap-1.5 text-xs text-muted-foreground">
         Filter
         <select
           aria-label="Filter field"
-          className="min-h-11 rounded-md border bg-muted px-2"
+          className="app-control"
           value={search.filter ?? ""}
           onChange={(event) =>
             onSearch({ ...search, filter: event.target.value || undefined, value: undefined })
@@ -111,18 +117,18 @@ export function CollectionView({
       {search.filter && (
         <input
           type="text"
-          className="min-h-11 w-full rounded-md border border-input bg-muted px-3 text-sm disabled:opacity-50"
+          className="app-control w-full self-end"
           aria-label="Filter value"
           placeholder="Value…"
           value={search.value ?? ""}
           onChange={(event) => onSearch({ ...search, value: event.target.value })}
         />
       )}
-      <label className="text-sm">
+      <label className="flex min-w-0 flex-col gap-1.5 text-xs text-muted-foreground">
         Sort
         <select
           aria-label="Sort"
-          className="min-h-11 rounded-md border bg-muted px-2"
+          className="app-control"
           value={sort}
           onChange={(event) => onSearch({ ...search, sort: event.target.value })}
         >
@@ -143,17 +149,17 @@ export function CollectionView({
 
   return (
     <div className="min-w-0 space-y-5 p-4 md:p-6">
-      <header className="flex min-w-0 items-center gap-2.5 border-b pb-4">
-        <DynamicIcon
-          aria-hidden="true"
-          name={isIconName(collection.icon) ? collection.icon : "folder"}
-          className={`size-6 ${collectionTextClass[collection.color]}`}
-        />
-        <h1 className="truncate text-2xl font-semibold tracking-tight">{collection.label}</h1>
-        <span className="rounded-full bg-muted px-2.5 py-1 font-mono text-xs text-subtle-foreground">
-          {collection.count}
-        </span>
-      </header>
+      <PageHeader
+        title={collection.label}
+        count={collection.count}
+        icon={
+          <DynamicIcon
+            aria-hidden="true"
+            name={isIconName(collection.icon) ? collection.icon : "folder"}
+            className={`size-5 ${collectionTextClass[collection.color]}`}
+          />
+        }
+      />
       <div
         className="flex min-w-0 flex-col gap-2.5"
         role="toolbar"
@@ -170,7 +176,7 @@ export function CollectionView({
             {types.map((type) => (
               <button
                 type="button"
-                className="min-h-11 min-w-11 rounded-md px-2 text-sm hover:bg-muted focus-visible:ring-2 aria-pressed:bg-accent aria-pressed:text-foreground disabled:opacity-50 md:px-3"
+                className="flex h-11 min-w-11 items-center justify-center rounded-md px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 aria-pressed:bg-accent aria-pressed:text-foreground md:h-8 md:px-3"
                 key={type}
                 aria-pressed={selected?.type === type}
                 onClick={() => onSearch({ ...search, view: type, field: undefined })}
@@ -179,7 +185,28 @@ export function CollectionView({
               </button>
             ))}
           </div>
-          <div className="hidden min-w-0 flex-1 md:flex">{searchControl}</div>
+          <div className="relative hidden min-w-36 max-w-xs flex-1 md:block">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <div data-collection-search>{searchControl}</div>
+          </div>
+          <div className="hidden md:block">
+            <Button
+              variant="outline"
+              aria-label="Filter and sort"
+              aria-description={search.filter ? "Filter active" : undefined}
+              aria-expanded={controlsOpen}
+              aria-controls="collection-filters"
+              onClick={() => setControlsOpen(!controlsOpen)}
+            >
+              <SlidersHorizontal /> Filter and sort
+              {search.filter && (
+                <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />
+              )}
+            </Button>
+          </div>
           <div className="md:ml-auto">
             <NewItemDialog
               collection={collection}
@@ -217,12 +244,23 @@ export function CollectionView({
             </SheetContent>
           </Sheet>
         </div>
-        <div
-          data-ui="collection-secondary-controls"
-          className="hidden flex-wrap items-center gap-2.5 md:flex"
-        >
-          {secondaryControls}
-        </div>
+        {controlsOpen && (
+          <div
+            id="collection-filters"
+            data-ui="collection-secondary-controls"
+            className="hidden flex-wrap items-end gap-2.5 rounded-lg border bg-card p-3 md:flex"
+          >
+            {secondaryControls}
+            {search.filter && (
+              <Button
+                variant="ghost"
+                onClick={() => onSearch({ ...search, filter: undefined, value: undefined })}
+              >
+                Clear filter
+              </Button>
+            )}
+          </div>
+        )}
       </div>
       <ReadState
         pending={query.isPending}

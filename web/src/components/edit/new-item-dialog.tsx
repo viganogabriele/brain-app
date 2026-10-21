@@ -122,14 +122,10 @@ export function NewItemDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <button
-          type="button"
-          className="min-h-11 min-w-11 rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2"
-          aria-label="New item"
-        >
+        <Button type="button" aria-label="New item">
           <span aria-hidden="true">+</span>
           <span className="hidden md:inline"> New</span>
-        </button>
+        </Button>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>

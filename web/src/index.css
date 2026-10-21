@@ -5,9 +5,11 @@
 
 @custom-variant dark (&:is(.dark *));
 
-/* Design tokens: SPEC §5.9. Dark theme only in v1; every colour is a variable so a light theme can follow. */
+/* Design tokens: SPEC §5.9. Dark theme; every colour is a variable so a light theme can follow. */
 :root {
   --radius: 12px;
+  --control-height: 36px;
+  --control-touch-height: 44px;
   --background: #060708;
   --foreground: #e6e8eb;
   --card: #0f1114;
@@ -93,10 +95,57 @@
   }
 
   body {
-    @apply bg-background text-foreground font-sans antialiased;
+    @apply bg-background text-foreground font-sans text-sm antialiased;
+    margin: 0;
+  }
+
+  button,
+  summary,
+  select,
+  [role="switch"] {
+    -webkit-tap-highlight-color: transparent;
   }
 
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;
+  }
+}
+
+/* Native fields share the same dimensions as the UI primitives. */
+.app-control {
+  height: var(--control-height);
+  min-width: 0;
+  border: 1px solid var(--input);
+  border-radius: 8px;
+  background: var(--muted);
+  padding-inline: 12px;
+  font-size: 14px;
+  color: var(--foreground);
+}
+
+.app-control::placeholder {
+  color: var(--muted-foreground);
+}
+.app-control:disabled {
+  opacity: 0.5;
+}
+
+.panel-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--subtle-foreground);
+}
+
+@media (width < 768px) {
+  .app-control {
+    height: var(--control-touch-height);
+    font-size: 16px;
   }
 }

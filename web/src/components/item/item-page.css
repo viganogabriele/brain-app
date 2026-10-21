@@ -42,11 +42,11 @@
     "history";
 }
 
-@container (min-width: 64rem) {
+@container (min-width: 40rem) {
   [data-item-page-layout] {
-    grid-template-columns: minmax(0, 1.8fr) minmax(18rem, 1fr);
+    grid-template-columns: minmax(0, 1.6fr) minmax(14rem, 1fr);
     align-items: start;
-    gap: 2rem;
+    gap: 1.25rem;
     grid-template-areas: "reading inspector";
   }
 
@@ -72,5 +72,20 @@
   [data-item-page-inspector] > [aria-label="Linked"],
   [data-item-page-inspector] > [aria-label="History"] {
     grid-area: auto;
+  }
+}
+
+[data-item-page-properties] {
+  container-type: inline-size;
+}
+[data-property-row] {
+  display: grid;
+  gap: 4px;
+}
+@container (min-width: 22rem) {
+  [data-property-row] {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+    gap: 10px;
+    align-items: start;
   }
 }

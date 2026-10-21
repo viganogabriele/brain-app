@@ -123,7 +123,7 @@ export function Composer({
 
   return (
     <form
-      className="space-y-2 rounded-lg border bg-background p-2.5"
+      className="space-y-2 rounded-lg border border-input bg-background p-2.5 focus-within:border-ring/50"
       onSubmit={(event) => {
         event.preventDefault();
 
@@ -155,6 +155,7 @@ export function Composer({
       <Textarea
         ref={textarea}
         id="chat-draft"
+        variant="composer"
         value={dock.draft}
         rows={1}
         placeholder="Ask about your vault…"
@@ -172,7 +173,7 @@ export function Composer({
           }
         }}
       />
-      <div className="flex flex-wrap items-center gap-2 border-t pt-2">
+      <div className="flex flex-wrap items-center gap-2">
         <ChatButton
           type="button"
 

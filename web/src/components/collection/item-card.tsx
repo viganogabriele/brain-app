@@ -9,7 +9,7 @@ import { TaskCheckbox } from "../edit/task-checkbox.tsx";
 export function ItemTitle({ item }: { item: ItemSummary }) {
   return (
     <Link
-      className="inline-flex min-h-11 items-center gap-2 font-semibold text-foreground hover:underline"
+      className="inline-flex min-h-11 items-center gap-2 break-words font-medium md:min-h-8 text-foreground hover:underline"
       to="/items/$"
       params={{ _splat: item.path }}
     >

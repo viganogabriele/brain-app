@@ -1,0 +1,15 @@
+[data-today-page] {
+  container-type: inline-size;
+}
+
+[data-today-overview] {
+  display: grid;
+  align-items: start;
+  gap: 10px;
+}
+
+@container (min-width: 38rem) {
+  [data-today-overview] {
+    grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  }
+}

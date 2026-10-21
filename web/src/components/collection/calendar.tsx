@@ -21,6 +21,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
+import { Button } from "../ui/button.tsx";
 import { collectionTextClass } from "../../lib/collections.ts";
 import {
   calendarSteps,
@@ -254,32 +255,32 @@ export function MonthCalendar({
         <div className="hidden flex-wrap items-center justify-between gap-2 md:flex">
           <h2 className="font-semibold tracking-tight">{label}</h2>
           <div className="flex gap-1">
-            <button
+            <Button
+              variant="outline"
               type="button"
-              className="min-h-11 min-w-11 rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2 aria-pressed:bg-muted disabled:opacity-50"
               aria-label="Previous month"
               onClick={() => onMonth(moveMonth(first, -1))}
             >
               ‹
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="outline"
               type="button"
-              className="min-h-11 min-w-11 rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2 aria-pressed:bg-muted disabled:opacity-50"
               onClick={() => {
                 setWeekDay(today);
                 onMonth(today);
               }}
             >
               Today
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="outline"
               type="button"
-              className="min-h-11 min-w-11 rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2 aria-pressed:bg-muted disabled:opacity-50"
               aria-label="Next month"
               onClick={() => onMonth(moveMonth(first, 1))}
             >
               ›
-            </button>
+            </Button>
           </div>
         </div>
         <div className="hidden grid-cols-7 gap-1 text-center font-mono text-xs uppercase tracking-wide text-muted-foreground md:grid">

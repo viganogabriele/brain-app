@@ -65,7 +65,7 @@ function ChatPane() {
     <ResizablePanelGroup orientation="horizontal">
       {!fullWidth && (
         <ResizablePanel id="main" defaultSize="70%" minSize="30%">
-          <main className="h-full overflow-auto">
+          <main className="h-full overflow-auto rounded-lg border bg-background">
             <Outlet />
           </main>
         </ResizablePanel>
@@ -74,31 +74,35 @@ function ChatPane() {
         <>
           {!fullWidth && <ResizableHandle withHandle />}
           <ResizablePanel id="chat" defaultSize="30%" minSize="20%">
-            <aside aria-label="Chat pane" className="flex h-full flex-col bg-card">
-              <div className="flex justify-end border-b p-1">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={expanded ? "Restore chat pane" : "Expand chat pane"}
-                  onClick={() => setExpanded(!expanded)}
-                >
-                  {expanded ? <Minimize2 /> : <Maximize2 />}
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Close chat pane"
-                  onClick={() => {
-                    setExpanded(false);
-                    chat.close();
-                  }}
-                >
-                  <X />
-                </Button>
-              </div>
-              <div className="min-h-0 flex-1 overflow-auto">
-                <ChatPanel />
-              </div>
+            <aside
+              aria-label="Chat pane"
+              className="flex h-full flex-col overflow-hidden rounded-lg border bg-card"
+            >
+              <ChatPanel
+                headerActions={
+                  <div className="flex items-center gap-1">
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={expanded ? "Restore chat pane" : "Expand chat pane"}
+                      onClick={() => setExpanded(!expanded)}
+                    >
+                      {expanded ? <Minimize2 /> : <Maximize2 />}
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label="Close chat pane"
+                      onClick={() => {
+                        setExpanded(false);
+                        chat.close();
+                      }}
+                    >
+                      <X />
+                    </Button>
+                  </div>
+                }
+              />
             </aside>
           </ResizablePanel>
         </>
@@ -153,14 +157,14 @@ export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSou
     <div className="flex h-dvh flex-col overflow-hidden">
       <TopBar meta={meta.data} />
       {meta.data && <ConflictBanner sync={meta.data.sync} />}
-      <div className="flex min-h-0 flex-1">
+      <div className="flex min-h-0 flex-1 md:gap-2.5 md:p-2.5">
         {desktop && <LeftNav meta={meta.data} />}
         <div className="min-w-0 flex-1">
           <MetaState>
             {desktop && !chatRoute ? (
               <ChatPane />
             ) : (
-              <main className="h-full overflow-auto">
+              <main className="h-full overflow-auto bg-background md:rounded-lg md:border">
                 <Outlet />
               </main>
             )}

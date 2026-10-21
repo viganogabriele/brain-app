@@ -2,6 +2,7 @@ import type { Graph, GraphNode, Collection } from "@brain/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
+import { PageHeader } from "../ui/page-header.tsx";
 import { useGraph, useMeta } from "../../lib/queries.ts";
 import { Button } from "../ui/button.tsx";
 import { Input } from "../ui/input.tsx";
@@ -109,9 +110,9 @@ export function GraphPage({ focus }: { focus?: string }) {
     : [];
 
   return (
-    <div className="relative flex h-full min-h-96 flex-col bg-background [&_button]:min-h-11 [&_button]:min-w-11 [&_input]:min-h-11">
-      <div className="absolute top-4 left-4 z-10 max-h-64 w-80 max-w-full space-y-3 overflow-auto rounded-lg border bg-card p-4">
-        <h1 className="text-xl font-semibold">Graph</h1>
+    <div className="relative flex h-full min-h-96 flex-col bg-background">
+      <div className="z-10 shrink-0 space-y-3 border-b bg-card p-4">
+        <PageHeader title="Graph" count={graph?.nodes.length} />
         <div aria-label="Filter collections" className="flex flex-wrap gap-2">
           {[
             ...collections.map((entry) => ({ name: entry.name, label: entry.label })),
@@ -162,7 +163,7 @@ export function GraphPage({ focus }: { focus?: string }) {
             onChange={(event) => setSearch(event.target.value)}
           />
           {search.trim() && (
-            <ul className="max-h-48 overflow-auto">
+            <ul className="absolute z-20 max-h-48 w-64 overflow-auto rounded-lg border bg-popover p-2">
               {matches.map((entry) => (
                 <li key={entry.id}>
                   <Button

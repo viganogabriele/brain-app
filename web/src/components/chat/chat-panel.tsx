@@ -1,7 +1,7 @@
 import { linkKey, type Message, type Run } from "@brain/shared";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useChatDock } from "../../lib/chat-dock.tsx";
 import {
@@ -45,7 +45,7 @@ function RunDetails({ run }: { run: Run }) {
   );
 }
 
-export function ChatPanel() {
+export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
   useChatEvents();
   const client = useQueryClient();
   const location = useLocation();
@@ -208,7 +208,7 @@ export function ChatPanel() {
   const threadList = (
     <div className="space-y-2">
       <ChatButton
-        className="w-full"
+        layout="full"
         disabled={pending}
         onClick={() => {
           void newThread();
@@ -234,7 +234,7 @@ export function ChatPanel() {
           <li key={thread.id}>
             <ChatButton
               aria-current={selectedId === thread.id ? "true" : undefined}
-              className="w-full justify-between"
+              layout="row"
               onClick={() => {
                 void select(thread.id);
               }}
@@ -256,18 +256,18 @@ export function ChatPanel() {
 
   return (
     <section aria-label="Chat" className="flex h-full min-h-64 flex-col gap-3 p-3 md:p-4">
-      <header className="flex items-center justify-between gap-2 border-b pb-3">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
         <div className="min-w-0">
-          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-            Conversation
-          </p>
           <h1 className="truncate text-base font-semibold">
             {detail.data?.thread.title ?? "Chat"}
           </h1>
         </div>
-        <ChatButton aria-expanded={listOpen} onClick={() => setListOpen(!listOpen)}>
-          Threads
-        </ChatButton>
+        <div className="flex items-center gap-1">
+          <ChatButton aria-expanded={listOpen} onClick={() => setListOpen(!listOpen)}>
+            Threads
+          </ChatButton>
+          {headerActions}
+        </div>
       </header>
       {phone ? (
         <Sheet open={listOpen} onOpenChange={setListOpen}>
@@ -289,7 +289,7 @@ export function ChatPanel() {
       )}
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto py-1">
         {!selectedId && (
-          <div className="mx-auto mt-10 max-w-sm space-y-3 rounded-lg border bg-background p-5 text-center">
+          <div className="mx-auto mt-10 max-w-sm space-y-3 px-3 py-5 text-center">
             <span
               aria-hidden="true"
               className="mx-auto flex size-10 items-center justify-center rounded-full bg-muted text-primary"
@@ -333,7 +333,7 @@ export function ChatPanel() {
             <article
               key={message.id}
               aria-label="Assistant message"
-              className="mr-auto max-w-full space-y-2 border-l-2 border-primary/40 pl-3 text-sm"
+              className="mr-auto max-w-full space-y-2 text-sm leading-relaxed"
               aria-live={message.id.startsWith("stream-") ? "polite" : "off"}
             >
               <Markdown text={message.text} resolve={resolve} links="chip" />

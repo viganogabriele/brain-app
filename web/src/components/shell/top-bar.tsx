@@ -19,7 +19,7 @@ export function TopBar({ meta }: { meta?: Meta }) {
   return (
     <header
       data-shell-header
-      className="flex min-h-13 shrink-0 items-center gap-2.5 border-b px-3 md:px-4"
+      className="flex min-h-14 shrink-0 items-center gap-2.5 border-b bg-card px-3 md:mx-2.5 md:mt-2.5 md:rounded-lg md:border md:px-4"
     >
       {item && (
         <button
@@ -40,9 +40,12 @@ export function TopBar({ meta }: { meta?: Meta }) {
       <Link
         to="/"
         activeOptions={{ exact: true }}
-        className="mr-4 flex min-h-11 items-center gap-2 font-semibold"
+        className="flex min-h-11 items-center gap-2 font-mono font-semibold md:w-44"
       >
-        <span className="text-primary">◆</span>brain
+        <span aria-hidden="true" className="text-primary">
+          ◆
+        </span>
+        brain
       </Link>
       <div className="hidden min-w-0 md:block">
         <Breadcrumb />
@@ -50,13 +53,13 @@ export function TopBar({ meta }: { meta?: Meta }) {
       <div className="flex-1" />
       <button
         type="button"
-        className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border bg-muted px-2.5 text-sm text-subtle-foreground hover:text-foreground md:min-w-52 md:justify-start"
+        className="flex h-11 min-w-11 items-center justify-center gap-2 rounded-md border border-input bg-background px-2.5 text-sm text-subtle-foreground hover:text-foreground md:h-9 md:w-64 md:justify-start"
         aria-label="Search"
         onClick={search.open}
       >
-        <Search />
+        <Search className="size-4" />
         <span className="hidden flex-1 md:inline">Search your vault</span>
-        <span className="hidden rounded border px-1.5 py-0.5 font-mono text-xs text-muted-foreground md:inline">
+        <span className="hidden rounded border px-1 font-mono text-xs text-muted-foreground md:inline">
           ⌘K
         </span>
       </button>

@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import { useChatDock } from "../../lib/chat-dock.tsx";
 import { useProblems } from "../../lib/queries.ts";
+import { PageHeader } from "../ui/page-header.tsx";
 import { Badge } from "../ui/badge.tsx";
 import { Button } from "../ui/button.tsx";
 
@@ -40,8 +41,8 @@ export function ProblemsPage() {
   }
 
   return (
-    <div className="space-y-4 p-4 [&_button]:min-h-11 [&_button]:min-w-11">
-      <h1 className="text-xl font-semibold">Problems</h1>
+    <div className="mx-auto max-w-7xl space-y-5 p-4 md:p-6">
+      <PageHeader title="Problems" count={query.data?.length} />
       {query.isPending && <p role="status">Loading problems…</p>}
       {query.isError && (
         <div role="alert">
@@ -87,7 +88,7 @@ export function ProblemsPage() {
               <h2>
                 {path ? (
                   <Link
-                    className="inline-flex min-h-11 items-center break-all font-mono text-sm text-primary underline"
+                    className="inline-flex min-h-11 items-center break-all font-mono text-sm text-subtle-foreground hover:text-foreground hover:underline"
                     to="/items/$"
                     params={{ _splat: path }}
                   >

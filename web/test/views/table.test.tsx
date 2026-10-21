@@ -60,6 +60,10 @@ it("searches field values and filters any field, preserving filters in the URL",
   fireEvent.change(screen.getByRole("textbox", { name: "Search collection" }), {
     target: { value: "" },
   });
+  expect(
+    screen.getByRole("button", { name: "Filter and sort" }).getAttribute("aria-expanded"),
+  ).toBe("false");
+  fireEvent.click(screen.getByRole("button", { name: "Filter and sort" }));
   fireEvent.change(screen.getByRole("combobox", { name: "Filter field" }), {
     target: { value: "score" },
   });
@@ -69,6 +73,14 @@ it("searches field values and filters any field, preserving filters in the URL",
   await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(2));
   expect(within(table).getByRole("link").textContent).toBe("Beta");
   expect(router.state.location.search).toMatchObject({ filter: "score", value: "12" });
+  fireEvent.click(screen.getByRole("button", { name: "Filter and sort" }));
+  expect(screen.queryByRole("textbox", { name: "Filter value" })).toBeNull();
+  expect(within(table).getAllByRole("row")).toHaveLength(2);
+  fireEvent.click(screen.getByRole("button", { name: "Filter and sort" }));
+  fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
+  await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(5));
+  expect(router.state.location.search.filter).toBeUndefined();
+  expect(router.state.location.search.value).toBeUndefined();
 });
 
 it("shows read errors with retry and an empty result", async () => {

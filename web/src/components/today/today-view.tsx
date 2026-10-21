@@ -1,3 +1,5 @@
+import "./today.css";
+
 import type { Collection, Today } from "@brain/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { useState, type FormEvent } from "react";
@@ -13,6 +15,8 @@ import { ItemTitle } from "../collection/item-card.tsx";
 import { ReadState } from "../collection/read-state.tsx";
 import { TaskCheckbox } from "../edit/task-checkbox.tsx";
 import { UndoButton } from "../edit/undo-button.tsx";
+import { PageHeader } from "../ui/page-header.tsx";
+import { Button } from "../ui/button.tsx";
 import { Badge } from "../ui/badge.tsx";
 
 function TodayCalendar({ today, collections }: { today: string; collections: Collection[] }) {
@@ -84,20 +88,16 @@ export function QuickAdd({
     <form className="flex items-center gap-2" onSubmit={submit}>
       <input
         type="text"
-        className="min-h-11 w-full rounded-md border border-input bg-muted px-3 text-sm"
+        className="app-control w-full"
         aria-label="Quick add"
         aria-busy={create.isPending}
         placeholder="Add a task…"
         value={title}
         onChange={(event) => setTitle(event.target.value)}
       />
-      <button
-        type="submit"
-        className="min-h-11 min-w-11 rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-        disabled={create.isPending || title.trim() === ""}
-      >
+      <Button variant="outline" type="submit" disabled={create.isPending || title.trim() === ""}>
         Add
-      </button>
+      </Button>
     </form>
   );
 }
@@ -122,19 +122,17 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
   }).format(new Date(`${data.today}T12:00:00Z`));
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 p-4 md:p-6">
-      <header className="flex flex-wrap items-end justify-between gap-2">
-        <div>
-          <p className="text-sm text-muted-foreground">{dateLabel}</p>
-          <h1 className="text-2xl font-semibold tracking-tight">Today</h1>
-        </div>
-      </header>
-      <div className="grid gap-3 lg:grid-cols-3">
+    <div data-today-page className="mx-auto max-w-7xl space-y-5 p-4 md:p-6">
+      <PageHeader title="Today" description={dateLabel} />
+      <div data-today-overview>
         <section
           aria-label="Due and upcoming"
-          className="space-y-3 rounded-lg border bg-card p-4 lg:col-span-2 lg:row-span-2"
+          className="min-w-0 space-y-4 rounded-lg border bg-card p-4"
         >
-          <h2 className="font-semibold">Due and upcoming</h2>
+          <h2 className="panel-heading">
+            Due and upcoming{" "}
+            <span className="font-mono text-muted-foreground">{entries.length}</span>
+          </h2>
           {days.map((day) => (
             <section key={day} aria-label={day}>
               <h3
@@ -159,7 +157,7 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
                   return [
                     <li
                       key={`${entry.item.path}:${entry.field}`}
-                      className="flex min-h-11 items-center gap-2 border-b py-1"
+                      className="flex min-h-11 items-center gap-2.5 border-b border-border/60 py-2 last:border-0"
                     >
                       {collection?.doneField && (
                         <TaskCheckbox
@@ -196,104 +194,103 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
             />
           )}
         </section>
-        <section aria-label="Getting stale" className="space-y-3 rounded-lg border bg-card p-4">
-          <h2 className="font-semibold">Getting stale</h2>
-          <ul>
-            {data.stale
-              .toSorted((a, b) => b.ageDays - a.ageDays)
-              .slice(0, 5)
-              .map((entry) => (
-                <li
-                  key={`${entry.item.path}:${entry.field}`}
-                  className="flex items-center justify-between gap-2 border-b py-1"
-                >
-                  <div>
-                    <ItemTitle item={entry.item} />
-                    <p className="text-sm text-muted-foreground">
-                      <time dateTime={entry.date} title={entry.date}>
-                        {relativeAge(entry.date, data.today)}
-                      </time>
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    className="min-h-11 min-w-11 rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2 aria-pressed:bg-muted disabled:opacity-50"
-                    onClick={() =>
-                      chat.prefill(`Draft a message to [[${entry.item.slug}]]`, [entry.item.path])
-                    }
+        <aside className="min-w-0 space-y-2.5">
+          <section aria-label="Getting stale" className="space-y-3 rounded-lg border bg-card p-4">
+            <h2 className="panel-heading">Getting stale</h2>
+            <ul>
+              {data.stale
+                .toSorted((a, b) => b.ageDays - a.ageDays)
+                .slice(0, 5)
+                .map((entry) => (
+                  <li
+                    key={`${entry.item.path}:${entry.field}`}
+                    className="flex items-center justify-between gap-2 border-b border-border/60 py-2 last:border-0"
                   >
-                    Ask
-                  </button>
-                </li>
-              ))}
-          </ul>
-          {data.stale.length === 0 && (
-            <p className="text-sm text-muted-foreground">Nothing getting stale.</p>
-          )}
-        </section>
-        <section className="flex items-center justify-between gap-4 rounded-lg border bg-card p-4">
-          <div>
-            <h2 className="font-semibold">Vault health</h2>
-            <p className="text-sm text-muted-foreground">Problems to review</p>
-          </div>
-          <Link
-            to="/problems"
-            aria-label={`${data.problemCount} problems`}
-            className="inline-flex min-h-11 items-center font-mono text-3xl text-warning hover:underline"
-          >
-            {data.problemCount}
-          </Link>
-        </section>
-        <section
-          aria-label="Recent changes"
-          className="space-y-3 rounded-lg border bg-card p-4 lg:col-span-3"
-        >
-          <h2 className="font-semibold">Recent changes</h2>
-          <ul className="space-y-3">
-            {data.recent.slice(0, 10).map((commit) => (
-              <li key={commit.hash} className="space-y-1 border-b pb-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge>{commit.origin}</Badge>
-                  <span>{commit.subject}</span>
-                </div>
-                {commit.files.length > 4 ? (
-                  <details className="font-mono text-xs text-subtle-foreground">
-                    <summary className="min-h-11 cursor-pointer py-3">
-                      {commit.files.length} files
-                    </summary>
-                    <ul className="space-y-1">
-                      {commit.files.map((file) => (
-                        <li key={file}>{file}</li>
-                      ))}
-                    </ul>
-                  </details>
-                ) : (
-                  <ul className="font-mono text-xs text-subtle-foreground">
+                    <div>
+                      <ItemTitle item={entry.item} />
+                      <p className="text-sm text-muted-foreground">
+                        <time dateTime={entry.date} title={entry.date}>
+                          {relativeAge(entry.date, data.today)}
+                        </time>
+                      </p>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      onClick={() =>
+                        chat.prefill(`Draft a message to [[${entry.item.slug}]]`, [entry.item.path])
+                      }
+                    >
+                      Ask
+                    </Button>
+                  </li>
+                ))}
+            </ul>
+            {data.stale.length === 0 && (
+              <p className="text-sm text-muted-foreground">Nothing getting stale.</p>
+            )}
+          </section>
+          <section className="flex items-center justify-between gap-4 rounded-lg border bg-card p-4">
+            <div>
+              <h2 className="text-sm font-medium">Vault health</h2>
+              <p className="text-sm text-muted-foreground">Problems to review</p>
+            </div>
+            <Link
+              to="/problems"
+              aria-label={`${data.problemCount} problems`}
+              className={`inline-flex min-h-11 items-center font-mono text-3xl hover:underline ${data.problemCount > 0 ? "text-warning" : "text-primary"}`}
+            >
+              {data.problemCount}
+            </Link>
+          </section>
+        </aside>
+      </div>
+      <section aria-label="Recent changes" className="space-y-3 rounded-lg border bg-card p-4">
+        <h2 className="panel-heading">Recent changes</h2>
+        <ul className="divide-y">
+          {data.recent.slice(0, 10).map((commit) => (
+            <li key={commit.hash} className="min-w-0 space-y-1 py-3 first:pt-0 last:pb-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge variant="secondary">{commit.origin}</Badge>
+                <span className="min-w-0 break-words text-sm">{commit.subject}</span>
+              </div>
+              {commit.files.length > 4 ? (
+                <details className="break-all font-mono text-xs text-muted-foreground">
+                  <summary className="min-h-11 cursor-pointer py-3">
+                    {commit.files.length} files
+                  </summary>
+                  <ul className="space-y-1">
                     {commit.files.map((file) => (
                       <li key={file}>{file}</li>
                     ))}
                   </ul>
+                </details>
+              ) : (
+                <ul className="break-all font-mono text-xs text-muted-foreground">
+                  {commit.files.map((file) => (
+                    <li key={file}>{file}</li>
+                  ))}
+                </ul>
+              )}
+              <div className="flex items-center justify-between">
+                <time
+                  dateTime={commit.date}
+                  title={commit.date}
+                  className="text-sm text-muted-foreground"
+                >
+                  {relativeAge(commit.date.slice(0, 10), data.today)}
+                </time>
+                {commit.undoable && (
+                  <UndoButton commit={commit.hash} label={`Undo ${commit.subject}`} />
                 )}
-                <div className="flex items-center justify-between">
-                  <time
-                    dateTime={commit.date}
-                    title={commit.date}
-                    className="text-sm text-muted-foreground"
-                  >
-                    {relativeAge(commit.date.slice(0, 10), data.today)}
-                  </time>
-                  {commit.undoable && (
-                    <UndoButton commit={commit.hash} label={`Undo ${commit.subject}`} />
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-          {data.recent.length === 0 && (
-            <p className="text-sm text-muted-foreground">No recent changes.</p>
-          )}
-        </section>
-      </div>
+              </div>
+            </li>
+          ))}
+        </ul>
+        {data.recent.length === 0 && (
+          <p className="text-sm text-muted-foreground">No recent changes.</p>
+        )}
+      </section>
       <TodayCalendar today={data.today} collections={collections} />
     </div>
   );

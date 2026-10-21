@@ -1,14 +1,25 @@
 # Design notes for implementers
 
-Workers cannot open the design canvas, and it was not readable from the build environment either. These
-notes come from SPEC §5.1, §5.9 and §11. The tokens are already in `web/src/index.css`: use the Tailwind
-names below and never write raw colours or arbitrary values (shadcn lint rejects them).
+The local reference is [`design-reference.html`](design-reference.html), an exported Claude
+Design canvas. Use its visual language, not its example data, domain screens, settings or export controls.
+`SPEC.md` §§5 and 11 define the supported interface and take precedence over the reference.
 
-The owner later supplied screenshots of the running app to document visual defects. They are not the
-target design. The UI correction uses a deliberate primary/secondary collection toolbar, quiet sortable
-headers, semantic table widths, concise URL labels with complete link targets, and a reading column with
-a separate property inspector. Properties display typed values until explicitly activated for editing.
-The original canvas is still inaccessible, so these changes do not establish visual parity with it.
+The shared UI uses the spec's dark palette and bundled Inter/JetBrains Mono. Desktop chrome uses inset
+bordered panels, quiet counts, compact controls and a restrained lime active state. Buttons and fields are
+36px on desktop and at least 44px on phones. `ui/button.tsx` owns button variants and sizes, `app-control`
+styles native fields, and `ui/page-header.tsx` owns browse-view heading hierarchy. Keep these shared rather
+than styling each action independently.
+
+Collection search, view switching and New stay visible. Filter, sort and the board/calendar field selector
+are secondary controls: a disclosure on desktop and a bottom sheet on phones. URL filters survive closing
+these controls; active filters remain indicated and can be cleared. The dashboard and collection identities
+come from the vault's metadata, never from sample data in the reference.
+
+Today adapts to the actual pane width, without stretched cards. Item pages use a reading column and a
+property inspector where space permits; property rows respond to the inspector's width. On phones the
+order is header, properties, body, linked items and history. Properties display typed values until
+explicitly activated for editing. Chat keeps one header containing thread and pane actions, with a single
+composer surface and no preset prompt library.
 
 ## Tokens (SPEC §5.9) → Tailwind classes
 
