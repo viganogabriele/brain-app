@@ -57,6 +57,7 @@ export function MetaState({ children }: { children: ReactNode }) {
 }
 
 function ChatPane() {
+  const pathname = useLocation({ select: (location) => location.pathname });
   const chat = useChatDock();
   const [expanded, setExpanded] = useState(false);
   const fullWidth = expanded && chat.isOpen;
@@ -65,7 +66,7 @@ function ChatPane() {
     <ResizablePanelGroup orientation="horizontal">
       {!fullWidth && (
         <ResizablePanel id="main" defaultSize="70%" minSize="30%">
-          <main className="h-full overflow-auto rounded-lg border bg-background">
+          <main key={pathname} className="app-main h-full overflow-auto bg-background">
             <Outlet />
           </main>
         </ResizablePanel>
@@ -116,7 +117,8 @@ export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSou
   const meta = useMeta();
   const chat = useChatDock();
   const search = useSearchDialog();
-  const chatRoute = useLocation({ select: (location) => location.pathname === "/chat" });
+  const pathname = useLocation({ select: (location) => location.pathname });
+  const chatRoute = pathname === "/chat";
 
   const [desktop, setDesktop] = useState(
     () => window.matchMedia?.("(min-width: 768px)").matches ?? true,
@@ -157,14 +159,14 @@ export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSou
     <div className="flex h-dvh flex-col overflow-hidden">
       <TopBar meta={meta.data} />
       {meta.data && <ConflictBanner sync={meta.data.sync} />}
-      <div className="flex min-h-0 flex-1 md:gap-2.5 md:p-2.5">
+      <div className="flex min-h-0 flex-1">
         {desktop && <LeftNav meta={meta.data} />}
         <div className="min-w-0 flex-1">
           <MetaState>
             {desktop && !chatRoute ? (
               <ChatPane />
             ) : (
-              <main className="h-full overflow-auto bg-background md:rounded-lg md:border">
+              <main key={pathname} className="app-main h-full overflow-auto bg-background">
                 <Outlet />
               </main>
             )}

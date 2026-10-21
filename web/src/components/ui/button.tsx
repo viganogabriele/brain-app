@@ -23,11 +23,11 @@ const buttonVariants = cva(
         row: "w-full justify-between",
       },
       size: {
-        default: "h-11 px-3 md:h-9",
+        default: "h-11 px-4 md:h-10",
         xs: "h-11 md:h-7 gap-1 rounded-md px-2 text-xs has-[>svg]:px-1.5 [&_svg:not([class*='size-'])]:size-3",
         sm: "h-11 md:h-8 gap-1.5 rounded-md px-3 has-[>svg]:px-2.5",
         lg: "h-11 md:h-10 rounded-md px-6 has-[>svg]:px-4",
-        icon: "size-11 md:size-9",
+        icon: "size-11 md:size-10",
         "icon-xs": "size-11 md:size-7 rounded-md [&_svg:not([class*='size-'])]:size-3",
         "icon-sm": "size-11 md:size-8",
         "icon-lg": "size-11 md:size-10",

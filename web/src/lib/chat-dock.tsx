@@ -23,9 +23,7 @@ export function ChatDockProvider({
   const [draft, setDraft] = useState("");
   const [attachments, setAttachments] = useState<string[]>([]);
 
-  const [isOpen, setOpen] = useState(
-    () => window.matchMedia?.("(min-width: 1024px)").matches ?? true,
-  );
+  const [isOpen, setOpen] = useState(false);
 
   return (
     <ChatDockContext.Provider

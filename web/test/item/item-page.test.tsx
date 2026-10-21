@@ -223,17 +223,19 @@ describe("item page", () => {
     const { container } = setup();
     await screen.findByRole("heading", { name: item.title });
     const properties = screen.getByRole("region", { name: "Properties" });
+    expect(properties.querySelector("details")?.open).toBe(false);
+    fireEvent.click(within(properties).getByText("Properties"));
     await waitFor(() =>
       expect([...properties.querySelectorAll("dt")].map((node) => node.textContent)).toEqual([
-        "category",
-        "score",
-        "read",
-        "published",
-        "related",
-        "tags",
-        "empty",
-        "extra",
-        "nested",
+        "Category",
+        "Score",
+        "Read",
+        "Published",
+        "Related",
+        "Tags",
+        "Empty",
+        "Extra",
+        "Nested",
       ]),
     );
     expect(
@@ -246,7 +248,8 @@ describe("item page", () => {
     expect(within(properties).getByText("short")).toBeTruthy();
     expect(within(properties).getByText("—")).toBeTruthy();
     expect(properties.querySelector("pre")?.textContent).toBe("a:\n  b: c");
-    expect(screen.getByLabelText("Private")).toBeTruthy();
+    expect(screen.queryByLabelText("Private")).toBeNull();
+    fireEvent.click(screen.getByText("More actions"));
     expect(screen.getByText("Readonly")).toBeTruthy();
     expect(container.querySelector('header a[href="/c/books"]')).toBeTruthy();
     expect(screen.getByRole("link", { name: "Open in graph" }).getAttribute("href")).toContain(
@@ -276,6 +279,8 @@ describe("item page", () => {
     expect(within(linked).getByLabelText("Incoming").textContent).toBe("←");
     expect(within(linked).getByText("ready")).toBeTruthy();
     const history = screen.getByRole("region", { name: "History" });
+    expect(history.querySelector("details")?.open).toBe(false);
+    fireEvent.click(within(history).getByText("History"));
     expect(within(history).getByText("app")).toBeTruthy();
     expect(within(history).getByText("Update book")).toBeTruthy();
     expect(within(history).getByText("1 day ago")).toBeTruthy();
@@ -286,6 +291,8 @@ describe("item page", () => {
 
   it("prefills Fix and Ask with the item attached and opens chat", async () => {
     setup();
+    await screen.findByRole("heading", { name: item.title });
+    fireEvent.click(screen.getByText("1 item to review"));
     fireEvent.click(await screen.findByRole("button", { name: "Fix" }));
     expect(screen.getByLabelText("Chat draft").textContent).toBe(
       "Fix this problem in [[the-quiet-garden]]: Repair the header",
@@ -344,6 +351,8 @@ describe("item page", () => {
     });
 
     setup(fetcher);
+    await screen.findByRole("heading", { name: item.title });
+    fireEvent.click(screen.getByText("More actions"));
     fireEvent.click(await screen.findByRole("button", { name: "Copy as context" }));
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith(

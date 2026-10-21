@@ -1,19 +1,11 @@
 import "../components/collection/collection.css";
 
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowUpRight, FileText, Search } from "lucide-react";
 import { useState } from "react";
 
 import { PageHeader } from "../components/ui/page-header.tsx";
-import { ItemTitle } from "../components/collection/item-card.tsx";
 import { ReadState } from "../components/collection/read-state.tsx";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "../components/ui/table.tsx";
 import { useNotes } from "../lib/queries.ts";
 
 export const Route = createFileRoute("/notes")({ component: NotesPage });
@@ -21,83 +13,73 @@ export const Route = createFileRoute("/notes")({ component: NotesPage });
 function NotesPage() {
   const query = useNotes();
   const [search, setSearch] = useState("");
+  const [limit, setLimit] = useState(30);
 
   const items = query.data?.filter((item) =>
     `${item.title} ${item.path}`.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
   );
 
   return (
-    <div className="min-w-0 space-y-5 p-4 md:p-6">
-      <PageHeader title="Notes" count={items?.length} />
-      <input
-        type="text"
-        className="app-control w-full max-w-sm"
-        aria-label="Search notes"
-        placeholder="Search notes…"
-        value={search}
-        onChange={(event) => setSearch(event.target.value)}
+    <div className="page-content">
+      <PageHeader
+        title="Notes"
+        count={items?.length}
+        description="A quiet place to read, connect, and refine your thoughts."
       />
-      <ReadState
-        pending={query.isPending}
-        error={query.error}
-        retry={() => {
-          void query.refetch();
-        }}
-      />
+      <div className="relative max-w-md">
+        <Search
+          aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
+        />
+        <div data-collection-search>
+          <input
+            type="search"
+            className="app-control w-full"
+            aria-label="Search notes"
+            placeholder="Find a note…"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setLimit(30);
+            }}
+          />
+        </div>
+      </div>
+      <ReadState pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
       {items &&
         (items.length ? (
-          <>
-            <div
-              data-ui="notes-table"
-              className="hidden overflow-x-auto rounded-lg border md:block"
-            >
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Title</TableHead>
-                    <TableHead>Path</TableHead>
-                    <TableHead>Links</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {items.map((item) => (
-                    <TableRow key={item.path}>
-                      <TableCell>
-                        <ItemTitle item={item} />
-                      </TableCell>
-                      <TableCell>
-                        <span
-                          className="block truncate font-mono text-sm text-muted-foreground"
-                          title={item.path}
-                        >
-                          {item.path}
-                        </span>
-                      </TableCell>
-                      <TableCell>
-                        <span className="font-mono">{item.linkCount}</span>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-            <div className="space-y-2 md:hidden">
-              {items.map((item) => (
-                <article className="min-w-0 rounded-lg border bg-card p-3" key={item.path}>
-                  <ItemTitle item={item} />
-                  <p
-                    className="mt-1 break-all font-mono text-xs text-muted-foreground"
-                    title={item.path}
-                  >
-                    {item.path}
-                  </p>
-                  <p className="mt-2 text-xs text-subtle-foreground">{item.linkCount} links</p>
-                </article>
-              ))}
-            </div>
-          </>
+          <div className="note-list">
+            {items.slice(0, limit).map((item) => (
+              <Link
+                key={item.path}
+                aria-label={item.title}
+                to="/items/$"
+                params={{ _splat: item.path }}
+                className="note-row"
+              >
+                <FileText aria-hidden="true" className="size-5 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 space-y-1">
+                  <span className="block break-words font-medium">{item.title}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{item.path}</span>
+                </span>
+                <ArrowUpRight
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground"
+                />
+              </Link>
+            ))}
+            {items.length > limit && (
+              <button
+                type="button"
+                className="app-disclosure w-full"
+                onClick={() => setLimit(limit + 30)}
+              >
+                Show more notes ({items.length - limit} remaining)
+              </button>
+            )}
+          </div>
         ) : (
-          <p className="text-muted-foreground">{search ? "No matching notes." : "No notes."}</p>
+          <p className="empty-state">{search ? "No matching notes." : "No notes yet."}</p>
         ))}
     </div>
   );

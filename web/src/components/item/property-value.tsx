@@ -1,5 +1,6 @@
 import { parseVaultDate, type FieldType, type FieldValue } from "@brain/shared";
 
+import { isPlaceholder } from "../collection/presentation.ts";
 import { relativeAge } from "../../lib/format.ts";
 import { Markdown, type MarkdownProps } from "../markdown/markdown.tsx";
 import { Badge } from "../ui/badge.tsx";
@@ -30,6 +31,8 @@ export function PropertyValue({
   resolve: MarkdownProps["resolve"];
   label: string;
 }) {
+  if (isPlaceholder(value)) return <span className="text-muted-foreground">Not added</span>;
+
   if (
     value === undefined ||
     value === null ||

@@ -42,25 +42,27 @@ function CollectionIcon({ collection }: { collection: Collection }) {
 }
 
 const rowClass =
-  "flex min-h-13 items-center gap-2.5 rounded-md px-3 text-sm text-subtle-foreground hover:bg-muted aria-[current=page]:bg-muted aria-[current=page]:text-primary md:min-h-10";
+  "flex min-h-13 items-center gap-2.5 rounded-md px-3 text-sm text-subtle-foreground hover:bg-muted aria-[current=page]:bg-muted aria-[current=page]:text-primary md:min-h-11";
 
 export function CollectionLinks({ meta }: { meta: Meta }) {
   return (
     <>
-      {meta.collections.map((collection) => (
-        <Link
-          key={collection.name}
-          to="/c/$name"
-          params={{ name: collection.name }}
-          aria-label={`${collection.label} ${formatCount(collection.count)}`}
-          className={rowClass}
-          activeProps={{ "aria-current": "page" }}
-        >
-          <CollectionIcon collection={collection} />
-          <span className="min-w-0 flex-1 truncate">{collection.label}</span>
-          <span className="font-mono text-xs">{formatCount(collection.count)}</span>
-        </Link>
-      ))}
+      {meta.collections
+        .filter((collection) => !collection.doneField)
+        .map((collection) => (
+          <Link
+            key={collection.name}
+            to="/c/$name"
+            params={{ name: collection.name }}
+            aria-label={`${collection.label} ${formatCount(collection.count)}`}
+            className={rowClass}
+            activeProps={{ "aria-current": "page" }}
+          >
+            <CollectionIcon collection={collection} />
+            <span className="min-w-0 flex-1 truncate">{collection.label}</span>
+            <span className="font-mono text-xs">{formatCount(collection.count)}</span>
+          </Link>
+        ))}
     </>
   );
 }
@@ -76,6 +78,15 @@ function NotesLink({ count }: { count: number }) {
       <FileText aria-hidden="true" className="size-4" />
       <span className="flex-1">Notes</span>
       <span className="font-mono text-xs">{formatCount(count)}</span>
+    </Link>
+  );
+}
+
+function TasksLink() {
+  return (
+    <Link to="/tasks" className={rowClass} activeProps={{ "aria-current": "page" }}>
+      <ListChecks aria-hidden="true" className="size-4" />
+      Tasks
     </Link>
   );
 }
@@ -112,7 +123,7 @@ function ProblemsLink({ count }: { count: number }) {
 
 export function LeftNav({ meta }: { meta?: Meta }) {
   return (
-    <aside className="flex h-full w-52 shrink-0 flex-col rounded-lg border bg-card p-2">
+    <aside className="app-sidebar flex h-full w-56 shrink-0 flex-col p-3">
       <nav aria-label="Main navigation" className="flex-1 overflow-y-auto">
         <p className="px-3 pb-1 pt-2 text-xs font-medium tracking-wide text-muted-foreground">
           Workspace
@@ -126,6 +137,7 @@ export function LeftNav({ meta }: { meta?: Meta }) {
           <Home aria-hidden="true" className="size-4" />
           Today
         </Link>
+        <TasksLink />
         <GraphLink />
         <p className="px-3 pb-1 pt-5 text-xs font-medium tracking-wide text-muted-foreground">
           Collections
@@ -139,9 +151,10 @@ export function LeftNav({ meta }: { meta?: Meta }) {
           </>
         )}
       </nav>
-      <div className="border-t pt-2">
+      <details className="border-t pt-2">
+        <summary className="app-disclosure">Visibility settings</summary>
         <PrivateSwitch />
-      </div>
+      </details>
     </aside>
   );
 }
@@ -151,15 +164,17 @@ export function BrowseNav({ meta }: { meta: Meta }) {
     <div className="mx-auto max-w-xl space-y-4 p-4">
       <h1 className="text-xl font-semibold">Browse</h1>
       <nav aria-label="Browse">
+        <TasksLink />
         <CollectionLinks meta={meta} />
         <div className="my-2 border-t" />
         <NotesLink count={meta.notesCount} />
         <GraphLink />
         <ProblemsLink count={meta.problemCount} />
       </nav>
-      <div className="border-t pt-2">
+      <details className="border-t pt-2">
+        <summary className="app-disclosure">Visibility settings</summary>
         <PrivateSwitch />
-      </div>
+      </details>
     </div>
   );
 }
@@ -174,6 +189,7 @@ export function BottomTabs() {
       {[
         { to: "/chat", label: "Chat", Icon: MessageSquare },
         { to: "/", label: "Today", Icon: Home },
+        { to: "/tasks", label: "Tasks", Icon: ListChecks },
         { to: "/browse", label: "Browse", Icon: Folder },
       ].map(({ to, label, Icon }) => (
         <Link

@@ -17,6 +17,8 @@ const dots = {
 };
 
 export function SyncIndicator({ sync }: { sync: SyncStatus }) {
+  if (sync.state === "local" || sync.state === "idle") return null;
+
   return (
     <div
       role="status"

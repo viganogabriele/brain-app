@@ -22,6 +22,13 @@ import { PageHeader } from "../ui/page-header.tsx";
 import { NewItemDialog } from "../edit/new-item-dialog.tsx";
 import { CollectionCalendar } from "./calendar.tsx";
 import { CollectionBoard } from "./collection-board.tsx";
+import { CollectionOverview } from "./collection-overview.tsx";
+import {
+  collectionDescription,
+  isEventCollection,
+  isPublication,
+  visibleFields,
+} from "./presentation.ts";
 import { CollectionTable } from "./collection-table.tsx";
 import { supportedViews, visibleItems, type CollectionSearch } from "./model.ts";
 import { ReadState } from "./read-state.tsx";
@@ -46,7 +53,17 @@ export function CollectionView({
   const graph = useGraph();
   const [text, setText] = useState("");
   const [controlsOpen, setControlsOpen] = useState(Boolean(search.filter));
-  const items = query.data ?? [];
+  const [taskStatus, setTaskStatus] = useState("open");
+  const allItems = query.data ?? [];
+
+  const items =
+    collection.doneField && taskStatus !== "all"
+      ? allItems.filter(
+          (item) =>
+            (item.fields[collection.doneField ?? ""] === true) === (taskStatus === "completed"),
+        )
+      : allItems;
+
   const views = supportedViews(collection, items);
 
   const selected =
@@ -62,7 +79,11 @@ export function CollectionView({
   const sort = search.sort ?? (selected?.type === "table" ? selected.sort : null) ?? "title";
   const filtered = visibleItems(items, collection, search, text, sort);
 
-  const types = [...new Set(views.map((view) => view.type))];
+  const types = ["cards", ...new Set(views.map((view) => view.type))] as const;
+
+  const overview =
+    search.view === "cards" ||
+    (!search.view && (isEventCollection(collection) || isPublication(collection)));
 
   const searchControl = (
     <input
@@ -109,7 +130,7 @@ export function CollectionView({
           }
         >
           <option value="">All fields</option>
-          {collection.fields.map((field) => (
+          {visibleFields(collection).map((field) => (
             <option key={field.name}>{field.name}</option>
           ))}
         </select>
@@ -132,7 +153,7 @@ export function CollectionView({
           value={sort}
           onChange={(event) => onSearch({ ...search, sort: event.target.value })}
         >
-          {[...new Set(["title", ...collection.fields.map((field) => field.name)])].flatMap(
+          {[...new Set(["title", ...visibleFields(collection).map((field) => field.name)])].flatMap(
             (name) => [
               <option key={name} value={name}>
                 {name} ↑
@@ -148,10 +169,11 @@ export function CollectionView({
   );
 
   return (
-    <div className="min-w-0 space-y-5 p-4 md:p-6">
+    <div className="page-content">
       <PageHeader
         title={collection.label}
         count={collection.count}
+        description={collectionDescription(collection)}
         icon={
           <DynamicIcon
             aria-hidden="true"
@@ -160,6 +182,21 @@ export function CollectionView({
           />
         }
       />
+      {collection.doneField && (
+        <div className="flex flex-wrap gap-2" aria-label="Task status">
+          {["open", "completed", "all"].map((status) => (
+            <button
+              key={status}
+              type="button"
+              className="app-disclosure aria-pressed:bg-accent aria-pressed:text-foreground"
+              aria-pressed={status === taskStatus}
+              onClick={() => setTaskStatus(status)}
+            >
+              {status.charAt(0).toUpperCase() + status.slice(1)}
+            </button>
+          ))}
+        </div>
+      )}
       <div
         className="flex min-w-0 flex-col gap-2.5"
         role="toolbar"
@@ -170,22 +207,22 @@ export function CollectionView({
           className="flex min-w-0 flex-wrap items-center gap-2.5"
         >
           <div
-            className="flex shrink-0 rounded-md border bg-muted/50 p-0.5 md:gap-1"
+            className="flex max-w-full overflow-x-auto rounded-md border bg-muted/50 p-0.5 md:gap-1"
             aria-label="Views"
           >
             {types.map((type) => (
               <button
                 type="button"
-                className="flex h-11 min-w-11 items-center justify-center rounded-md px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 aria-pressed:bg-accent aria-pressed:text-foreground md:h-8 md:px-3"
+                className="flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 aria-pressed:bg-accent aria-pressed:text-foreground md:h-8 md:px-3"
                 key={type}
-                aria-pressed={selected?.type === type}
+                aria-pressed={type === "cards" ? overview : !overview && selected?.type === type}
                 onClick={() => onSearch({ ...search, view: type, field: undefined })}
               >
-                {type.charAt(0).toUpperCase() + type.slice(1)}
+                {type === "cards" ? "Overview" : type.charAt(0).toUpperCase() + type.slice(1)}
               </button>
             ))}
           </div>
-          <div className="relative hidden min-w-36 max-w-xs flex-1 md:block">
+          <div data-collection-search-control className="relative min-w-36 max-w-xs flex-1">
             <Search
               aria-hidden="true"
               className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
@@ -207,7 +244,7 @@ export function CollectionView({
               )}
             </Button>
           </div>
-          <div className="md:ml-auto">
+          <div className="ml-auto">
             <NewItemDialog
               collection={collection}
               onCreated={(path) => void navigate({ to: "/items/$", params: { _splat: path } })}
@@ -275,7 +312,14 @@ export function CollectionView({
         </p>
       )}
       {query.data &&
-        (selected?.type === "board" ? (
+        (overview ? (
+          <CollectionOverview
+            collection={collection}
+            items={filtered}
+            today={today}
+            graph={graph.data}
+          />
+        ) : selected?.type === "board" ? (
           <CollectionBoard
             collection={collection}
             items={filtered}

@@ -3,7 +3,6 @@ import "./item-page.css";
 import { ItemDetailSchema, linkKey, type Collection, type ItemSummary } from "@brain/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Lock } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
@@ -17,8 +16,9 @@ import { Markdown, type MarkdownProps } from "../markdown/markdown.tsx";
 import { Badge } from "../ui/badge.tsx";
 import { Button } from "../ui/button.tsx";
 import { PropertyValue } from "./property-value.tsx";
-import { PropertyField } from "../edit/property-field.tsx";
+import { PropertyRows } from "./property-rows.tsx";
 import { UndoButton } from "../edit/undo-button.tsx";
+import { visibleFields } from "../collection/presentation.ts";
 import { SourceEditor } from "../edit/source-editor.tsx";
 
 function CollectionBadge({ collection }: { collection?: Collection }) {
@@ -130,10 +130,21 @@ export function ItemPage({ path }: { path: string }) {
 
   const names = [
     ...new Set([
-      ...(collection?.fields.map((field) => field.name) ?? []),
-      ...Object.keys(item.fields),
+      ...(collection ? visibleFields(collection).map((field) => field.name) : []),
+      ...Object.keys(item.fields).filter(
+        (name) => !["private", "language", "lang", "slug"].includes(name),
+      ),
     ]),
   ];
+
+  const metricNames =
+    (collection?.fields.filter((field) => field.type === "number").length ?? 0) >= 2
+      ? names.filter(
+          (name) =>
+            collection?.fields.find((field) => field.name === name)?.type === "number" ||
+            name === "metrics_as_of",
+        )
+      : [];
 
   const resolve: MarkdownProps["resolve"] = (target) => {
     const ref = item.links.find(
@@ -226,7 +237,6 @@ export function ItemPage({ path }: { path: string }) {
               <h1 className="min-w-0 break-words text-2xl leading-tight font-semibold tracking-tight sm:text-3xl">
                 {item.title}
               </h1>
-              {item.private && <Lock aria-label="Private" className="size-4" />}
               {item.readonly && <Badge variant="secondary">Readonly</Badge>}
             </div>
             <div className="max-w-prose">
@@ -234,15 +244,19 @@ export function ItemPage({ path }: { path: string }) {
             </div>
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => ask("")}>Ask about this</Button>
-              <Button variant="outline" asChild>
-                <Link to="/graph" search={{ focus: path }}>
-                  Open in graph
-                </Link>
-              </Button>
-              <Button variant="outline" disabled={copying} onClick={() => void copyContext()}>
-                Copy as context
-              </Button>
-              <SourceEditor item={item} />
+              <details className="item-actions">
+                <summary className="app-disclosure">More actions</summary>
+                <div className="flex flex-wrap gap-2 pt-3">
+                  <Button variant="outline" asChild>
+                    <Link to="/graph" search={{ focus: path }}>
+                      Open in graph
+                    </Link>
+                  </Button>
+                  <Button variant="outline" disabled={copying} onClick={() => void copyContext()}>
+                    Copy as context
+                  </Button>
+                </div>
+              </details>
             </div>
           </header>
           <section aria-label="Body" data-item-page-body className="min-w-0 space-y-5">
@@ -254,27 +268,39 @@ export function ItemPage({ path }: { path: string }) {
             )}
             {item.problems.length > 0 && (
               <section aria-label="Problems" className="rounded-lg border p-4">
-                <h2 className="font-semibold">Problems</h2>
-                <ul>
-                  {item.problems.map((problem) => (
-                    <li className="flex items-center justify-between gap-2" key={problem.id}>
-                      <span>{problem.message}</span>
-                      <Button
-                        variant="ghost"
-                        onClick={() =>
-                          ask(`Fix this problem in [[${item.slug}]]: ${problem.message}`)
-                        }
-                      >
-                        Fix
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
+                <details>
+                  <summary className="app-disclosure w-full">
+                    {item.problems.length} {item.problems.length === 1 ? "item" : "items"} to review
+                  </summary>
+                  <ul>
+                    {item.problems.map((problem) => (
+                      <li className="flex items-center justify-between gap-2" key={problem.id}>
+                        <span>{problem.message}</span>
+                        <Button
+                          variant="ghost"
+                          onClick={() =>
+                            ask(`Fix this problem in [[${item.slug}]]: ${problem.message}`)
+                          }
+                        >
+                          Fix
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
               </section>
             )}
-            <div className="max-w-prose text-sm leading-7 [&_h1]:mt-8 [&_h1]:mb-4 [&_h2]:mt-8 [&_h2]:mb-3 [&_h3]:mt-6 [&_h3]:mb-2 [&_p]:my-5 [&_ul]:my-4 [&_ol]:my-4">
-              <Markdown text={displayBody(item.body, item.title)} resolve={resolve} />
-            </div>
+            <SourceEditor key={item.path} item={item}>
+              <div className="max-w-prose text-base leading-7 [&_h1]:mt-8 [&_h1]:mb-4 [&_h2]:mt-8 [&_h2]:mb-3 [&_h3]:mt-6 [&_h3]:mb-2 [&_p]:my-5 [&_ul]:my-4 [&_ol]:my-4">
+                <Markdown
+                  text={displayBody(item.body, item.title).replace(
+                    /\[(?!\[)([^[\]]*?):\s*(?:verify|todo|tbd)\]/gi,
+                    "$1 not added yet",
+                  )}
+                  resolve={resolve}
+                />
+              </div>
+            </SourceEditor>
           </section>
         </div>
         <aside data-item-page-inspector className="min-w-0 space-y-3 border-b pb-5">
@@ -283,123 +309,135 @@ export function ItemPage({ path }: { path: string }) {
             data-item-page-properties
             className="min-w-0 rounded-lg border bg-card p-4"
           >
-            <details open>
+            <details>
               <summary className="panel-heading min-h-11 cursor-pointer md:min-h-8">
                 Properties
               </summary>
-              <dl className="divide-y divide-border">
-                {names.map((name) => (
-                  <div key={name} data-property-row className="min-w-0 py-2.5">
-                    <dt className="break-words pt-2 font-mono text-xs text-muted-foreground">
-                      {name}
-                    </dt>
-                    <dd>
-                      <PropertyField
-                        item={item}
-                        name={name}
-                        def={collection?.fields.find((field) => field.name === name)}
-                        value={item.fields[name]}
-                        today={today}
-                        resolve={resolve}
-                      />
-                    </dd>
-                  </div>
-                ))}
-              </dl>
+              <PropertyRows
+                names={names.filter((name) => !metricNames.includes(name))}
+                item={item}
+                collection={collection}
+                today={today}
+                resolve={resolve}
+              />
             </details>
           </section>
+          {metricNames.length > 0 && (
+            <section className="min-w-0 rounded-lg border p-4" aria-label="Metrics">
+              <details>
+                <summary className="panel-heading min-h-11">Full metrics</summary>
+                <PropertyRows
+                  names={metricNames}
+                  item={item}
+                  collection={collection}
+                  today={today}
+                  resolve={resolve}
+                />
+              </details>
+            </section>
+          )}
           <section aria-label="Linked" className="min-w-0 space-y-3 rounded-lg border bg-card p-4">
-            <h2 className="panel-heading">Linked</h2>
-            {item.linked.length === 0 && <p className="text-muted-foreground">No linked items</p>}
-            {groups.map((group) => {
-              const rows = item.linked.filter((entry) => entry.item.collection === group.name);
+            <details open={item.linked.length > 0 && item.linked.length <= 4}>
+              <summary className="panel-heading min-h-11 cursor-pointer">
+                Related items <span>{item.linked.length}</span>
+              </summary>
+              {item.linked.length === 0 && <p className="text-muted-foreground">No linked items</p>}
+              {groups.map((group) => {
+                const rows = item.linked.filter((entry) => entry.item.collection === group.name);
 
-              return (
-                rows.length > 0 && (
-                  <div key={group.name ?? "notes"}>
-                    <h3 className="flex min-w-0 items-center gap-2 text-sm">
-                      <CollectionBadge collection={group.collection} />
-                      <span className="font-mono text-muted-foreground">{rows.length}</span>
-                    </h3>
-                    <ul>
-                      {rows.map((entry) => (
-                        <li
-                          key={entry.item.path}
-                          className="min-w-0 border-t border-border/60 py-2"
-                        >
-                          <Link
-                            className="flex min-h-11 min-w-0 items-center gap-2 rounded-md px-2 hover:bg-muted focus-visible:outline-ring"
-                            to="/items/$"
-                            params={{ _splat: entry.item.path }}
+                return (
+                  rows.length > 0 && (
+                    <div key={group.name ?? "notes"}>
+                      <h3 className="flex min-w-0 items-center gap-2 text-sm">
+                        <CollectionBadge collection={group.collection} />
+                        <span className="font-mono text-muted-foreground">{rows.length}</span>
+                      </h3>
+                      <ul>
+                        {rows.map((entry) => (
+                          <li
+                            key={entry.item.path}
+                            className="min-w-0 border-t border-border/60 py-2"
                           >
-                            <span
-                              aria-label={
-                                entry.outgoing && entry.incoming
-                                  ? "Both directions"
-                                  : entry.outgoing
-                                    ? "Outgoing"
-                                    : "Incoming"
-                              }
+                            <Link
+                              className="flex min-h-11 min-w-0 items-center gap-2 rounded-md px-2 hover:bg-muted focus-visible:outline-ring"
+                              to="/items/$"
+                              params={{ _splat: entry.item.path }}
                             >
-                              {entry.outgoing && entry.incoming ? "↔" : entry.outgoing ? "→" : "←"}
-                            </span>
-                            <span className="min-w-0 break-words">{entry.item.title}</span>
-                          </Link>
-                          <div className="pl-8 text-xs text-muted-foreground [&_div]:gap-1 [&_span]:break-words">
-                            <Summary
-                              item={entry.item}
-                              collection={group.collection}
-                              today={today}
-                              resolve={resolve}
-                            />
-                          </div>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )
-              );
-            })}
+                              <span
+                                aria-label={
+                                  entry.outgoing && entry.incoming
+                                    ? "Both directions"
+                                    : entry.outgoing
+                                      ? "Outgoing"
+                                      : "Incoming"
+                                }
+                              >
+                                {entry.outgoing && entry.incoming
+                                  ? "↔"
+                                  : entry.outgoing
+                                    ? "→"
+                                    : "←"}
+                              </span>
+                              <span className="min-w-0 break-words">{entry.item.title}</span>
+                            </Link>
+                            <div className="pl-8 text-xs text-muted-foreground [&_div]:gap-1 [&_span]:break-words">
+                              <Summary
+                                item={entry.item}
+                                collection={group.collection}
+                                today={today}
+                                resolve={resolve}
+                              />
+                            </div>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )
+                );
+              })}
+            </details>
           </section>
           <section aria-label="History" className="min-w-0 rounded-lg border bg-card p-4">
-            <h2 className="panel-heading">History</h2>
-            {item.history.length === 0 && <p className="text-muted-foreground">No history</p>}
-            <ul className="space-y-1">
-              {item.history.map((commit) => (
-                <li
-                  className="relative space-y-2 border-l border-border py-2 pl-4 first:pt-3"
-                  key={commit.hash}
-                >
-                  <span
-                    aria-hidden="true"
-                    className="absolute top-4 -left-1 size-2 rounded-full bg-muted-foreground"
-                  />
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Badge variant="outline">{commit.origin}</Badge>
-                    <time
-                      className="text-sm text-muted-foreground"
-                      dateTime={commit.date}
-                      title={commit.date}
-                    >
-                      {relativeAge(commit.date.slice(0, 10), today)}
-                    </time>
-                  </div>
-                  <p className="break-all">{commit.subject}</p>
-                  {commit.files.length > 0 && (
-                    <ul className="space-y-1 font-mono text-xs text-muted-foreground">
-                      {commit.files.map((file) => (
-                        <li className="break-all" key={file}>
-                          {file}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                  {commit.undoable && (
-                    <UndoButton commit={commit.hash} label={`Undo ${commit.subject}`} />
-                  )}
-                </li>
-              ))}
-            </ul>
+            <details>
+              <summary className="panel-heading min-h-11 cursor-pointer">History</summary>
+              {item.history.length === 0 && <p className="text-muted-foreground">No history</p>}
+              <ul className="space-y-1">
+                {item.history.map((commit) => (
+                  <li
+                    className="relative space-y-2 border-l border-border py-2 pl-4 first:pt-3"
+                    key={commit.hash}
+                  >
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-4 -left-1 size-2 rounded-full bg-muted-foreground"
+                    />
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Badge variant="outline">{commit.origin}</Badge>
+                      <time
+                        className="text-sm text-muted-foreground"
+                        dateTime={commit.date}
+                        title={commit.date}
+                      >
+                        {relativeAge(commit.date.slice(0, 10), today)}
+                      </time>
+                    </div>
+                    <p className="break-all">{commit.subject}</p>
+                    {commit.files.length > 0 && (
+                      <ul className="space-y-1 font-mono text-xs text-muted-foreground">
+                        {commit.files.map((file) => (
+                          <li className="break-all" key={file}>
+                            {file}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {commit.undoable && (
+                      <UndoButton commit={commit.hash} label={`Undo ${commit.subject}`} />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </details>
           </section>
         </aside>
       </div>

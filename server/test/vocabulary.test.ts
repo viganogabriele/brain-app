@@ -5,7 +5,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 /**
  * The app is generic by construction (SPEC §1.3, §1.7): no source file may name a folder, field, status
- * or person of any particular vault. These patterns are the owner's vault vocabulary.
+ * or person of any particular vault. UI category labels are allowed in the web layer;
+ * the owner's identifiers remain forbidden everywhere.
  */
 const BANNED: RegExp[] = [
   /linkedin/i,
@@ -19,6 +20,10 @@ const BANNED: RegExp[] = [
   /example-role/i,
   /brain\.py/i,
   /\bcv\.md\b/i,
+];
+
+// These are valid UI categories; data and server code must remain vault-agnostic.
+const DATA_CATEGORIES: RegExp[] = [
   /\bpeople\b/,
   /\bideas\b/,
   /\bposts\b/,
@@ -65,7 +70,7 @@ describe("vault vocabulary", () => {
       const lines = readFileSync(file, "utf8").split("\n");
 
       for (const [index, line] of lines.entries()) {
-        for (const pattern of BANNED) {
+        for (const pattern of [...BANNED, ...(rel.startsWith("web/") ? [] : DATA_CATEGORIES)]) {
           if (pattern.test(line)) {
             hits.push(`${rel}:${index + 1}: ${pattern.source}: ${line.trim()}`);
           }

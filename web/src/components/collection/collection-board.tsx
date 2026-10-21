@@ -222,7 +222,7 @@ export function CollectionBoard({
       onDragEnd={dragEnd}
       onDragCancel={() => setDragging(null)}
     >
-      <div className="flex gap-2.5 overflow-x-auto pb-4">
+      <div data-collection-board className="flex gap-5 overflow-x-auto pb-4">
         {columns.map((column) => {
           const cards = items.filter((item) => columnOf(item) === column);
 

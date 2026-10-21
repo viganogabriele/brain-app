@@ -6,7 +6,6 @@ import { useChatDock } from "../../lib/chat-dock.tsx";
 import { useSearchDialog } from "../../lib/search-dialog.tsx";
 import { Button } from "../ui/button.tsx";
 import { Breadcrumb } from "./breadcrumb.tsx";
-import { PrivateLock } from "./private-switch.tsx";
 import { SyncIndicator } from "./sync-status.tsx";
 
 export function TopBar({ meta }: { meta?: Meta }) {
@@ -19,7 +18,7 @@ export function TopBar({ meta }: { meta?: Meta }) {
   return (
     <header
       data-shell-header
-      className="flex min-h-14 shrink-0 items-center gap-2.5 border-b bg-card px-3 md:mx-2.5 md:mt-2.5 md:rounded-lg md:border md:px-4"
+      className="flex min-h-14 shrink-0 items-center gap-2.5 border-b bg-card px-3 md:px-6"
     >
       {item && (
         <button
@@ -40,7 +39,7 @@ export function TopBar({ meta }: { meta?: Meta }) {
       <Link
         to="/"
         activeOptions={{ exact: true }}
-        className="flex min-h-11 items-center gap-2 font-mono font-semibold md:w-44"
+        className="flex min-h-11 items-center gap-2 font-semibold tracking-tight md:w-48"
       >
         <span aria-hidden="true" className="text-primary">
           ◆
@@ -74,9 +73,6 @@ export function TopBar({ meta }: { meta?: Meta }) {
         >
           <MessageSquare />
         </Button>
-      </div>
-      <div className="md:hidden">
-        <PrivateLock />
       </div>
     </header>
   );

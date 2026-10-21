@@ -52,3 +52,41 @@ export function linkCountsByCollection(graph: Graph, path: string): Map<string |
 export function findFocus(graph: Graph, path?: string): GraphNode | undefined {
   return graph.nodes.find((node) => node.id === path);
 }
+
+export function isPerson(node: GraphNode, contactCollections: ReadonlySet<string>): boolean {
+  return node.collection !== null && contactCollections.has(node.collection);
+}
+
+/** A shared file is context, not evidence of a personal relationship. */
+export function personConnections(
+  graph: Graph,
+  path: string,
+  contactCollections: ReadonlySet<string>,
+) {
+  const adjacent = neighbours(graph, path);
+  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
+  const result: { person: GraphNode; direct: boolean; contexts: GraphNode[] }[] = [];
+
+  for (const person of graph.nodes) {
+    if (person.id === path || !isPerson(person, contactCollections)) continue;
+    const contexts: GraphNode[] = [];
+
+    for (const id of neighbours(graph, person.id)) {
+      const context = byId.get(id);
+
+      if (adjacent.has(id) && context && !isPerson(context, contactCollections))
+        contexts.push(context);
+    }
+
+    const direct = adjacent.has(person.id);
+
+    if (direct || contexts.length) result.push({ person, direct, contexts });
+  }
+
+  return result.toSorted(
+    (a, b) =>
+      Number(b.direct) - Number(a.direct) ||
+      b.contexts.length - a.contexts.length ||
+      a.person.title.localeCompare(b.person.title),
+  );
+}

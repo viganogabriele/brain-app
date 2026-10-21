@@ -11,7 +11,7 @@ import { z } from "zod";
 import { fieldText, isNumber } from "../fields/field-value-view.tsx";
 
 export const collectionSearchSchema = z.object({
-  view: z.enum(["table", "board", "calendar"]).optional().catch(undefined),
+  view: z.enum(["table", "board", "calendar", "cards"]).optional().catch(undefined),
   field: z.string().optional().catch(undefined),
   sort: z.string().optional().catch(undefined),
   filter: z.string().optional().catch(undefined),
@@ -37,7 +37,12 @@ export function supportedViews(collection: Collection, items: ItemSummary[]): Vi
     );
 
     if (
-      (field.type === "enum" || (field.type === "text" && values.size <= 8)) &&
+      (field.type === "enum" ||
+        (field.type === "text" &&
+          field.name !== collection.titleField &&
+          values.size > 0 &&
+          values.size <= 8 &&
+          [...values].every((value) => value.length < 40))) &&
       !result.some((view) => view.type === "board" && view.groupBy === field.name)
     )
       result.push({ type: "board", groupBy: field.name });

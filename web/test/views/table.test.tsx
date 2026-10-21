@@ -16,19 +16,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("renders schema columns, numeric bars, private locks and sorts with empty values last", async () => {
+it("renders compact columns and sorts with empty values last", async () => {
   setup("/c/shelves");
   const table = await screen.findByRole("table", { name: "Shelves" });
   expect(
     within(table)
       .getAllByRole("columnheader")
       .map((cell) => cell.textContent),
-  ).toEqual(["caption", "score", "when", "phase"]);
-  expect(within(table).getAllByRole("meter")).toHaveLength(3);
-  expect(within(table).getByRole("meter", { name: "score: 12" }).className).toContain("w-full");
-  expect(within(table).getByRole("meter", { name: "score: 3" }).className).toContain("w-1/4");
-  expect(table.querySelector("[style]")).toBeNull();
-  expect(within(table).getByLabelText("Private item")).toBeTruthy();
+  ).toEqual(["Caption", "Phase", "When"]);
+  expect(within(table).queryByRole("meter")).toBeNull();
+  expect(within(table).queryByLabelText("Private item")).toBeNull();
 
   const order = () =>
     within(table)
@@ -36,16 +33,17 @@ it("renders schema columns, numeric bars, private locks and sorts with empty val
       .slice(1)
       .map((row) => within(row).getByRole("link").textContent);
 
-  fireEvent.click(within(table).getByRole("button", { name: "score" }));
+  fireEvent.click(screen.getByRole("button", { name: "Show all fields" }));
+  fireEvent.click(within(table).getByRole("button", { name: "Score" }));
   await waitFor(() => expect(order()).toEqual(["Alpha", "Delta", "Beta", "Gamma"]));
   expect(within(table).getAllByRole("columnheader")[1]?.getAttribute("aria-sort")).toBe(
     "ascending",
   );
-  fireEvent.click(within(table).getByRole("button", { name: "score" }));
+  fireEvent.click(within(table).getByRole("button", { name: "Score" }));
   await waitFor(() => expect(order()).toEqual(["Beta", "Delta", "Alpha", "Gamma"]));
-  fireEvent.click(within(table).getByRole("button", { name: "when" }));
+  fireEvent.click(within(table).getByRole("button", { name: "When" }));
   await waitFor(() => expect(order()).toEqual(["Delta", "Beta", "Alpha", "Gamma"]));
-  fireEvent.click(within(table).getByRole("button", { name: "when" }));
+  fireEvent.click(within(table).getByRole("button", { name: "When" }));
   await waitFor(() => expect(order()).toEqual(["Alpha", "Beta", "Delta", "Gamma"]));
 });
 

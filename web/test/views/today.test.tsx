@@ -88,6 +88,7 @@ it("groups overdue days first, prefills Ask, and enables task, quick add, and un
   );
   expect(screen.getByRole("list", { name: "Attachments" }).textContent).toBe(first.path);
   const changes = screen.getByRole("region", { name: "Recent changes" });
+  fireEvent.click(within(changes).getByText("Recent changes"));
   expect(within(changes).getByText("app")).toBeTruthy();
   expect(within(changes).getByText("Adjust a caption")).toBeTruthy();
   const filesDisclosure = within(changes).getByText("5 files");
@@ -108,6 +109,7 @@ it("omits quick add without a configured collection and requests the full month"
   setup("/", fetcher);
   await screen.findByRole("region", { name: "Due and upcoming" });
   expect(screen.queryByRole("textbox", { name: "Quick add" })).toBeNull();
+  fireEvent.click(screen.getByText("Calendar", { selector: "summary" }));
   expect(await screen.findByRole("heading", { name: "October 2026" })).toBeTruthy();
   expect(
     fetcher.mock.calls.some(([input]) =>

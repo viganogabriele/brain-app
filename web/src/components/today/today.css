@@ -5,7 +5,7 @@
 [data-today-overview] {
   display: grid;
   align-items: start;
-  gap: 10px;
+  gap: 1.5rem;
 }
 
 @container (min-width: 38rem) {

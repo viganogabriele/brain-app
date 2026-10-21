@@ -250,6 +250,7 @@ export function MonthCalendar({
     >
       <section
         aria-label="Calendar"
+        data-calendar
         className="min-w-0 space-y-3 rounded-lg border bg-card p-3 md:p-4"
       >
         <div className="hidden flex-wrap items-center justify-between gap-2 md:flex">

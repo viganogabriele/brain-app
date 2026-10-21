@@ -25,7 +25,7 @@ function TodayCalendar({ today, collections }: { today: string; collections: Col
   const query = useAgenda(first, last);
 
   return (
-    <div className="hidden md:block">
+    <div className="min-w-0">
       <ReadState
         pending={query.isPending}
         error={query.error}
@@ -122,7 +122,7 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
   }).format(new Date(`${data.today}T12:00:00Z`));
 
   return (
-    <div data-today-page className="mx-auto max-w-7xl space-y-5 p-4 md:p-6">
+    <div data-today-page className="page-content">
       <PageHeader title="Today" description={dateLabel} />
       <div data-today-overview>
         <section
@@ -173,10 +173,7 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
                       />
                       <div>
                         <ItemTitle item={entry.item} />
-                        <p className="text-xs text-muted-foreground">
-                          {collection?.label}
-                          <span className="ml-2 font-mono">{entry.field}</span>
-                        </p>
+                        <p className="text-xs text-muted-foreground">{collection?.label}</p>
                       </div>
                     </li>,
                   ];
@@ -246,52 +243,57 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
         </aside>
       </div>
       <section aria-label="Recent changes" className="space-y-3 rounded-lg border bg-card p-4">
-        <h2 className="panel-heading">Recent changes</h2>
-        <ul className="divide-y">
-          {data.recent.slice(0, 10).map((commit) => (
-            <li key={commit.hash} className="min-w-0 space-y-1 py-3 first:pt-0 last:pb-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="secondary">{commit.origin}</Badge>
-                <span className="min-w-0 break-words text-sm">{commit.subject}</span>
-              </div>
-              {commit.files.length > 4 ? (
-                <details className="break-all font-mono text-xs text-muted-foreground">
-                  <summary className="min-h-11 cursor-pointer py-3">
-                    {commit.files.length} files
-                  </summary>
-                  <ul className="space-y-1">
+        <details>
+          <summary className="app-disclosure w-full">Recent changes</summary>
+          <ul className="divide-y">
+            {data.recent.slice(0, 10).map((commit) => (
+              <li key={commit.hash} className="min-w-0 space-y-1 py-3 first:pt-0 last:pb-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="secondary">{commit.origin}</Badge>
+                  <span className="min-w-0 break-words text-sm">{commit.subject}</span>
+                </div>
+                {commit.files.length > 4 ? (
+                  <details className="break-all font-mono text-xs text-muted-foreground">
+                    <summary className="min-h-11 cursor-pointer py-3">
+                      {commit.files.length} files
+                    </summary>
+                    <ul className="space-y-1">
+                      {commit.files.map((file) => (
+                        <li key={file}>{file}</li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : (
+                  <ul className="break-all font-mono text-xs text-muted-foreground">
                     {commit.files.map((file) => (
                       <li key={file}>{file}</li>
                     ))}
                   </ul>
-                </details>
-              ) : (
-                <ul className="break-all font-mono text-xs text-muted-foreground">
-                  {commit.files.map((file) => (
-                    <li key={file}>{file}</li>
-                  ))}
-                </ul>
-              )}
-              <div className="flex items-center justify-between">
-                <time
-                  dateTime={commit.date}
-                  title={commit.date}
-                  className="text-sm text-muted-foreground"
-                >
-                  {relativeAge(commit.date.slice(0, 10), data.today)}
-                </time>
-                {commit.undoable && (
-                  <UndoButton commit={commit.hash} label={`Undo ${commit.subject}`} />
                 )}
-              </div>
-            </li>
-          ))}
-        </ul>
-        {data.recent.length === 0 && (
-          <p className="text-sm text-muted-foreground">No recent changes.</p>
-        )}
+                <div className="flex items-center justify-between">
+                  <time
+                    dateTime={commit.date}
+                    title={commit.date}
+                    className="text-sm text-muted-foreground"
+                  >
+                    {relativeAge(commit.date.slice(0, 10), data.today)}
+                  </time>
+                  {commit.undoable && (
+                    <UndoButton commit={commit.hash} label={`Undo ${commit.subject}`} />
+                  )}
+                </div>
+              </li>
+            ))}
+          </ul>
+          {data.recent.length === 0 && (
+            <p className="text-sm text-muted-foreground">No recent changes.</p>
+          )}
+        </details>
       </section>
-      <TodayCalendar today={data.today} collections={collections} />
+      <details className="min-w-0 rounded-lg border p-4">
+        <summary className="app-disclosure w-full">Calendar</summary>
+        <TodayCalendar today={data.today} collections={collections} />
+      </details>
     </div>
   );
 }

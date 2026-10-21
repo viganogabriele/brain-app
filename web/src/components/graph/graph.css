@@ -1,0 +1,25 @@
+.relationship-person:hover,
+.relationship-person[aria-pressed="true"] {
+  background: var(--card);
+  color: var(--foreground);
+}
+.relationship-person[aria-pressed="true"] {
+  box-shadow: inset 2px 0 var(--primary);
+}
+
+.relationship-map > div {
+  height: 28rem;
+}
+@media (width < 768px) {
+  .relationship-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+  }
+  .relationship-directory {
+    max-height: 16rem;
+  }
+  .relationship-map > div {
+    height: 22rem;
+    min-height: 0;
+  }
+}

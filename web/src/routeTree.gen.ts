@@ -15,6 +15,7 @@ import { Route as ChatRouteImport } from './routes/chat'
 import { Route as GraphRouteImport } from './routes/graph'
 import { Route as NotesRouteImport } from './routes/notes'
 import { Route as ProblemsRouteImport } from './routes/problems'
+import { Route as TasksRouteImport } from './routes/tasks'
 import { Route as CNameRouteImport } from './routes/c.$name'
 import { Route as ItemsSplatRouteImport } from './routes/items.$'
 
@@ -48,6 +49,11 @@ const ProblemsRoute = ProblemsRouteImport.update({
   path: '/problems',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TasksRoute = TasksRouteImport.update({
+  id: '/tasks',
+  path: '/tasks',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CNameRoute = CNameRouteImport.update({
   id: '/c/$name',
   path: '/c/$name',
@@ -66,6 +72,7 @@ export interface FileRoutesByFullPath {
   '/graph': typeof GraphRoute
   '/notes': typeof NotesRoute
   '/problems': typeof ProblemsRoute
+  '/tasks': typeof TasksRoute
   '/c/$name': typeof CNameRoute
   '/items/$': typeof ItemsSplatRoute
 }
@@ -76,6 +83,7 @@ export interface FileRoutesByTo {
   '/graph': typeof GraphRoute
   '/notes': typeof NotesRoute
   '/problems': typeof ProblemsRoute
+  '/tasks': typeof TasksRoute
   '/c/$name': typeof CNameRoute
   '/items/$': typeof ItemsSplatRoute
 }
@@ -87,6 +95,7 @@ export interface FileRoutesById {
   '/graph': typeof GraphRoute
   '/notes': typeof NotesRoute
   '/problems': typeof ProblemsRoute
+  '/tasks': typeof TasksRoute
   '/c/$name': typeof CNameRoute
   '/items/$': typeof ItemsSplatRoute
 }
@@ -99,6 +108,7 @@ export interface FileRouteTypes {
     | '/graph'
     | '/notes'
     | '/problems'
+    | '/tasks'
     | '/c/$name'
     | '/items/$'
   fileRoutesByTo: FileRoutesByTo
@@ -109,6 +119,7 @@ export interface FileRouteTypes {
     | '/graph'
     | '/notes'
     | '/problems'
+    | '/tasks'
     | '/c/$name'
     | '/items/$'
   id:
@@ -119,6 +130,7 @@ export interface FileRouteTypes {
     | '/graph'
     | '/notes'
     | '/problems'
+    | '/tasks'
     | '/c/$name'
     | '/items/$'
   fileRoutesById: FileRoutesById
@@ -130,6 +142,7 @@ export interface RootRouteChildren {
   GraphRoute: typeof GraphRoute
   NotesRoute: typeof NotesRoute
   ProblemsRoute: typeof ProblemsRoute
+  TasksRoute: typeof TasksRoute
   CNameRoute: typeof CNameRoute
   ItemsSplatRoute: typeof ItemsSplatRoute
 }
@@ -178,6 +191,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProblemsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/tasks': {
+      id: '/tasks'
+      path: '/tasks'
+      fullPath: '/tasks'
+      preLoaderRoute: typeof TasksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/c/$name': {
       id: '/c/$name'
       path: '/c/$name'
@@ -202,6 +222,7 @@ const rootRouteChildren: RootRouteChildren = {
   GraphRoute: GraphRoute,
   NotesRoute: NotesRoute,
   ProblemsRoute: ProblemsRoute,
+  TasksRoute: TasksRoute,
   CNameRoute: CNameRoute,
   ItemsSplatRoute: ItemsSplatRoute,
 }

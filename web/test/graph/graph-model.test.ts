@@ -74,3 +74,47 @@ describe("graph model", () => {
     expect(findFocus(graph)).toBeUndefined();
   });
 });
+
+const person = (id: string) => ({
+  id,
+  slug: id,
+  title: id,
+  collection: "people",
+  tags: [],
+  linkCount: 1,
+});
+
+it("distinguishes direct profile references from shared contexts without inventing relationships", async () => {
+  const { personConnections } = await import("../../src/components/graph/graph-model.ts");
+
+  const network = GraphSchema.parse({
+    nodes: [
+      person("ada"),
+      person("bea"),
+      person("cy"),
+      person("dee"),
+      { ...person("meetup"), collection: "events" },
+    ],
+    edges: [
+      { source: "ada", target: "bea" },
+      { source: "bea", target: "ada" },
+      { source: "meetup", target: "ada" },
+      { source: "cy", target: "meetup" },
+      { source: "meetup", target: "cy" },
+    ],
+  });
+
+  const connections = personConnections(network, "ada", new Set(["people"]));
+  expect(
+    connections.map((connection) => [
+      connection.person.id,
+      connection.direct,
+      connection.contexts.map((context) => context.id),
+    ]),
+  ).toEqual([
+    ["bea", true, []],
+    ["cy", false, ["meetup"]],
+  ]);
+  expect(personConnections(network, "dee", new Set(["people"]))).toEqual([]);
+  expect(network.edges).toHaveLength(5);
+});

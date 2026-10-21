@@ -25,3 +25,11 @@
     min-width: calc(var(--spacing) * 11);
   }
 }
+
+.app-sidebar nav > a {
+  margin-block: 0.25rem;
+}
+.app-sidebar nav > a[aria-current="page"] {
+  background: var(--accent);
+  color: var(--foreground);
+}

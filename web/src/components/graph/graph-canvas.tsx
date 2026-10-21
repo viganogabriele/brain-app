@@ -31,7 +31,8 @@ export default function GraphCanvas({
 
     return {
       palette,
-      edge: css.getPropertyValue("--border").trim(),
+      edge: css.getPropertyValue("--muted-foreground").trim(),
+      text: css.getPropertyValue("--foreground").trim(),
       highlight: css.getPropertyValue("--primary").trim(),
     };
   });
@@ -101,26 +102,30 @@ export default function GraphCanvas({
           width={size.width}
           height={size.height}
           graphData={data}
+          cooldownTicks={100}
+          enableNodeDrag={false}
+          nodeRelSize={4}
+          linkWidth={0.8}
           nodeLabel={(node) =>
             node.title.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
           }
-          nodeVal={(node) => Math.max(1, node.linkCount)}
+          nodeVal={() => 2}
           nodeColor={(node) =>
             colors.palette.get(
               collections.find((entry) => entry.name === node.collection)?.color ?? "white",
             ) ?? ""
           }
           nodeCanvasObjectMode={() => "after"}
-          nodeCanvasObject={(node, context) => {
+          nodeCanvasObject={(node, context, scale) => {
+            const label = node.title.length > 28 ? `${node.title.slice(0, 27)}…` : node.title;
+            context.font = `${11 / scale}px Inter, sans-serif`;
+            context.textAlign = "center";
+            context.fillStyle = colors.text;
+            context.fillText(label, node.x ?? 0, (node.y ?? 0) + 7 + 14 / scale);
+
             if (node.id !== selected && !adjacent.has(node.id)) return;
             context.beginPath();
-            context.arc(
-              node.x ?? 0,
-              node.y ?? 0,
-              Math.sqrt(Math.max(1, node.linkCount)) * 4 + 3,
-              0,
-              2 * Math.PI,
-            );
+            context.arc(node.x ?? 0, node.y ?? 0, 8, 0, 2 * Math.PI);
             context.strokeStyle = colors.highlight;
             context.lineWidth = node.id === selected ? 2 : 1;
             context.stroke();

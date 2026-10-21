@@ -73,7 +73,7 @@ it("round-trips view, grouping, sort and filter through URL search", async () =>
   expect(screen.getByRole("textbox", { name: "Filter value" }).getAttribute("value")).toBe("First");
 });
 
-it("keeps phone controls in one row and opens search, filtering, sorting and grouping in a bottom sheet", async () => {
+it("keeps phone controls reachable and opens search, filtering, sorting and grouping in a bottom sheet", async () => {
   vi.stubGlobal("matchMedia", mediaAt(390));
   const { router } = setup("/c/shelves?view=board&field=phase");
   const toolbar = await screen.findByRole("toolbar", { name: "Collection controls" });
@@ -84,7 +84,7 @@ it("keeps phone controls in one row and opens search, filtering, sorting and gro
   ).toBe(true);
   const views = within(toolbar).getByLabelText("Views");
   expect(views.classList.contains("border")).toBe(true);
-  expect(within(views).getAllByRole("button")).toHaveLength(3);
+  expect(within(views).getAllByRole("button")).toHaveLength(4);
   const add = within(toolbar).getByRole("button", { name: "New item" });
   expect(add.querySelector(".md\\:inline")?.classList.contains("hidden")).toBe(true);
   const trigger = within(toolbar).getByRole("button", { name: "Filter" });

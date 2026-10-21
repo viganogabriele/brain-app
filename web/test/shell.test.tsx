@@ -59,6 +59,7 @@ describe("application shell", () => {
     const links = within(nav).getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual([
       "Today",
+      "Tasks",
       "Graph",
       "Books4",
       "Recipes3",
@@ -82,7 +83,9 @@ describe("application shell", () => {
       return Response.json({ ...metaFixture, notesCount: enabled ? 9 : 6 });
     });
 
-    const toggle = await screen.findByRole("switch", { name: "Show private" });
+    await screen.findByText("Visibility settings");
+    fireEvent.click(screen.getByText("Visibility settings"));
+    const toggle = await screen.findByRole("switch", { name: "Include hidden items" });
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(toggle);
     await screen.findByRole("link", { name: "Notes 9" });
@@ -117,6 +120,9 @@ describe("application shell", () => {
 
   it("toggles the chat pane with both keyboard modifiers and restores main after expansion", async () => {
     setup();
+    await screen.findByRole("navigation", { name: "Main navigation" });
+    expect(screen.queryByRole("complementary", { name: "Chat pane" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Toggle chat pane" }));
     await screen.findByRole("complementary", { name: "Chat pane" });
     fireEvent.keyDown(window, { key: "j", metaKey: true });
     expect(screen.queryByRole("complementary", { name: "Chat pane" })).toBeNull();
@@ -150,7 +156,7 @@ describe("application shell", () => {
       within(nav)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Books4", "Recipes3", "Notes6", "Graph", "Problems2"]);
+    ).toEqual(["Tasks", "Books4", "Recipes3", "Notes6", "Graph", "Problems2"]);
     expect(screen.queryByRole("navigation", { name: "Main navigation" })).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Chat pane" })).toBeNull();
     const tabs = screen.getByRole("navigation", { name: "Bottom tabs" });
@@ -158,14 +164,15 @@ describe("application shell", () => {
       within(tabs)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Chat", "Today", "Browse"]);
+    ).toEqual(["Chat", "Today", "Tasks", "Browse"]);
     expect(within(tabs).getByRole("link", { name: "Browse" }).getAttribute("aria-current")).toBe(
       "page",
     );
-    fireEvent.click(screen.getByRole("button", { name: "Show private" }));
+    fireEvent.click(screen.getByText("Visibility settings"));
+    fireEvent.click(screen.getByRole("switch", { name: "Include hidden items" }));
     await waitFor(() =>
       expect(
-        screen.getByRole("switch", { name: "Show private" }).getAttribute("aria-checked"),
+        screen.getByRole("switch", { name: "Include hidden items" }).getAttribute("aria-checked"),
       ).toBe("true"),
     );
     fireEvent.click(within(tabs).getByRole("link", { name: "Chat" }));
@@ -206,7 +213,9 @@ describe("application shell", () => {
       await act(async () => {
         await router.navigate({ to: `/${name.toLowerCase()}` });
       });
-      expect(await screen.findByRole("heading", { name })).toBeTruthy();
+      expect(
+        await screen.findByRole("heading", { name: name === "Graph" ? "Relationships" : name }),
+      ).toBeTruthy();
     }
 
     await act(async () => {

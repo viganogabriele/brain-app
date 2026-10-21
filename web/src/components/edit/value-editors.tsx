@@ -60,7 +60,7 @@ function InputEditor({
   }
 
   function commit() {
-    if (text === baseline.current || text === sent.current) return;
+    if (text === sent.current) return;
 
     const parsed = parseInput(kind, text);
 

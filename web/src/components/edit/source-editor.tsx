@@ -1,136 +1,124 @@
 import { markdown } from "@codemirror/lang-markdown";
 import { basicSetup, EditorView } from "codemirror";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 
 import { useWriteSource } from "../../lib/ops.ts";
 import { Button } from "../ui/button.tsx";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "../ui/dialog.tsx";
 
-const darkTheme = EditorView.theme(
+const editorTheme = EditorView.theme(
   {
-    "&": { color: "var(--foreground)", backgroundColor: "var(--background)" },
-    ".cm-content": { caretColor: "var(--primary)" },
+    "&": { color: "var(--foreground)", backgroundColor: "var(--card)" },
+    ".cm-content": { caretColor: "var(--primary)", minHeight: "320px", padding: "16px 0" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--primary)" },
-    ".cm-gutters": { color: "var(--muted-foreground)", backgroundColor: "var(--card)" },
+    ".cm-gutters": {
+      color: "var(--muted-foreground)",
+      backgroundColor: "var(--card)",
+      border: "none",
+    },
     ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--muted)" },
     ".cm-selectionBackground, ::selection": { backgroundColor: "var(--accent)" },
+    ".cm-scroller": { overflow: "auto", fontFamily: "var(--font-mono)", lineHeight: "1.7" },
   },
   { dark: true },
 );
 
 export function SourceEditor({
   item,
+  children,
 }: {
   item: { path: string; hash: string; source: string | null; readonly: boolean };
+  children?: ReactNode;
 }) {
   const [open, setOpen] = useState(false);
-  const [content, setContent] = useState(item.source ?? "");
-  const contentRef = useRef(content);
-  const opening = useRef<{ source: string; hash: string; path: string } | null>(null);
+  const draft = useRef<{ content: string; hash: string; path: string } | null>(null);
   const view = useRef<EditorView | null>(null);
   const write = useWriteSource();
+  const button = useRef<HTMLButtonElement>(null);
 
-  const setHost = useCallback(
-    (host: HTMLDivElement | null) => {
-      view.current?.destroy();
-      view.current = null;
+  const setHost = useCallback((host: HTMLDivElement | null) => {
+    view.current?.destroy();
+    view.current = null;
 
-      if (!host || !open || !opening.current) return;
+    if (!host || !draft.current) return;
+    view.current = new EditorView({
+      doc: draft.current.content,
+      extensions: [
+        basicSetup,
+        markdown(),
+        EditorView.lineWrapping,
+        editorTheme,
+        EditorView.contentAttributes.of({ "aria-label": "Markdown source" }),
+        EditorView.updateListener.of((update) => {
+          if (update.docChanged && draft.current)
+            draft.current.content = update.state.doc.toString();
+        }),
+      ],
+      parent: host,
+    });
+    view.current.focus();
+  }, []);
 
-      view.current = new EditorView({
-        doc: opening.current.source,
-        extensions: [
-          basicSetup,
-          markdown(),
-          darkTheme,
-          EditorView.updateListener.of((update) => {
-            if (update.docChanged) {
-              const next = update.state.doc.toString();
-              contentRef.current = next;
-              setContent(next);
-            }
-          }),
-        ],
-        parent: host,
-      });
-    },
-    [open],
-  );
-
-  function cancel() {
-    setContent(item.source ?? "");
-    contentRef.current = item.source ?? "";
-    opening.current = null;
+  function close() {
     setOpen(false);
+    draft.current = null;
+    button.current?.focus();
   }
 
   function save() {
-    const started = opening.current;
-
-    if (!started || write.isPending) return;
-
+    if (!draft.current || write.isPending) return;
     write.mutate(
-      { path: started.path, content: contentRef.current, baseHash: started.hash },
-      {
-        onSuccess: () => {
-          opening.current = null;
-          setOpen(false);
-        },
-      },
+      { path: draft.current.path, content: draft.current.content, baseHash: draft.current.hash },
+      { onSuccess: close },
     );
   }
 
   return (
-    <>
-      <span className="hidden lg:inline-flex">
-        <Button
-          variant="ghost"
-          disabled={item.source === null || item.readonly}
-          onClick={() => {
-            if (item.source === null) return;
-
-            const draft = { source: item.source, hash: item.hash, path: item.path };
-            opening.current = draft;
-            contentRef.current = draft.source;
-            setContent(draft.source);
-            setOpen(true);
-          }}
-        >
-          Edit source
-        </Button>
-      </span>
-      <Dialog open={open} onOpenChange={(next) => (next ? setOpen(true) : cancel())}>
-        <DialogContent>
-          <div className="hidden space-y-4 lg:block">
-            <DialogHeader>
-              <DialogTitle>Edit source</DialogTitle>
-              <DialogDescription>{item.path}</DialogDescription>
-            </DialogHeader>
-            <div
-              ref={setHost}
-              className="min-h-96 overflow-auto rounded-md border bg-card font-mono text-sm"
-            />
-            <p role="status" className="text-sm text-muted-foreground">
-              {write.isPending ? "Saving…" : ""}
-            </p>
-            <DialogFooter>
-              <Button variant="outline" disabled={write.isPending} onClick={cancel}>
-                Cancel
-              </Button>
-              <Button disabled={write.isPending} onClick={save}>
-                {write.isPending ? "Saving…" : "Save"}
-              </Button>
-            </DialogFooter>
+    <div className="min-w-0 space-y-5" data-source-editor>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="text-xs font-medium text-muted-foreground">
+          {open ? "Editing Markdown" : "Content"}
+        </span>
+        {open ? (
+          <div className="flex gap-2">
+            <Button variant="ghost" disabled={write.isPending} onClick={close}>
+              Cancel
+            </Button>
+            <Button disabled={write.isPending} onClick={save}>
+              {write.isPending ? "Saving…" : "Save"}
+            </Button>
           </div>
-        </DialogContent>
-      </Dialog>
-    </>
+        ) : (
+          <Button
+            ref={button}
+            variant="outline"
+            disabled={item.source === null || item.readonly}
+            title={
+              item.source === null
+                ? "Show private content to safely edit the full source"
+                : undefined
+            }
+            onClick={() => {
+              if (item.source === null) return;
+              draft.current = { path: item.path, hash: item.hash, content: item.source };
+              setOpen(true);
+            }}
+          >
+            Edit source
+          </Button>
+        )}
+      </div>
+      {open ? (
+        <>
+          <div ref={setHost} className="min-w-0 overflow-hidden rounded-lg border" />
+          <p role="status" className="text-sm text-muted-foreground">
+            {write.isError
+              ? "Could not save. Your draft is still here; try again."
+              : "Changes are saved only when you click Save."}
+          </p>
+        </>
+      ) : (
+        children
+      )}
+    </div>
   );
 }

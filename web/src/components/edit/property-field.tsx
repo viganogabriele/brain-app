@@ -1,7 +1,8 @@
 import type { FieldDef, FieldValue, WritableValue } from "@brain/shared";
 import { Lock, Pencil } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { isPlaceholder } from "../collection/presentation.ts";
 import { ApiRequestError } from "../../lib/api.ts";
 import { useSetField } from "../../lib/ops.ts";
 import { PropertyValue } from "../item/property-value.tsx";
@@ -16,6 +17,7 @@ export function PropertyField({
   value,
   today,
   resolve,
+  display,
 }: {
   item: { path: string; hash: string; readonly: boolean };
   name: string;
@@ -23,6 +25,7 @@ export function PropertyField({
   value: FieldValue | undefined;
   today: string;
   resolve: MarkdownProps["resolve"];
+  display?: ReactNode;
 }) {
   const setField = useSetField();
   const [editing, setEditing] = useState(false);
@@ -70,7 +73,7 @@ export function PropertyField({
   }
 
   function save(next: WritableValue) {
-    if (sameValue(next, value)) {
+    if (sameValue(next, value) || (isPlaceholder(value) && next === null)) {
       setEditing(false);
       draftActive.current = false;
 
@@ -120,7 +123,7 @@ export function PropertyField({
           <ValueEditor
             name={name}
             def={def}
-            value={value}
+            value={isPlaceholder(value) ? null : value}
             onStartEditing={() => {
               if (!draftActive.current) {
                 baseHash.current = item.hash;
@@ -134,18 +137,20 @@ export function PropertyField({
       ) : (
         <div className="group flex min-h-11 md:min-h-8 min-w-0 items-center justify-between gap-2 rounded-md hover:bg-muted">
           <div className="min-w-0 break-words">
-            <PropertyValue
-              label={name}
-              value={value}
-              type={def?.type}
-              today={today}
-              resolve={resolve}
-            />
+            {display ?? (
+              <PropertyValue
+                label={name}
+                value={value}
+                type={def?.type}
+                today={today}
+                resolve={resolve}
+              />
+            )}
           </div>
           <button
             ref={editButtonRef}
             type="button"
-            className="inline-flex min-h-11 min-w-11 md:min-h-8 md:min-w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-60 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+            className="inline-flex min-h-11 min-w-11 md:min-h-8 md:min-w-8 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-60 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring "
             aria-label={`Edit ${name}`}
             onClick={startEditing}
           >
@@ -153,9 +158,11 @@ export function PropertyField({
           </button>
         </div>
       )}
-      <p role="status" className="text-xs text-muted-foreground">
-        {setField.isPending ? "Saving…" : ""}
-      </p>
+      {setField.isPending && (
+        <p role="status" className="text-xs text-muted-foreground">
+          Saving…
+        </p>
+      )}
     </div>
   );
 }

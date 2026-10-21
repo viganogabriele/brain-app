@@ -1,35 +1,15 @@
 import type { Collection, GraphNode, ItemSummary } from "@brain/shared";
 import { ArrowDown, ArrowUp } from "lucide-react";
+import { useState } from "react";
 
-import { FieldValueView, isNumber } from "../fields/field-value-view.tsx";
+import { FieldValueView } from "../fields/field-value-view.tsx";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "../ui/table.tsx";
+import { Button } from "../ui/button.tsx";
+import { PropertyField } from "../edit/property-field.tsx";
 import { ItemCard, ItemTitle } from "./item-card.tsx";
 import { TaskCheckbox } from "../edit/task-checkbox.tsx";
+import { fieldLabel, isPeople, overviewFields, visibleFields } from "./presentation.ts";
 import "./collection.css";
-
-const widths = [
-  "w-0",
-  "w-1/20",
-  "w-1/10",
-  "w-3/20",
-  "w-1/5",
-  "w-1/4",
-  "w-3/10",
-  "w-7/20",
-  "w-2/5",
-  "w-9/20",
-  "w-1/2",
-  "w-11/20",
-  "w-3/5",
-  "w-13/20",
-  "w-7/10",
-  "w-3/4",
-  "w-4/5",
-  "w-17/20",
-  "w-9/10",
-  "w-19/20",
-  "w-full",
-];
 
 export function CollectionTable({
   collection,
@@ -46,39 +26,50 @@ export function CollectionTable({
   onSort: (sort: string) => void;
   targets?: GraphNode[];
 }) {
-  const fields = collection.fields.filter(
+  const [allFields, setAllFields] = useState(false);
+  const [limit, setLimit] = useState(25);
+  const people = isPeople(collection);
+
+  const all = visibleFields(collection).filter(
     (field) => field.name !== collection.titleField && field.name !== collection.doneField,
   );
 
+  const fields = allFields ? all : overviewFields(collection);
+
   const columns = [
     ...(collection.doneField ? [{ name: "done", label: "Done", role: "done" }] : []),
-    { name: "title", label: collection.titleField ?? "Title", role: "title" },
-    ...fields.map((field) => ({ name: field.name, label: field.name, role: "field" })),
+    { name: "title", label: fieldLabel(collection.titleField ?? "Title"), role: "title" },
+    ...fields.map((field) => ({ name: field.name, label: fieldLabel(field.name), role: "field" })),
   ];
 
-  const maxima = new Map<string, number>();
+  const shown = items.slice(0, limit);
 
-  for (const field of fields) {
-    if (field.type !== "number") continue;
-    let maximum = 0;
+  const resolve = (target: string) => {
+    const node = targets?.find((entry) => entry.slug === target || entry.id === target);
 
-    for (const item of items) {
-      const value = item.fields[field.name];
-
-      if (isNumber(value)) maximum = Math.max(maximum, value);
-    }
-
-    maxima.set(field.name, maximum);
-  }
+    return node ? { path: node.id, title: node.title } : null;
+  };
 
   return (
-    <>
+    <div className="min-w-0 space-y-4">
+      {all.length > overviewFields(collection).length && (
+        <div className="hidden justify-end md:flex">
+          <Button
+            variant="ghost"
+            aria-expanded={allFields}
+            onClick={() => setAllFields(!allFields)}
+          >
+            {allFields ? "Show fewer fields" : "Show all fields"}
+          </Button>
+        </div>
+      )}
       <div
         data-ui="collection-table"
+        data-expanded={allFields}
         className="hidden min-w-0 overflow-x-auto rounded-lg border md:block"
       >
         <Table aria-label={collection.label}>
-          <thead className="sticky top-0 z-10 bg-card">
+          <thead className="bg-card">
             <TableRow>
               {columns.map((column) => (
                 <TableHead
@@ -94,7 +85,7 @@ export function CollectionTable({
                 >
                   <button
                     type="button"
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-subtle-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-xs font-medium text-muted-foreground hover:text-foreground"
                     onClick={() => onSort(sort === column.name ? `-${column.name}` : column.name)}
                   >
                     {column.label}
@@ -109,7 +100,7 @@ export function CollectionTable({
             </TableRow>
           </thead>
           <TableBody>
-            {items.map((item) => (
+            {shown.map((item) => (
               <TableRow key={item.path}>
                 {collection.doneField && (
                   <TableCell data-column-role="done">
@@ -122,56 +113,48 @@ export function CollectionTable({
                   </TableCell>
                 )}
                 <TableCell data-column-role="title">
-                  <ItemTitle item={item} />
-                  <div
-                    className="truncate font-mono text-xs text-muted-foreground"
-                    title={item.slug}
-                  >
-                    {item.slug}
-                  </div>
+                  {people && collection.titleField ? (
+                    <PropertyField
+                      item={item}
+                      display={<ItemTitle item={item} />}
+                      name={collection.titleField}
+                      def={collection.fields.find((field) => field.name === collection.titleField)}
+                      value={item.fields[collection.titleField] ?? item.title}
+                      today={today}
+                      resolve={resolve}
+                    />
+                  ) : (
+                    <ItemTitle item={item} />
+                  )}
                 </TableCell>
-                {fields.map((field) => {
-                  const value = item.fields[field.name];
-
-                  const maximum = maxima.get(field.name) ?? 0;
-
-                  const width =
-                    isNumber(value) && maximum > 0
-                      ? Math.round(Math.max(0, Math.min(1, value / maximum)) * 20)
-                      : 0;
-
-                  return (
-                    <TableCell key={field.name} data-column-role="field">
-                      <div className={field.type === "number" ? "text-right" : undefined}>
-                        <FieldValueView
-                          field={field}
-                          value={value}
-                          today={today}
-                          targets={targets}
-                        />
-                        {field.type === "number" && isNumber(value) && (
-                          <div className="mt-1 h-1 w-full rounded bg-muted">
-                            <div
-                              role="meter"
-                              aria-label={`${field.name}: ${value}`}
-                              aria-valuenow={value}
-                              aria-valuemin={Math.min(0, value)}
-                              aria-valuemax={maximum}
-                              className={`h-1 rounded bg-primary/30 ${widths[width]}`}
-                            />
-                          </div>
-                        )}
-                      </div>
-                    </TableCell>
-                  );
-                })}
+                {fields.map((field) => (
+                  <TableCell key={field.name} data-column-role="field">
+                    {people ? (
+                      <PropertyField
+                        item={item}
+                        name={field.name}
+                        def={field}
+                        value={item.fields[field.name]}
+                        today={today}
+                        resolve={resolve}
+                      />
+                    ) : (
+                      <FieldValueView
+                        field={field}
+                        value={item.fields[field.name]}
+                        today={today}
+                        targets={targets}
+                      />
+                    )}
+                  </TableCell>
+                ))}
               </TableRow>
             ))}
           </TableBody>
         </Table>
       </div>
-      <div className="space-y-2 md:hidden">
-        {items.map((item) => (
+      <div className="grid gap-4 md:hidden">
+        {shown.map((item) => (
           <ItemCard
             key={item.path}
             item={item}
@@ -181,6 +164,11 @@ export function CollectionTable({
           />
         ))}
       </div>
-    </>
+      {items.length > limit && (
+        <Button variant="outline" onClick={() => setLimit(limit + 25)}>
+          Show more ({items.length - limit} remaining)
+        </Button>
+      )}
+    </div>
   );
 }

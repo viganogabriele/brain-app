@@ -1,48 +1,119 @@
-import type { Graph, GraphNode, Collection } from "@brain/shared";
+import type { Graph, GraphNode } from "@brain/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUpRight, Network, Users } from "lucide-react";
 
+import "./graph.css";
 import { PageHeader } from "../ui/page-header.tsx";
 import { useGraph, useMeta } from "../../lib/queries.ts";
 import { Button } from "../ui/button.tsx";
-import { Input } from "../ui/input.tsx";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../ui/sheet.tsx";
-import { filterGraph, findFocus, linkCountsByCollection } from "./graph-model.ts";
+import { isPeople } from "../collection/presentation.ts";
+import { ReadState } from "../collection/read-state.tsx";
+import { isPerson, neighbours, personConnections } from "./graph-model.ts";
 
 const GraphCanvas = lazy(() => import("./graph-canvas.tsx"));
 
-function NodeDetails({
+function NodeLink({ node }: { node: GraphNode }) {
+  return (
+    <Link
+      className="inline-flex min-h-11 items-center gap-2 text-sm text-primary hover:underline"
+      to="/items/$"
+      params={{ _splat: node.id }}
+    >
+      {node.title}
+      <ArrowUpRight aria-hidden="true" className="size-3.5" />
+    </Link>
+  );
+}
+
+function Connections({
   node,
   graph,
-  collections,
+  contactCollections,
 }: {
   node: GraphNode;
   graph: Graph;
-  collections: Collection[];
+  contactCollections: ReadonlySet<string>;
 }) {
+  const region = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (window.matchMedia?.("(max-width: 767px)").matches) {
+      region.current?.focus();
+      region.current?.scrollIntoView({ block: "start" });
+    }
+  }, [node.id]);
+
+  const adjacent = neighbours(graph, node.id);
+  const related = graph.nodes.filter((entry) => adjacent.has(entry.id));
+
+  const people = isPerson(node, contactCollections)
+    ? personConnections(graph, node.id, contactCollections)
+    : [];
+
   return (
-    <div className="space-y-3 p-4">
-      <h2 className="text-lg font-semibold">{node.title}</h2>
-      <p className="text-sm text-subtle-foreground">
-        {collections.find((entry) => entry.name === node.collection)?.label ?? "Notes"}
-      </p>
-      <p className="break-all font-mono text-xs text-muted-foreground">{node.id}</p>
-      <h3 className="text-sm font-medium">Links by collection</h3>
-      <dl className="space-y-2">
-        {[...linkCountsByCollection(graph, node.id)].map(([name, count]) => (
-          <div className="flex justify-between gap-3 text-sm" key={name ?? ""}>
-            <dt>{collections.find((entry) => entry.name === name)?.label ?? "Notes"}</dt>
-            <dd className="font-mono">{count}</dd>
-          </div>
-        ))}
-      </dl>
-      {node.linkCount === 0 && <p className="text-sm text-muted-foreground">No links</p>}
-      <Button asChild>
-        <Link className="min-h-11 min-w-11" to="/items/$" params={{ _splat: node.id }}>
-          Open
-        </Link>
-      </Button>
-    </div>
+    <section ref={region} tabIndex={-1} className="min-w-0 space-y-5" aria-label="Selected node">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b pb-4">
+        <div>
+          <p className="mb-1 text-xs text-muted-foreground">
+            {isPerson(node, contactCollections) ? "Person" : "Selected item"}
+          </p>
+          <h2 className="break-words text-xl font-semibold">{node.title}</h2>
+        </div>
+        <Button asChild variant="outline">
+          <Link to="/items/$" params={{ _splat: node.id }}>
+            Open
+          </Link>
+        </Button>
+      </div>
+      {isPerson(node, contactCollections) && (
+        <div className="space-y-3">
+          <h3 className="text-sm font-medium">People connected through your vault</h3>
+          {people.length ? (
+            <ul className="space-y-3">
+              {people.map(({ person, direct, contexts }) => (
+                <li key={person.id} className="rounded-lg border p-4">
+                  <NodeLink node={person} />
+                  <p className="text-xs text-muted-foreground">
+                    {direct
+                      ? "Direct reference between these profiles"
+                      : "Shared context · a personal relationship is not confirmed"}
+                  </p>
+                  {contexts.length > 0 && (
+                    <div className="mt-2 flex flex-col">
+                      <span className="text-xs text-muted-foreground">Both linked to</span>
+                      {contexts.map((context) => (
+                        <NodeLink key={context.id} node={context} />
+                      ))}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              No connections recorded yet. Link this person to an event, project, or another person
+              in a note.
+            </p>
+          )}
+        </div>
+      )}
+      <details open={!isPerson(node, contactCollections)} className="rounded-lg border p-4">
+        <summary className="app-disclosure w-full">
+          Referenced items <span className="text-muted-foreground">{related.length}</span>
+        </summary>
+        <ul className="mt-3 divide-y">
+          {related.map((entry) => (
+            <li key={entry.id}>
+              <NodeLink node={entry} />
+            </li>
+          ))}
+        </ul>
+        {related.length === 0 && (
+          <p className="py-3 text-sm text-muted-foreground">No references yet.</p>
+        )}
+      </details>
+    </section>
   );
 }
 
@@ -50,213 +121,193 @@ export function GraphPage({ focus }: { focus?: string }) {
   const query = useGraph();
   const meta = useMeta();
   const navigate = useNavigate();
-  const [hiddenCollections, setHiddenCollections] = useState(new Set<string | null>());
-  const [hiddenTags, setHiddenTags] = useState(new Set<string>());
+  const [scope, setScope] = useState<"people" | "all">(focus ? "all" : "people");
   const [selected, setSelected] = useState(focus);
   const [search, setSearch] = useState("");
+  const [mapOpen, setMapOpen] = useState(false);
+  const graph = query.data;
 
-  const [phone, setPhone] = useState(
-    () => window.matchMedia?.("(max-width: 767px)").matches ?? false,
+  const contactCollections = useMemo(
+    () => new Set(meta.data?.collections.filter(isPeople).map((collection) => collection.name)),
+    [meta.data],
   );
 
-  useEffect(() => setSelected(focus), [focus]);
-  useEffect(() => {
-    const media = window.matchMedia?.("(max-width: 767px)");
-    const update = () => setPhone(media.matches);
-    media?.addEventListener("change", update);
+  const nodes =
+    graph?.nodes.filter(
+      (node) =>
+        (scope === "all" || isPerson(node, contactCollections)) &&
+        `${node.title} ${node.slug}`.toLowerCase().includes(search.toLowerCase()),
+    ) ?? [];
 
-    return () => media?.removeEventListener("change", update);
-  }, []);
+  const node = graph?.nodes.find((entry) => entry.id === selected);
+  const [limit, setLimit] = useState(40);
 
-  const graph = useMemo(
-    () => (query.data ? filterGraph(query.data, hiddenCollections, hiddenTags) : undefined),
-    [query.data, hiddenCollections, hiddenTags],
-  );
+  const map = useMemo(() => {
+    if (!graph || !mapOpen) return undefined;
 
-  const node = graph ? findFocus(graph, selected) : undefined;
-  const collections = meta.data?.collections ?? [];
-  const tags = [...new Set(query.data?.nodes.flatMap((entry) => entry.tags))].toSorted();
+    if (scope === "all") return graph;
+    const people = graph.nodes.filter((entry) => isPerson(entry, contactCollections));
+    const seen = new Set<string>();
+    const edges: Graph["edges"] = [];
 
-  function toggleCollection(name: string | null) {
-    setHiddenCollections((current) => {
-      const next = new Set(current);
+    for (const person of people) {
+      for (const connection of personConnections(graph, person.id, contactCollections)) {
+        const key = [person.id, connection.person.id].toSorted().join("\n");
 
-      if (next.has(name)) next.delete(name);
-      else next.add(name);
+        if (!seen.has(key)) {
+          seen.add(key);
+          edges.push({ source: person.id, target: connection.person.id });
+        }
+      }
+    }
 
-      return next;
-    });
-  }
-
-  function toggleTag(name: string) {
-    setHiddenTags((current) => {
-      const next = new Set(current);
-
-      if (next.has(name)) next.delete(name);
-      else next.add(name);
-
-      return next;
-    });
-  }
-
-  const matches = search.trim()
-    ? (graph?.nodes
-        .filter((entry) =>
-          `${entry.title} ${entry.slug} ${entry.id}`
-            .toLowerCase()
-            .includes(search.trim().toLowerCase()),
-        )
-        .slice(0, 8) ?? [])
-    : [];
+    return { nodes: people, edges };
+  }, [graph, scope, mapOpen, contactCollections]);
 
   return (
-    <div className="relative flex h-full min-h-96 flex-col bg-background">
-      <div className="z-10 shrink-0 space-y-3 border-b bg-card p-4">
-        <PageHeader title="Graph" count={graph?.nodes.length} />
-        <div aria-label="Filter collections" className="flex flex-wrap gap-2">
-          {[
-            ...collections.map((entry) => ({ name: entry.name, label: entry.label })),
-            { name: null, label: "Notes" },
-          ].map((entry) => (
-            <Button
-              key={entry.name ?? ""}
-              variant={hiddenCollections.has(entry.name) ? "outline" : "secondary"}
-              aria-pressed={!hiddenCollections.has(entry.name)}
-              onClick={() => toggleCollection(entry.name)}
+    <div className="page-content">
+      <PageHeader
+        title="Relationships"
+        icon={<Network aria-hidden="true" className="size-5 text-primary" />}
+        description="See who is connected, and the notes that explain why."
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex rounded-lg border p-1" aria-label="Relationship scope">
+          {(["people", "all"] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              className="app-disclosure aria-pressed:bg-accent aria-pressed:text-foreground"
+              aria-pressed={scope === value}
+              onClick={() => {
+                setScope(value);
+                setSearch("");
+                setLimit(40);
+              }}
             >
-              {entry.label}{" "}
-              <span className="font-mono">
-                {query.data?.nodes.filter((item) => item.collection === entry.name).length ?? 0}
-              </span>
-            </Button>
+              {value === "people" ? "People" : "All items"}
+            </button>
           ))}
         </div>
-        {tags.length > 0 && (
-          <div aria-label="Filter tags" className="flex flex-wrap gap-2">
-            {tags.map((tag) => (
-              <Button
-                key={tag}
-                variant={hiddenTags.has(tag) ? "outline" : "secondary"}
-                aria-pressed={!hiddenTags.has(tag)}
-                onClick={() => toggleTag(tag)}
-              >
-                #{tag}
-              </Button>
-            ))}
-          </div>
-        )}
-        <form
-          onSubmit={(event) => {
-            event.preventDefault();
-
-            if (matches[0]) {
-              setSelected(matches[0].id);
-              setSearch("");
-            }
-          }}
-        >
-          <Input
-            aria-label="Find a node"
-            placeholder="Find a node…"
-
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-          {search.trim() && (
-            <ul className="absolute z-20 max-h-48 w-64 overflow-auto rounded-lg border bg-popover p-2">
-              {matches.map((entry) => (
-                <li key={entry.id}>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => {
-                      setSelected(entry.id);
-                      setSearch("");
-                    }}
-                  >
-                    {entry.title}
-                  </Button>
-                </li>
-              ))}
-              {matches.length === 0 && <li role="status">No matching nodes</li>}
-            </ul>
-          )}
-        </form>
+        <Button variant="outline" aria-expanded={mapOpen} onClick={() => setMapOpen(!mapOpen)}>
+          {mapOpen ? "Hide map" : "Show map"}
+        </Button>
       </div>
-      {query.isPending && (
-        <p role="status" className="p-4">
-          Loading graph…
-        </p>
-      )}
-      {query.isError && (
-        <div role="alert" className="p-4">
-          <p>Could not load the graph.</p>
-          <Button variant="outline" onClick={() => void query.refetch()}>
-            Retry
-          </Button>
+      <details className="rounded-lg border bg-card p-4">
+        <summary className="app-disclosure w-full">How these connections work</summary>
+        <div className="max-w-prose space-y-3 p-3 text-sm leading-relaxed text-subtle-foreground">
+          <p>
+            Each item is a Markdown file. A reference such as <code>[[person-name]]</code> creates a
+            link between two files. Links can appear in the text or in properties.
+          </p>
+          <p>
+            In People, a direct reference connects two profiles. People linked to the same event,
+            project, or note appear as sharing that context. This does not establish that they know
+            each other.
+          </p>
+          <p>
+            Use this view to recall where you met someone, find collaborators around a project, or
+            explore related notes. It only shows relationships recorded in your vault; it does not
+            infer friendships. The optional map shows the same connections, with an explanation
+            available by selecting a person.
+          </p>
         </div>
-      )}
-      {meta.isError && (
-        <p role="alert" className="p-4">
-          Could not load collection labels and colours.
-        </p>
-      )}
-      {graph && graph.nodes.length === 0 && (
-        <p role="status" className="p-4">
-          {query.data?.nodes.length === 0 ? "No items to show" : "No nodes match these filters"}
-        </p>
-      )}
-      {graph && graph.nodes.length > 0 && (
-        <div className="relative min-h-96 flex-1">
+      </details>
+      <ReadState pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
+      {mapOpen && map && map.nodes.length > 0 && (
+        <div className="relationship-map">
           <Suspense
             fallback={
-              <p role="status" className="p-4">
-                Loading graph canvas…
+              <p className="p-4" role="status">
+                Loading map…
               </p>
             }
           >
             <GraphCanvas
-              graph={graph}
-              collections={collections}
+              graph={map}
+              collections={meta.data?.collections ?? []}
               selected={node?.id}
               onSelect={setSelected}
               onOpen={(path) => void navigate({ to: "/items/$", params: { _splat: path } })}
             />
           </Suspense>
-          {node && !phone && (
-            <aside
-              aria-label="Selected node"
-              className="absolute top-4 right-4 w-64 rounded-lg border bg-card"
-            >
-              <Button variant="ghost" onClick={() => setSelected(undefined)}>
-                Close
-              </Button>
-              <NodeDetails node={node} graph={query.data ?? graph} collections={collections} />
-            </aside>
-          )}
+          <p className="border-t p-3 text-xs text-muted-foreground">
+            {scope === "people"
+              ? "Lines mean a direct reference or a shared context. Select a person to see which."
+              : "Each line represents a recorded reference between files."}{" "}
+            Drag to pan. Scroll to zoom.
+          </p>
         </div>
       )}
-      <Sheet
-        open={phone && Boolean(node)}
-        onOpenChange={(open) => {
-          if (!open) setSelected(undefined);
-        }}
-      >
-        <SheetContent side="bottom" showCloseButton={false}>
-          <div className="max-h-dvh overflow-auto [&_button]:min-h-11 [&_button]:min-w-11">
-            <SheetHeader>
-              <SheetTitle>Selected node</SheetTitle>
-              <SheetDescription>Item details and links</SheetDescription>
-            </SheetHeader>
-            <Button variant="ghost" onClick={() => setSelected(undefined)}>
-              Close
-            </Button>
-            {node && graph && (
-              <NodeDetails node={node} graph={query.data ?? graph} collections={collections} />
+      {graph && (
+        <div className="relationship-layout">
+          <section className="min-w-0 space-y-3" aria-label="Find connections">
+            <label className="sr-only" htmlFor="relationship-search">
+              Find a node
+            </label>
+            <input
+              id="relationship-search"
+              className="app-control w-full"
+              type="search"
+              placeholder={scope === "people" ? "Find a person…" : "Find an item…"}
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setLimit(40);
+              }}
+            />
+            <p className="text-xs text-muted-foreground">
+              {nodes.length} {scope === "people" ? "people" : "items"}
+            </p>
+            <div className="relationship-directory">
+              {nodes.slice(0, limit).map((entry) => (
+                <button
+                  key={entry.id}
+                  type="button"
+                  className="relationship-person"
+                  aria-pressed={entry.id === selected}
+                  onClick={() => setSelected(entry.id)}
+                >
+                  <span className="person-avatar" aria-hidden="true">
+                    {entry.title.slice(0, 1)}
+                  </span>
+                  <span className="min-w-0 break-words text-left">{entry.title}</span>
+                </button>
+              ))}
+              {nodes.length === 0 && (
+                <p className="p-4 text-sm text-muted-foreground">
+                  {search
+                    ? "No matching items."
+                    : "No people yet. Add a people or contacts collection to explore connections."}
+                </p>
+              )}
+              {nodes.length > limit && (
+                <Button variant="ghost" onClick={() => setLimit(limit + 40)}>
+                  Show more
+                </Button>
+              )}
+            </div>
+          </section>
+          <div className="min-w-0">
+            {node ? (
+              <Connections
+                key={node.id}
+                node={node}
+                graph={graph}
+                contactCollections={contactCollections}
+              />
+            ) : (
+              <div className="empty-state">
+                <Users aria-hidden="true" className="mx-auto mb-4 size-7" />
+                <p>
+                  Select {scope === "people" ? "a person" : "an item"} to explore their connections.
+                </p>
+                <p className="mt-2 text-xs">Every connection comes with its recorded context.</p>
+              </div>
             )}
           </div>
-        </SheetContent>
-      </Sheet>
+        </div>
+      )}
     </div>
   );
 }
