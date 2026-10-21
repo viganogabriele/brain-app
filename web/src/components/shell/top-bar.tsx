@@ -6,6 +6,7 @@ import { useChatDock } from "../../lib/chat-dock.tsx";
 import { useSearchDialog } from "../../lib/search-dialog.tsx";
 import { Button } from "../ui/button.tsx";
 import { Breadcrumb } from "./breadcrumb.tsx";
+import { PrivateSwitch } from "./private-switch.tsx";
 import { SyncIndicator } from "./sync-status.tsx";
 
 export function TopBar({ meta }: { meta?: Meta }) {
@@ -63,6 +64,7 @@ export function TopBar({ meta }: { meta?: Meta }) {
         </span>
       </button>
       <div className="hidden md:block">{meta && <SyncIndicator sync={meta.sync} />}</div>
+      <PrivateSwitch />
       <div className="hidden md:block">
         <Button
           variant="ghost"

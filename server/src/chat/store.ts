@@ -106,6 +106,7 @@ export type RunPatch = Partial<Omit<Run, "id" | "threadId" | "messageId">>;
 
 export interface ChatStore {
   createThread(thread: Thread): void;
+  deleteThread(id: string): boolean;
   getThread(id: string): Thread | null;
   /** Most recently updated first. */
   listThreads(): Thread[];
@@ -238,6 +239,9 @@ export function openStore(file: string): ChatStore {
   const store: ChatStore = {
     createThread(thread) {
       db.prepare(THREAD_SQL).run(threadParams(thread));
+    },
+    deleteThread(id) {
+      return db.prepare("DELETE FROM threads WHERE id = ?").run(id).changes > 0;
     },
     getThread(id) {
       const row = db.prepare("SELECT * FROM threads WHERE id = ?").get(id);

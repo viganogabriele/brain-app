@@ -1,3 +1,5 @@
+import { ModelChoiceSchema } from "@brain/shared";
+import { SelectField } from "../ui/select-field.tsx";
 import type { ModelChoice, Run } from "@brain/shared";
 import { Mic, Square, ArrowUp, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -28,13 +30,15 @@ export function Composer({
   pending,
   onSend,
   onModel,
+  modelOptions = [],
   visible,
 }: {
   model: ModelChoice;
   active: Run | undefined;
   pending: boolean;
   onSend: () => void;
-  onModel: () => void;
+  onModel: (model: ModelChoice) => void;
+  modelOptions?: { value: string; label: string }[];
   visible: boolean;
 }) {
   const dock = useChatDock();
@@ -173,21 +177,29 @@ export function Composer({
           }
         }}
       />
-      <div className="flex flex-wrap items-center gap-2">
-        <ChatButton
-          type="button"
-
-          disabled={pending}
-          onClick={onModel}
-          aria-label="Change model"
-        >
-          {model === "deep" ? "Opus" : "Sonnet"}
-        </ChatButton>
-        <div className="flex-1" />
+      <div className="flex items-center gap-2">
+        <div className="min-w-0 flex-1 max-w-64">
+          <SelectField
+            label="Chat model"
+            value={model}
+            options={
+              modelOptions.some((option) => option.value === model)
+                ? modelOptions
+                : [
+                    { value: model, label: model === "default" ? "Configured model" : model },
+                    ...modelOptions,
+                  ]
+            }
+            disabled={pending || Boolean(active)}
+            onChange={(value) => onModel(ModelChoiceSchema.parse(value))}
+          />
+        </div>
+        <div className="hidden sm:block sm:flex-1" />
         {Speech && (
           <ChatButton
             type="button"
 
+            size="icon"
             aria-label={listening ? "Stop dictation" : "Dictate message"}
             aria-pressed={listening}
             onClick={dictate}
@@ -206,16 +218,36 @@ export function Composer({
             Stop
           </ChatButton>
         ) : (
-          <ChatButton primary type="submit" disabled={pending || !dock.draft.trim()}>
+          <ChatButton
+            primary
+            size="icon"
+            aria-label="Send"
+            type="submit"
+            disabled={pending || !dock.draft.trim()}
+          >
             <ArrowUp />
-            Send
           </ChatButton>
         )}
       </div>
       {(stop.error || speechError) && (
-        <p role="alert" className="text-sm text-destructive">
-          {stop.error?.message ?? speechError}
-        </p>
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 text-sm text-destructive"
+        >
+          <span>{stop.error?.message ?? speechError}</span>
+          <ChatButton
+            type="button"
+            aria-label="Dismiss error"
+            size="icon-sm"
+            variant="ghost"
+            onClick={() => {
+              setSpeechError(null);
+              stop.reset();
+            }}
+          >
+            <X aria-hidden="true" />
+          </ChatButton>
+        </div>
       )}
     </form>
   );

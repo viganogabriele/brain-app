@@ -1,5 +1,4 @@
-import { usePrivateMode } from "../../lib/private-mode.tsx";
-import { Disclosure } from "../ui/disclosure.tsx";
+import { ScrollArea } from "../ui/scroll-area.tsx";
 import type { Collection, Meta } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
 import {
@@ -20,7 +19,6 @@ import {
 import { collectionTextClass } from "../../lib/collections.ts";
 import { formatCount } from "../../lib/format.ts";
 import { Badge } from "../ui/badge.tsx";
-import { PrivateSwitch } from "./private-switch.tsx";
 
 const icons = {
   "book-open": BookOpen,
@@ -123,48 +121,39 @@ function ProblemsLink({ count }: { count: number }) {
   );
 }
 
-function VisibilitySettings() {
-  const { settingsOpen, setSettingsOpen } = usePrivateMode();
-
-  return (
-    <Disclosure title="Visibility settings" open={settingsOpen} onOpenChange={setSettingsOpen}>
-      <PrivateSwitch />
-    </Disclosure>
-  );
-}
-
 export function LeftNav({ meta }: { meta?: Meta }) {
   return (
     <aside className="app-sidebar flex h-full w-56 shrink-0 flex-col p-3">
-      <nav aria-label="Main navigation" className="flex-1 overflow-y-auto">
-        <p className="px-3 pb-1 pt-2 text-xs font-medium tracking-wide text-muted-foreground">
-          Workspace
-        </p>
-        <Link
-          to="/"
-          activeOptions={{ exact: true }}
-          className={rowClass}
-          activeProps={{ "aria-current": "page" }}
-        >
-          <Home aria-hidden="true" className="size-4" />
-          Today
-        </Link>
-        <TasksLink />
-        <GraphLink />
-        <p className="px-3 pb-1 pt-5 text-xs font-medium tracking-wide text-muted-foreground">
-          Collections
-        </p>
-        {meta && (
-          <>
-            <CollectionLinks meta={meta} />
-            <NotesLink count={meta.notesCount} />
-            <div className="mx-3 my-3 border-t" />
-            <ProblemsLink count={meta.problemCount} />
-          </>
-        )}
-      </nav>
-      <div className="border-t pt-2">
-        <VisibilitySettings />
+      <div className="min-h-0 flex-1">
+        <ScrollArea>
+          <nav aria-label="Main navigation">
+            <p className="px-3 pb-1 pt-2 text-xs font-medium tracking-wide text-muted-foreground">
+              Workspace
+            </p>
+            <Link
+              to="/"
+              activeOptions={{ exact: true }}
+              className={rowClass}
+              activeProps={{ "aria-current": "page" }}
+            >
+              <Home aria-hidden="true" className="size-4" />
+              Today
+            </Link>
+            <TasksLink />
+            <GraphLink />
+            <p className="px-3 pb-1 pt-5 text-xs font-medium tracking-wide text-muted-foreground">
+              Collections
+            </p>
+            {meta && (
+              <>
+                <CollectionLinks meta={meta} />
+                <NotesLink count={meta.notesCount} />
+                <div className="mx-3 my-3 border-t" />
+                <ProblemsLink count={meta.problemCount} />
+              </>
+            )}
+          </nav>
+        </ScrollArea>
       </div>
     </aside>
   );
@@ -182,9 +171,6 @@ export function BrowseNav({ meta }: { meta?: Meta }) {
         <GraphLink />
         {meta && <ProblemsLink count={meta.problemCount} />}
       </nav>
-      <div className="border-t pt-2">
-        <VisibilitySettings />
-      </div>
     </div>
   );
 }

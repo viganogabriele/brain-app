@@ -1,20 +1,27 @@
+import { GithubActivity } from "../projects/github-activity.tsx";
 import { Disclosure } from "../ui/disclosure.tsx";
 import "./item-page.css";
 
 import { ItemDetailSchema, linkKey, type Collection, type ItemSummary } from "@brain/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { Copy, MoreHorizontal, Waypoints } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
 import { ApiRequestError, itemApiPath } from "../../lib/api.ts";
 import { useChatDock } from "../../lib/chat-dock.tsx";
-import { collectionDotClass } from "../../lib/collections.ts";
 import { relativeAge } from "../../lib/format.ts";
 import { usePrivateMode } from "../../lib/private-mode.tsx";
 import { queryKeys, useApiClient, useItem, useMeta } from "../../lib/queries.ts";
 import { Markdown, displayBody, type MarkdownProps } from "../markdown/markdown.tsx";
 import { Badge } from "../ui/badge.tsx";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu.tsx";
 import { Button } from "../ui/button.tsx";
 import { EditItemDialog } from "../edit/edit-item-dialog.tsx";
 import { isPeople } from "../collection/presentation.ts";
@@ -25,12 +32,7 @@ import { visibleFields } from "../collection/presentation.ts";
 import { SourceEditor } from "../edit/source-editor.tsx";
 
 function CollectionBadge({ collection }: { collection?: Collection }) {
-  return (
-    <span className="inline-flex items-center gap-2">
-      <span className={`size-2 rounded-full ${collectionDotClass[collection?.color ?? "white"]}`} />
-      {collection?.label ?? "Notes"}
-    </span>
-  );
+  return <span className="inline-flex items-center gap-2">{collection?.label ?? "Notes"}</span>;
 }
 
 function Summary({
@@ -45,7 +47,10 @@ function Summary({
   resolve: MarkdownProps["resolve"];
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-2 text-sm text-subtle-foreground">
+    <div
+      data-inline-values
+      className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-subtle-foreground"
+    >
       {collection?.summary.map((name) => (
         <PropertyValue
           key={name}
@@ -233,27 +238,32 @@ export function ItemPage({ path }: { path: string }) {
             <div className="max-w-prose">
               <Summary item={item} collection={collection} today={today} resolve={resolve} />
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {collection && isPeople(collection) && (
                 <EditItemDialog item={item} collection={collection} />
               )}
               <Button variant="outline" onClick={() => ask("")}>
                 Ask about this
               </Button>
-              <div className="item-actions">
-                <Disclosure title={<>More actions</>}>
-                  <div className="flex flex-wrap gap-2 pt-3">
-                    <Button variant="outline" asChild>
-                      <Link to="/graph" search={{ focus: path }}>
-                        Open in graph
-                      </Link>
-                    </Button>
-                    <Button variant="outline" disabled={copying} onClick={() => void copyContext()}>
-                      Copy as context
-                    </Button>
-                  </div>
-                </Disclosure>
-              </div>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" aria-label="More actions">
+                    <MoreHorizontal />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start">
+                  <DropdownMenuItem asChild>
+                    <Link to="/graph" search={{ focus: path }}>
+                      <Waypoints aria-hidden="true" />
+                      Open in graph
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem disabled={copying} onSelect={() => void copyContext()}>
+                    <Copy aria-hidden="true" />
+                    Copy as context
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </header>
           <section aria-label="Body" data-item-page-body className="min-w-0 space-y-5">
@@ -293,15 +303,45 @@ export function ItemPage({ path }: { path: string }) {
             )}
             <SourceEditor key={item.path} item={item} resolve={resolve}>
               <div className="max-w-prose text-base leading-7 [&_h1]:mt-8 [&_h1]:mb-4 [&_h2]:mt-8 [&_h2]:mb-3 [&_h3]:mt-6 [&_h3]:mb-2 [&_p]:my-5 [&_ul]:my-4 [&_ol]:my-4">
-                <Markdown
-                  text={displayBody(item.body, item.title).replace(
-                    /\[(?!\[)([^[\]]*?):\s*(?:verify|todo|tbd)\]/gi,
-                    "$1 not added yet",
-                  )}
-                  resolve={resolve}
-                />
+                <Markdown text={displayBody(item.body, item.title)} resolve={resolve} />
               </div>
             </SourceEditor>
+          </section>
+          <GithubActivity
+            item={item}
+            allowConnect={Boolean(
+              collection && /projects?/i.test(`${collection.name} ${collection.label}`),
+            )}
+          />
+          <section aria-label="History" data-item-page-history className="min-w-0 border-t pt-2">
+            <Disclosure
+              title={
+                <span className="text-sm font-medium text-subtle-foreground">
+                  History <span className="tabular-nums">{item.history.length}</span>
+                </span>
+              }
+            >
+              {item.history.length === 0 && (
+                <p className="px-3 py-2 text-sm text-muted-foreground">No history</p>
+              )}
+              <ul className="divide-y">
+                {item.history.map((commit) => (
+                  <li
+                    className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 px-3 py-3"
+                    key={commit.hash}
+                  >
+                    <p className="min-w-0 flex-1 break-words text-sm">{commit.subject}</p>
+                    <span className="text-xs text-muted-foreground">{commit.origin}</span>
+                    <time className="text-xs text-muted-foreground" dateTime={commit.date}>
+                      {relativeAge(commit.date.slice(0, 10), today)}
+                    </time>
+                    {commit.undoable && (
+                      <UndoButton commit={commit.hash} label={`Undo ${commit.subject}`} />
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </Disclosure>
           </section>
         </div>
         <aside data-item-page-inspector className="min-w-0 space-y-3 border-b pb-5">
@@ -349,46 +389,30 @@ export function ItemPage({ path }: { path: string }) {
                 return (
                   rows.length > 0 && (
                     <div key={group.name ?? "notes"}>
-                      <h3 className="flex min-w-0 items-center gap-2 text-sm">
+                      <h3 className="flex min-w-0 items-center gap-2 px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
                         <CollectionBadge collection={group.collection} />
-                        <span className="font-mono text-muted-foreground">{rows.length}</span>
+                        <span className="tabular-nums">{rows.length}</span>
                       </h3>
-                      <ul>
+                      <ul className="space-y-1">
                         {rows.map((entry) => (
-                          <li
-                            key={entry.item.path}
-                            className="min-w-0 border-t border-border/60 py-2"
-                          >
+                          <li key={entry.item.path} className="min-w-0 rounded-md hover:bg-muted">
                             <Link
-                              className="flex min-h-11 min-w-0 items-center gap-2 rounded-md px-2 hover:bg-muted focus-visible:outline-ring"
+                              className="flex min-h-10 min-w-0 items-center rounded-md px-2 text-sm font-medium break-words focus-visible:outline-ring"
                               to="/items/$"
                               params={{ _splat: entry.item.path }}
                             >
-                              <span
-                                aria-label={
-                                  entry.outgoing && entry.incoming
-                                    ? "Both directions"
-                                    : entry.outgoing
-                                      ? "Outgoing"
-                                      : "Incoming"
-                                }
-                              >
-                                {entry.outgoing && entry.incoming
-                                  ? "↔"
-                                  : entry.outgoing
-                                    ? "→"
-                                    : "←"}
-                              </span>
-                              <span className="min-w-0 break-words">{entry.item.title}</span>
+                              {entry.item.title}
                             </Link>
-                            <div className="pl-8 text-xs text-muted-foreground [&_div]:gap-1 [&_span]:break-words">
-                              <Summary
-                                item={entry.item}
-                                collection={group.collection}
-                                today={today}
-                                resolve={resolve}
-                              />
-                            </div>
+                            {(group.collection?.summary.length ?? 0) > 0 && (
+                              <div className="px-2 pb-2 [&>div]:gap-x-2 [&>div]:text-xs">
+                                <Summary
+                                  item={entry.item}
+                                  collection={group.collection}
+                                  today={today}
+                                  resolve={resolve}
+                                />
+                              </div>
+                            )}
                           </li>
                         ))}
                       </ul>
@@ -396,43 +420,6 @@ export function ItemPage({ path }: { path: string }) {
                   )
                 );
               })}
-            </Disclosure>
-          </section>
-          <section aria-label="History" className="min-w-0 rounded-lg border bg-card p-4">
-            <Disclosure title={<>History</>}>
-              {item.history.length === 0 && <p className="text-muted-foreground">No history</p>}
-              <ul className="space-y-1">
-                {item.history.map((commit) => (
-                  <li
-                    className="relative space-y-2 border-l border-border py-2 pl-4 first:pt-3"
-                    key={commit.hash}
-                  >
-                    <span
-                      aria-hidden="true"
-                      className="absolute top-4 -left-1 size-2 rounded-full bg-muted-foreground"
-                    />
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <Badge variant="outline">{commit.origin}</Badge>
-                      <time className="text-sm text-muted-foreground" dateTime={commit.date}>
-                        {relativeAge(commit.date.slice(0, 10), today)}
-                      </time>
-                    </div>
-                    <p className="break-all">{commit.subject}</p>
-                    {commit.files.length > 0 && (
-                      <ul className="space-y-1 font-mono text-xs text-muted-foreground">
-                        {commit.files.map((file) => (
-                          <li className="break-all" key={file}>
-                            {file}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                    {commit.undoable && (
-                      <UndoButton commit={commit.hash} label={`Undo ${commit.subject}`} />
-                    )}
-                  </li>
-                ))}
-              </ul>
             </Disclosure>
           </section>
         </aside>

@@ -341,3 +341,21 @@ it("answers 409 for an undo that conflicts and leaves the clone alone", async ()
   expect(await head(vault)).toBe(before);
   expect(await command(vault.root, ["status", "--porcelain=v1"])).toBe("");
 });
+
+it("renames and deletes a conversation with its messages while leaving the vault unchanged", async () => {
+  const { vault, call } = await setup();
+  const thread = vault.manager.createThread("Before");
+  const before = await head(vault);
+  const renamed = await call("PATCH", `/api/threads/${thread.id}`, { title: "After" });
+  expect(renamed.status).toBe(200);
+  expect(vault.store.getThread(thread.id)?.title).toBe("After");
+  const sent = vault.manager.send(thread.id, { text: "Say hello", attachments: [] });
+  await vault.manager.idle();
+  expect(vault.store.listMessages(thread.id).length).toBeGreaterThan(0);
+  const removed = await call("POST", `/api/threads/${thread.id}/remove`);
+  expect(removed.status).toBe(200);
+  expect(vault.store.getThread(thread.id)).toBeNull();
+  expect(vault.store.listMessages(thread.id)).toEqual([]);
+  expect(vault.store.getRun(sent.run.id)).toBeNull();
+  expect(await head(vault)).toBe(before);
+});

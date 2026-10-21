@@ -1,7 +1,8 @@
 import type { AppTask, TaskPriority } from "@brain/shared";
 import { useState, type FormEvent } from "react";
 import { z } from "zod";
-import { useCreateTask, useUpdateTask } from "../../lib/tasks.ts";
+import { useCreateTask, useUpdateTask, useTaskLists, useRemoveTask } from "../../lib/tasks.ts";
+import { ConfirmAction } from "../ui/confirm-action.tsx";
 import { Button } from "../ui/button.tsx";
 import { DatePicker } from "../ui/date-picker.tsx";
 import { Input } from "../ui/input.tsx";
@@ -17,7 +18,18 @@ import {
   DialogTrigger,
 } from "../ui/dialog.tsx";
 
-function TaskForm({ task, close }: { task?: AppTask; close: () => void }) {
+function TaskForm({
+  task,
+  defaultListId,
+  close,
+}: {
+  task?: AppTask;
+  defaultListId?: string | null;
+  close: () => void;
+}) {
+  const lists = useTaskLists();
+  const remove = useRemoveTask();
+  const [listId, setListId] = useState(task?.listId ?? defaultListId ?? null);
   const [baseVersion] = useState(task?.version ?? 0);
   const [title, setTitle] = useState(task?.title ?? "");
   const [notes, setNotes] = useState(task?.notes ?? "");
@@ -45,7 +57,7 @@ function TaskForm({ task, close }: { task?: AppTask; close: () => void }) {
       return;
     }
 
-    const input = { title: title.trim(), notes, due: due || null, priority };
+    const input = { title: title.trim(), notes, due: due || null, priority, listId };
 
     if (task) update.mutate({ ...input, id: task.id, version: baseVersion }, { onSuccess: close });
     else create.mutate(input, { onSuccess: close });
@@ -66,6 +78,23 @@ function TaskForm({ task, close }: { task?: AppTask; close: () => void }) {
           placeholder="What needs to get done?"
           maxLength={500}
         />
+      </div>
+      <div className="space-y-2">
+        <p className="text-xs font-medium text-muted-foreground">List</p>
+        <SelectField
+          label="Task list"
+          value={listId ?? ""}
+          options={[
+            { value: "", label: "Inbox" },
+            ...(lists.data ?? []).map((list) => ({ value: list.id, label: list.name })),
+          ]}
+          onChange={(id) => setListId(id || null)}
+        />
+        {lists.error && (
+          <p role="alert" className="text-sm text-destructive">
+            {lists.error.message}
+          </p>
+        )}
       </div>
       <div className="edit-form-grid">
         <div className="space-y-2">
@@ -105,6 +134,22 @@ function TaskForm({ task, close }: { task?: AppTask; close: () => void }) {
         </p>
       )}
       <DialogFooter>
+        {task && (
+          <ConfirmAction
+            title="Delete task?"
+            description={task.title}
+            disabled={pending}
+            trigger={
+              <Button type="button" variant="ghost">
+                Delete task
+              </Button>
+            }
+            onConfirm={async () => {
+              await remove.mutateAsync({ id: task.id, version: baseVersion });
+              close();
+            }}
+          />
+        )}
         <Button type="button" variant="outline" onClick={close} disabled={pending}>
           Cancel
         </Button>
@@ -116,7 +161,13 @@ function TaskForm({ task, close }: { task?: AppTask; close: () => void }) {
   );
 }
 
-export function TaskDialog({ task }: { task?: AppTask }) {
+export function TaskDialog({
+  task,
+  defaultListId,
+}: {
+  task?: AppTask;
+  defaultListId?: string | null;
+}) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -134,13 +185,13 @@ export function TaskDialog({ task }: { task?: AppTask }) {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{task ? "Edit task" : "New task"}</DialogTitle>
-          <DialogDescription>
-            {task
-              ? "Update the next action and save your changes."
-              : "Add a next action to your workspace."}
-          </DialogDescription>
+          <div className="sr-only">
+            <DialogDescription>Task details</DialogDescription>
+          </div>
         </DialogHeader>
-        {open && <TaskForm task={task} close={() => setOpen(false)} />}
+        {open && (
+          <TaskForm task={task} defaultListId={defaultListId} close={() => setOpen(false)} />
+        )}
       </DialogContent>
     </Dialog>
   );

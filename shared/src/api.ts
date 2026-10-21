@@ -139,7 +139,7 @@ export type ApiError = z.infer<typeof ApiErrorSchema>;
 export const CreateThreadRequestSchema = z.object({ title: z.string().optional() });
 
 export const UpdateThreadRequestSchema = z.object({
-  title: z.string().min(1).optional(),
+  title: z.string().trim().min(1).max(200).optional(),
   model: ModelChoiceSchema.optional(),
   /** `null` clears a fallback pin and goes back to the normal provider order. */
   pinnedProvider: ProviderNameSchema.nullable().optional(),

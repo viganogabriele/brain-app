@@ -80,7 +80,7 @@
 }
 [data-item-card] dl > div {
   display: grid;
-  grid-template-columns: minmax(4rem, 0.7fr) minmax(0, 1.5fr);
+  grid-template-columns: 96px minmax(0, 1fr);
   gap: 0.75rem;
   align-items: center;
   min-height: 24px;
@@ -143,5 +143,20 @@
   }
   [data-calendar] [data-day] {
     min-height: 4.5rem;
+  }
+}
+
+.event-row {
+  align-items: stretch;
+}
+.event-row > div:last-child {
+  display: flex;
+}
+.event-row [data-item-card] {
+  flex: 1;
+}
+@media (width < 768px) {
+  [data-item-card] dl > div {
+    grid-template-columns: 72px minmax(0, 1fr);
   }
 }

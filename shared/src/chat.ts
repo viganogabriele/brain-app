@@ -6,8 +6,17 @@ export const ProviderNameSchema = z.enum(["claude", "codex", "fake"]);
 
 export type ProviderName = z.infer<typeof ProviderNameSchema>;
 
-/** The composer's model chip: `default` = CLAUDE_MODEL (sonnet), `deep` = CLAUDE_DEEP_MODEL (opus). */
-export const ModelChoiceSchema = z.enum(["default", "deep"]);
+/** Configured Claude choices or a model reported by the local Codex installation. */
+export const ModelChoiceSchema = z.union([
+  z.enum(["default", "deep", "codex"]),
+  z.string().regex(/^codex:[a-zA-Z0-9_.-]{1,100}$/),
+]);
+
+export const ChatModelSchema = z.object({
+  value: ModelChoiceSchema,
+  label: z.string(),
+  provider: ProviderNameSchema,
+});
 
 export type ModelChoice = z.infer<typeof ModelChoiceSchema>;
 

@@ -1,5 +1,6 @@
 import {
   ApiErrorSchema,
+  ChatModelSchema,
   FileDiffSchema,
   RunSchema,
   SendMessageResultSchema,
@@ -12,6 +13,7 @@ import {
   type ThreadDetail,
   type UpdateThreadRequest,
 } from "@brain/shared";
+import { z } from "zod";
 import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
 
@@ -97,6 +99,13 @@ export function useChatEvents() {
   const { isPrivate } = usePrivateMode();
 
   useServerEvents((event) => {
+    if (event.type === "threads") {
+      void client.invalidateQueries({ queryKey: ["threads"] });
+      void client.invalidateQueries({ queryKey: ["thread"] });
+
+      return;
+    }
+
     if (
       event.type === "tasks" ||
       event.type === "hello" ||
@@ -368,5 +377,32 @@ export function useRunDiff(id: string, enabled: boolean) {
     queryKey: ["run-diff", id, isPrivate],
     enabled,
     queryFn: () => api.get(`runs/${encodeURIComponent(id)}/diff`, FileDiffSchema.array()),
+  });
+}
+
+export function useChatModels() {
+  const api = useChatApi();
+
+  return useQuery({
+    queryKey: ["chat-models"],
+    queryFn: () => api.get("chat/models", ChatModelSchema.array()),
+    staleTime: 60_000,
+  });
+}
+
+export function useRemoveThread() {
+  const api = useChatApi();
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) =>
+      api.post(`threads/${encodeURIComponent(id)}/remove`, {}, z.object({ removed: z.boolean() })),
+    onSuccess: (_result, id) => {
+      client.removeQueries({ queryKey: ["thread", id] });
+      void client.invalidateQueries({ queryKey: ["threads"] });
+
+      if (client.getQueryData(chatKeys.selection) === id)
+        client.setQueryData(chatKeys.selection, null);
+    },
   });
 }

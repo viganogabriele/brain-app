@@ -7,6 +7,7 @@ export const TaskInputSchema = z.object({
   notes: z.string().max(20_000).default(""),
   due: z.iso.date().nullable().default(null),
   priority: TaskPrioritySchema.default("normal"),
+  listId: z.string().min(1).nullable().default(null),
 });
 
 export const AppTaskSchema = TaskInputSchema.extend({
@@ -26,6 +27,7 @@ export const TaskUpdateSchema = z.object({
   due: z.iso.date().nullable().optional(),
   priority: TaskPrioritySchema.optional(),
   done: z.boolean().optional(),
+  listId: z.string().min(1).nullable().optional(),
   version: z.number().int().min(1),
 });
 
@@ -36,3 +38,10 @@ export type TaskInput = z.infer<typeof TaskInputSchema>;
 export type TaskUpdate = z.infer<typeof TaskUpdateSchema>;
 
 export type TaskPriority = z.infer<typeof TaskPrioritySchema>;
+
+export const TaskListInputSchema = z.object({ name: z.string().trim().min(1).max(100) });
+export const TaskListSchema = TaskListInputSchema.extend({ id: z.string(), createdAt: z.string() });
+
+export type TaskListInput = z.infer<typeof TaskListInputSchema>;
+
+export type TaskList = z.infer<typeof TaskListSchema>;

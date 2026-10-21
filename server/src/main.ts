@@ -1,3 +1,5 @@
+import { registerGithubRoutes } from "./http/routes/github.ts";
+import { chatModels } from "./agent/models.ts";
 import { Server } from "node:http";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -96,6 +98,8 @@ const app = createApp({
   agentEnabled: providers.size > 0,
   register(routes) {
     registerTaskRoutes(routes, tasks, hub);
+    registerGithubRoutes(routes, index);
+    routes.get("/api/chat/models", async (context) => context.json(await chatModels(config)));
     registerChatRoutes(routes, { manager, store });
     registerUndoRoute(routes, { manager });
     registerOpsRoutes(routes, { root: config.vaultPath, index, queue });

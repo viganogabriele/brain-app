@@ -101,3 +101,17 @@ pnpm e2e          # Playwright, against a fresh copy of the example vault
 Layout: `server/` (Hono, the index, the git queue, the writer, agent runs), `web/` (React, TanStack Router
 and Query, Tailwind v4, shadcn/ui), `shared/` (types and API schemas), `examples/vault/` (synthetic test
 vault). How it was built: [`briefs/`](briefs) and [`docs/progress.md`](docs/progress.md).
+
+Task lists (for example Home, Work, or Instagram) live alongside tasks in `DATA_PATH/app.db`.
+Deleting a list moves its tasks to Inbox. Renaming or deleting a conversation changes only app data;
+conversations with running work or changes awaiting review must be resolved first.
+
+The chat model picker reads the configured Claude models and the local Codex model cache. OpenAI
+choices run through the installed Codex CLI and its existing sign-in. No separate API key is required
+for that path. If the cache is not available, the configured Codex default remains selectable.
+
+Project pages detect GitHub repositories from explicit repository fields or one unambiguous GitHub
+reference in the Markdown. A project can also save a repository URL into its file. Open PRs and issues
+are read from GitHub, with a short cache, and link back to their source. Public repositories work
+without credentials; private repositories use `GH_TOKEN` / `GITHUB_TOKEN` or an existing `gh auth login`.
+Repository search opens GitHub; it never associates a result automatically.

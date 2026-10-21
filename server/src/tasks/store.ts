@@ -3,6 +3,8 @@ import Database from "better-sqlite3";
 import { z } from "zod";
 import {
   AppTaskSchema,
+  TaskListSchema,
+  type TaskList,
   type AppTask,
   type ItemDetail,
   type TaskInput,
@@ -19,6 +21,57 @@ export function openTaskStore(path: string) {
     version INTEGER NOT NULL DEFAULT 1, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL,
     sourcePath TEXT UNIQUE
   )`);
+
+  db.pragma("foreign_keys = ON");
+  db.exec(`CREATE TABLE IF NOT EXISTS task_lists (
+    id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, createdAt TEXT NOT NULL
+  )`);
+  const columns = z.array(z.object({ name: z.string() })).parse(db.pragma("table_info(app_tasks)"));
+
+  if (!columns.some((column) => column.name === "listId"))
+    db.exec("ALTER TABLE app_tasks ADD COLUMN listId TEXT REFERENCES task_lists(id)");
+
+  function lists(): TaskList[] {
+    return db
+      .prepare("SELECT * FROM task_lists ORDER BY createdAt, rowid")
+      .all()
+      .map((row) => TaskListSchema.parse(row));
+  }
+
+  function saveList(name: string, id?: string): TaskList | "duplicate" | null {
+    if (lists().some((entry) => entry.id !== id && entry.name.toLowerCase() === name.toLowerCase()))
+      return "duplicate";
+
+    if (id) {
+      if (!db.prepare("UPDATE task_lists SET name = ? WHERE id = ?").run(name, id).changes)
+        return null;
+
+      return lists().find((entry) => entry.id === id) ?? null;
+    }
+
+    const createdList = { id: randomUUID(), name, createdAt: new Date().toISOString() };
+    db.prepare("INSERT INTO task_lists (id,name,createdAt) VALUES (@id,@name,@createdAt)").run(
+      createdList,
+    );
+
+    return createdList;
+  }
+
+  function removeList(id: string): boolean {
+    return db.transaction(() => {
+      db.prepare(
+        "UPDATE app_tasks SET listId = NULL, version = version + 1, updatedAt = ? WHERE listId = ?",
+      ).run(new Date().toISOString(), id);
+
+      return db.prepare("DELETE FROM task_lists WHERE id = ?").run(id).changes > 0;
+    })();
+  }
+
+  function remove(id: string, version: number): boolean {
+    return (
+      db.prepare("DELETE FROM app_tasks WHERE id = ? AND version = ?").run(id, version).changes > 0
+    );
+  }
 
   function list(): AppTask[] {
     return db
@@ -45,7 +98,7 @@ export function openTaskStore(path: string) {
     };
 
     db.prepare(
-      "INSERT INTO app_tasks (id,title,notes,due,priority,done,version,createdAt,updatedAt,sourcePath) VALUES (@id,@title,@notes,@due,@priority,@done,@version,@createdAt,@updatedAt,@sourcePath)",
+      "INSERT INTO app_tasks (id,title,notes,due,priority,done,version,createdAt,updatedAt,sourcePath,listId) VALUES (@id,@title,@notes,@due,@priority,@done,@version,@createdAt,@updatedAt,@sourcePath,@listId)",
     ).run({ ...task, done: Number(task.done) });
 
     return task;
@@ -67,7 +120,7 @@ export function openTaskStore(path: string) {
 
     const result = db
       .prepare(
-        "UPDATE app_tasks SET title=@title,notes=@notes,due=@due,priority=@priority,done=@done,version=@version,updatedAt=@updatedAt WHERE id=@id AND version=@previous",
+        "UPDATE app_tasks SET title=@title,notes=@notes,due=@due,priority=@priority,listId=@listId,done=@done,version=@version,updatedAt=@updatedAt WHERE id=@id AND version=@previous",
       )
       .run({ ...next, done: Number(next.done), previous: current.version });
 
@@ -89,6 +142,7 @@ export function openTaskStore(path: string) {
             notes: item.body.replace(/^\s*# [^\n]*\n/, "").trim(),
             due: due.success ? due.data : null,
             priority: "normal",
+            listId: null,
           },
           item.path,
           item.fields[doneField] === true,
@@ -97,7 +151,17 @@ export function openTaskStore(path: string) {
     })();
   }
 
-  return { list, create, update, importLegacy, close: () => db.close() };
+  return {
+    list,
+    create,
+    update,
+    remove,
+    lists,
+    saveList,
+    removeList,
+    importLegacy,
+    close: () => db.close(),
+  };
 }
 
 export type TaskStore = ReturnType<typeof openTaskStore>;

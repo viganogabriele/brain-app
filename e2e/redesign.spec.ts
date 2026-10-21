@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
-import { AppTaskSchema, ItemDetailSchema } from "../shared/src/index.ts";
+import { AppTaskSchema, ItemDetailSchema, ThreadSchema } from "../shared/src/index.ts";
 
 function vaultState() {
   const cwd = process.env.E2E_VAULT;
@@ -192,8 +192,9 @@ test("keeps main views and custom controls within narrow and wide screens", asyn
       await expect(page.locator("main h1").first()).toBeVisible();
 
       const overflow = await page
-        .locator("main")
-        .evaluate((main) => main.scrollWidth - main.clientWidth);
+        .locator("main [data-slot=scroll-area-viewport]")
+        .first()
+        .evaluate((viewport) => viewport.scrollWidth - viewport.clientWidth);
 
       expect(overflow, `${path} at ${width}px`).toBeLessThanOrEqual(1);
       await expect(
@@ -211,4 +212,85 @@ test("keeps main views and custom controls within narrow and wide screens", asyn
     ).toBeLessThanOrEqual(1);
     await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   }
+});
+
+test("organizes tasks in named lists, moves them and preserves tasks when deleting a list", async ({
+  page,
+}, testInfo) => {
+  const listName = `Casa ${testInfo.project.name}`;
+  const taskName = `Water plants ${testInfo.project.name}`;
+  await page.goto("/tasks");
+  await page.getByRole("button", { name: "+ New list", exact: true }).click();
+  await page.getByRole("textbox", { name: "List name" }).fill(listName);
+  await page.getByRole("button", { name: "Create list", exact: true }).click();
+  const section = page.getByRole("region", { name: "Tasks in selected list" });
+  await expect(section.getByRole("heading", { name: listName, exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "New task", exact: true }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New task", exact: true });
+  await expect(dialog.getByRole("combobox", { name: "Task list" })).toContainText(listName);
+  await dialog.getByRole("textbox", { name: "Task title" }).fill(taskName);
+  await dialog.getByRole("button", { name: "Create task", exact: true }).click();
+  await expect(section.getByText(taskName, { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(section.getByText(taskName, { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Rename list", exact: true }).click();
+  await page.getByRole("textbox", { name: "List name" }).fill(`${listName} renamed`);
+  await page.getByRole("button", { name: "Save list", exact: true }).click();
+  await expect(
+    section.getByRole("heading", { name: `${listName} renamed`, exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Delete list", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(section.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
+  await expect(section.getByText(taskName, { exact: true })).toBeVisible();
+});
+
+test("renames and deletes conversations, and lists actual configured OpenAI models", async ({
+  page,
+  request,
+}) => {
+  const response = await request.post("/api/threads", { data: { title: "Chat to rename" } });
+  const thread = ThreadSchema.parse(await response.json());
+  await page.goto(`/chat?thread=${thread.id}`);
+  await page
+    .getByRole("button", { name: "Conversation actions: Chat to rename", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+  await page.getByRole("textbox", { name: "Conversation title" }).fill("Renamed conversation");
+  await page.getByRole("button", { name: "Save title", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Renamed conversation", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("combobox", { name: "Chat model", exact: true }).click();
+  await expect(page.getByRole("option", { name: /OpenAI/ }).first()).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page
+    .getByRole("button", { name: "Conversation actions: Renamed conversation", exact: true })
+    .click();
+  await page.getByRole("menuitem", { name: "Delete conversation", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Delete conversation?", exact: true })
+    .getByRole("button", { name: "Delete conversation", exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/chat$/);
+  expect((await request.get(`/api/threads/${thread.id}`)).status()).toBe(404);
+});
+
+test("opens note folders from the real vault hierarchy and remembers the selected note in the URL", async ({
+  page,
+}) => {
+  await page.goto("/notes");
+  const library = page.getByRole("complementary", { name: "Note library" });
+  const folder = library.getByRole("button", { name: /^notes\s*\d/ });
+  await expect(folder).toHaveAttribute("aria-expanded", "false");
+  await folder.click();
+  await expect(folder).toHaveAttribute("aria-expanded", "true");
+  await library.getByRole("button", { name: "Open note: Garden plan", exact: true }).click();
+  await expect(page).toHaveURL(/note=notes%2Fgarden-plan.md/);
+  await page.reload();
+  await expect(
+    page
+      .getByRole("region", { name: "Note reader" })
+      .getByRole("heading", { name: "Garden plan", exact: true }),
+  ).toBeVisible();
 });

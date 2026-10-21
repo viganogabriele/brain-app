@@ -76,3 +76,11 @@
     font-size: 26px;
   }
 }
+[data-inline-values] .markdown-body,
+[data-inline-values] .markdown-body p {
+  display: inline;
+  margin: 0;
+}
+[data-item-page-history] [data-disclosure] > button {
+  padding-inline: 12px;
+}

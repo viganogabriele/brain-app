@@ -83,9 +83,7 @@ describe("application shell", () => {
       return Response.json({ ...metaFixture, notesCount: enabled ? 9 : 6 });
     });
 
-    await screen.findByText("Visibility settings");
-    fireEvent.click(screen.getByText("Visibility settings"));
-    const toggle = await screen.findByRole("switch", { name: "Include hidden items" });
+    const toggle = await screen.findByRole("switch", { name: "Show private files" });
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(toggle);
     await screen.findByRole("link", { name: "Notes 9" });
@@ -168,11 +166,10 @@ describe("application shell", () => {
     expect(within(tabs).getByRole("link", { name: "Browse" }).getAttribute("aria-current")).toBe(
       "page",
     );
-    fireEvent.click(screen.getByText("Visibility settings"));
-    fireEvent.click(screen.getByRole("switch", { name: "Include hidden items" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Show private files" }));
     await waitFor(() =>
       expect(
-        screen.getByRole("switch", { name: "Include hidden items" }).getAttribute("aria-checked"),
+        screen.getByRole("switch", { name: "Show private files" }).getAttribute("aria-checked"),
       ).toBe("true"),
     );
     fireEvent.click(within(tabs).getByRole("link", { name: "Chat" }));

@@ -88,7 +88,7 @@ it("keeps phone filters inline with the same search, sorting and grouping contro
   });
   await chooseOption("Filter field", "Phase");
   await chooseOption("Filter value", "First");
-  await chooseOption("Sort", "Score · descending");
+  await chooseOption("Sort", "Score, descending");
   await waitFor(() =>
     expect(router.state.location.search).toMatchObject({
       filter: "phase",

@@ -98,6 +98,7 @@ export function useSSE(factory: EventSourceFactory = createEventSource) {
       "run-tool",
       "message",
       "tasks",
+      "threads",
     ]) {
       stream.addEventListener(type, receive);
     }

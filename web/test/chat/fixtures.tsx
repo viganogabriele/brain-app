@@ -156,6 +156,13 @@ export function setupChat({
         { status: 500 },
       );
 
+    if (url.pathname === "/api/chat/models")
+      return Response.json([
+        { value: "default", label: "Sonnet", provider: "claude" },
+        { value: "deep", label: "Opus", provider: "claude" },
+        { value: "codex:gpt-test", label: "GPT test", provider: "codex" },
+      ]);
+
     if (url.pathname === "/api/graph")
       return Response.json({
         nodes: [

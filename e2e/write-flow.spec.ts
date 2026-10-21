@@ -119,7 +119,7 @@ test("inline properties require activation, cancel without writing and undo a sa
   expect(count()).toBe(initial + 2);
   expect(command(["log", "-1", "--format=%s"])).toBe(`app: setField ${path}`);
 
-  await page.getByText("History", { exact: true }).click();
+  await page.getByRole("button", { name: /^History/ }).click();
   await page.getByRole("button", { name: `Undo app: setField ${path}`, exact: true }).click();
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
   expect(readFileSync(join(vault, path), "utf8")).toBe(original);

@@ -498,6 +498,7 @@ it("quick-adds an app-owned task without a vault operation", async () => {
     notes: "",
     due: null,
     priority: "normal",
+    listId: null,
   });
   expect(operationPath(fetcher)).toBeUndefined();
   await waitFor(() =>

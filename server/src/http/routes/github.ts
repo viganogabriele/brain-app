@@ -1,0 +1,40 @@
+import type { Hono } from "hono";
+import { GithubActivitySchema, githubRepository } from "@brain/shared";
+import { z } from "zod";
+import type { VaultIndex } from "../../index/vault-index.ts";
+import { githubActivity } from "../../github/activity.ts";
+import { apiError } from "../errors.ts";
+
+export function registerGithubRoutes(app: Hono, index: VaultIndex) {
+  const cache = new Map<string, { expires: number; data: z.infer<typeof GithubActivitySchema> }>();
+  app.get("/api/github/activity", async (context) => {
+    const path = context.req.query("path");
+
+    if (!path) return context.json(apiError("bad-request", "Choose a project"), 400);
+    const item = index.item(path, { includePrivate: context.req.query("private") === "1" });
+
+    if (!item) return context.json(apiError("not-found", "Item not found"), 404);
+    const repository = githubRepository(item);
+
+    if (!repository)
+      return context.json(apiError("not-found", "No unambiguous repository URL in this file"), 404);
+    const key = repository.url;
+    const hit = cache.get(key);
+
+    if (hit && hit.expires > Date.now()) return context.json(hit.data);
+
+    try {
+      const data = await githubActivity(repository);
+
+      if (cache.size >= 100) cache.clear();
+      cache.set(key, { expires: Date.now() + 60_000, data });
+
+      return context.json(data);
+    } catch (cause) {
+      return context.json(
+        apiError("internal", cause instanceof Error ? cause.message : "GitHub unavailable"),
+        502,
+      );
+    }
+  });
+}

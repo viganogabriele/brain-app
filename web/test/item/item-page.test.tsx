@@ -251,12 +251,14 @@ describe("item page", () => {
     expect(within(properties).getByText("—")).toBeTruthy();
     expect(properties.querySelector("pre")?.textContent).toBe("a:\n  b: c");
     expect(screen.queryByLabelText("Private")).toBeNull();
-    fireEvent.click(screen.getByText("More actions"));
+    fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "Enter" });
     expect(screen.getByText("Readonly")).toBeTruthy();
     expect(container.querySelector('header a[href="/c/books"]')).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Open in graph" }).getAttribute("href")).toContain(
-      "focus=reading",
-    );
+    expect(
+      (await screen.findByRole("menuitem", { name: "Open in graph" })).getAttribute("href"),
+    ).toContain("focus=reading");
+    fireEvent.keyDown(await screen.findByRole("menu"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
     expect(screen.getByRole("button", { name: "Edit source" }).hasAttribute("disabled")).toBe(true);
     const body = screen.getByRole("region", { name: "Body" });
     expect(within(body).getByRole("link", { name: "Machines" }).getAttribute("href")).toBe(
@@ -265,7 +267,7 @@ describe("item page", () => {
     expect(within(body).getByRole("alert").textContent).toContain("Invalid YAML");
   });
 
-  it("groups linked items in collection order with notes last and displays directions and history", async () => {
+  it("groups linked items in collection order with notes last and displays history", async () => {
     setup();
     await screen.findByRole("heading", { name: item.title });
     const linked = screen.getByRole("region", { name: "Linked" });
@@ -276,15 +278,14 @@ describe("item page", () => {
           .map((node) => node.textContent),
       ).toEqual(["Books1", "Recipes1", "Notes1"]),
     );
-    expect(within(linked).getByLabelText("Both directions").textContent).toBe("↔");
-    expect(within(linked).getByLabelText("Outgoing").textContent).toBe("→");
-    expect(within(linked).getByLabelText("Incoming").textContent).toBe("←");
     expect(within(linked).getByText("ready")).toBeTruthy();
     const history = screen.getByRole("region", { name: "History" });
     expect(
-      within(history).getByRole("button", { name: "History" }).getAttribute("aria-expanded"),
+      within(history)
+        .getByRole("button", { name: /History/ })
+        .getAttribute("aria-expanded"),
     ).toBe("false");
-    fireEvent.click(within(history).getByText("History"));
+    fireEvent.click(within(history).getByRole("button", { name: /History/ }));
     expect(within(history).getByText("app")).toBeTruthy();
     expect(within(history).getByText("Update book")).toBeTruthy();
     expect(within(history).getByText("1 day ago")).toBeTruthy();
@@ -356,8 +357,8 @@ describe("item page", () => {
 
     setup(fetcher);
     await screen.findByRole("heading", { name: item.title });
-    fireEvent.click(screen.getByText("More actions"));
-    fireEvent.click(await screen.findByRole("button", { name: "Copy as context" }));
+    fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "Copy as context" }));
     await waitFor(() =>
       expect(writeText).toHaveBeenCalledWith(
         '<file path="reading/books/the-quiet-garden.md">\nA book beside [[small-machines|Machines]].\n</file>\n\n<file path="reading/books/small-machines.md">\nVisible linked text\n</file>',

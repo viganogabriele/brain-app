@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
 import { EditItemDialog } from "../edit/edit-item-dialog.tsx";
 import { FieldValueView } from "../fields/field-value-view.tsx";
 import { TaskCheckbox } from "../edit/task-checkbox.tsx";
-import { fieldLabel, isPeople, isPlaceholder, overviewFields } from "./presentation.ts";
+import { fieldLabel, isPeople, overviewFields } from "./presentation.ts";
 
 export function ItemTitle({ item }: { item: ItemSummary }) {
   return (
@@ -62,15 +62,13 @@ export function ItemCard({
         </div>
         <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
       </div>
-      <dl className="mt-4 space-y-3 border-t pt-4 text-sm text-subtle-foreground">
+      <dl className="mt-4 space-y-3 text-sm text-subtle-foreground">
         {fields.map((field) => (
           <div className="min-w-0" key={field.name}>
             <dt className="text-xs text-muted-foreground">{fieldLabel(field.name)}</dt>
             <dd className="min-w-0 break-words">
-              {isPlaceholder(item.fields[field.name]) ||
-              item.fields[field.name] == null ||
-              item.fields[field.name] === "" ? (
-                <span className="text-muted-foreground">Not added</span>
+              {item.fields[field.name] == null || item.fields[field.name] === "" ? (
+                <span className="text-muted-foreground">—</span>
               ) : (
                 <FieldValueView
                   field={field}

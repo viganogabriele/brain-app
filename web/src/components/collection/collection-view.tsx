@@ -15,7 +15,6 @@ import { CollectionBoard } from "./collection-board.tsx";
 import { CollectionOverview } from "./collection-overview.tsx";
 import { CollectionTable } from "./collection-table.tsx";
 import {
-  collectionDescription,
   fieldLabel,
   isEventCollection,
   isPeople,
@@ -102,11 +101,7 @@ export function CollectionView({
 
   return (
     <div className="page-content">
-      <PageHeader
-        title={collection.label}
-        count={collection.count}
-        description={collectionDescription(collection)}
-      >
+      <PageHeader title={collection.label} count={collection.count}>
         <NewItemDialog
           collection={collection}
           onCreated={(path) => void navigate({ to: "/items/$", params: { _splat: path } })}
@@ -248,8 +243,8 @@ export function CollectionView({
                       .map((field) => field.name),
                   ]),
                 ].flatMap((name) => [
-                  { value: name, label: `${fieldLabel(name)} · ascending` },
-                  { value: `-${name}`, label: `${fieldLabel(name)} · descending` },
+                  { value: name, label: `${fieldLabel(name)}, ascending` },
+                  { value: `-${name}`, label: `${fieldLabel(name)}, descending` },
                 ])}
                 onChange={(value) => onSearch({ ...search, sort: value })}
               />

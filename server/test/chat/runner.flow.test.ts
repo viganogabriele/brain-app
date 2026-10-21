@@ -629,3 +629,25 @@ it("keeps the messages of each thread apart", async () => {
   expect(h.store.listMessages(a.id).map((entry) => entry.text)).toEqual(["alpha", "re: alpha"]);
   expect(h.store.listMessages(b.id).map((entry) => entry.text)).toEqual(["beta", "re: beta"]);
 });
+
+it("routes an explicitly selected OpenAI model to Codex instead of the first configured provider", async () => {
+  const selected: string[] = [];
+  h = await createHarness({
+    providers: [
+      claude(() => {
+        throw new Error("Claude must not be selected");
+      }),
+      codex((request) => {
+        selected.push(request.model ?? "default");
+
+        return [say("OpenAI response"), done];
+      }),
+    ],
+  });
+  const thread = newThread(h);
+  h.manager.updateThread(thread.id, { model: "codex:gpt-test" });
+  const result = await ask(h, thread.id, "Hello");
+  expect(result.run.provider).toBe("codex");
+  expect(result.run.model).toBe("gpt-test");
+  expect(selected).toEqual(["gpt-test"]);
+});

@@ -1,3 +1,4 @@
+import { chooseOption } from "../choose-option.ts";
 import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -16,7 +17,7 @@ afterEach(() => {
 async function composer() {
   const input = await screen.findByRole("textbox", { name: "Draft" });
   await waitFor(() =>
-    expect(screen.getByRole("button", { name: "Change model" }).hasAttribute("disabled")).toBe(
+    expect(screen.getByRole("combobox", { name: "Chat model" }).hasAttribute("disabled")).toBe(
       false,
     ),
   );
@@ -29,8 +30,12 @@ describe("Chat composer", () => {
     const { requests } = setupChat();
     await composer();
     fireEvent.click(screen.getByRole("button", { name: "Prefill" }));
-    fireEvent.click(screen.getByRole("button", { name: "Change model" }));
-    await screen.findByText("Opus");
+    await chooseOption("Chat model", "Claude / Opus");
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Chat model" }).textContent).toContain(
+        "Claude / Opus",
+      ),
+    );
     expect(requests).toContainEqual({
       path: "/api/threads/t1",
       method: "PATCH",
@@ -288,7 +293,7 @@ describe("Threads", () => {
     fireEvent.click(screen.getByRole("button", { name: "Threads" }));
     const list = await screen.findByRole("list", { name: "Recent threads" });
     expect(list.querySelector("time")?.dateTime).toBeTruthy();
-    fireEvent.click(within(list).getByRole("button", { name: /Garden notes/ }));
+    fireEvent.click(within(list).getByRole("button", { name: /^Garden notes/ }));
     await waitFor(() => expect(router.state.location.searchStr).toBe("?thread=t1"));
     fireEvent.click(screen.getByRole("button", { name: "Threads" }));
     fireEvent.click(screen.getByRole("button", { name: "New thread" }));
@@ -312,7 +317,7 @@ describe("Threads", () => {
     fireEvent.click(screen.getByRole("button", { name: "Threads" }));
     const sheet = await screen.findByRole("dialog", { name: "Threads" });
     expect(await within(sheet).findByLabelText("Run active")).toBeTruthy();
-    fireEvent.click(within(sheet).getByRole("button", { name: /Garden notes/ }));
+    fireEvent.click(within(sheet).getByRole("button", { name: /^Garden notes/ }));
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
 
@@ -320,7 +325,7 @@ describe("Threads", () => {
     const { client, router } = setupChat({ path: "/pane" });
     await composer();
     fireEvent.click(screen.getByRole("button", { name: "Threads" }));
-    fireEvent.click(await screen.findByRole("button", { name: /Garden notes/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /^Garden notes/ }));
     await screen.findByRole("heading", { name: "Garden notes" });
     expect(router.state.location.searchStr).toBe("");
     expect(client.getQueryData(chatKeys.selection)).toBe("t1");
@@ -331,8 +336,12 @@ describe("Chat integration edges", () => {
   it("creates a conversation before the first send and saves its chosen model", async () => {
     const { requests, router } = setupChat({ path: "/chat" });
     await composer();
-    fireEvent.click(screen.getByRole("button", { name: "Change model" }));
-    await screen.findByText("Opus");
+    await chooseOption("Chat model", "Claude / Opus");
+    await waitFor(() =>
+      expect(screen.getByRole("combobox", { name: "Chat model" }).textContent).toContain(
+        "Claude / Opus",
+      ),
+    );
     expect(router.state.location.searchStr).toBe("?thread=t2");
     expect(requests).toContainEqual({
       path: "/api/threads/t2",
@@ -423,4 +432,30 @@ it("keeps streamed text and tool steps across a thread refetch", async () => {
   await act(() => client.invalidateQueries({ queryKey: chatKeys.thread("t1", false) }));
   expect(screen.getByText("Still writing")).toBeTruthy();
   expect(screen.getByText("1 steps · read 1")).toBeTruthy();
+});
+
+it("lets a dictation error be dismissed while preserving the draft", async () => {
+  type Recognition = InstanceType<NonNullable<Window["SpeechRecognition"]>>;
+
+  class UnavailableSpeech implements Recognition {
+    onresult: Recognition["onresult"] = null;
+    onend: Recognition["onend"] = null;
+    start() {
+      throw new Error("Permission unavailable");
+    }
+    abort() {}
+    addEventListener() {}
+  }
+
+  vi.stubGlobal("SpeechRecognition", UnavailableSpeech);
+  setupChat();
+  await composer();
+  fireEvent.change(screen.getByRole("textbox", { name: "Draft" }), {
+    target: { value: "Keep my draft" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Dictate message" }));
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Dismiss error" }));
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.getByLabelText("Dock draft").textContent).toBe("Keep my draft");
 });

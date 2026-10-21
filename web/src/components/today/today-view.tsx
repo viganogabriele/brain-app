@@ -53,7 +53,7 @@ export function QuickAdd() {
 
     if (!title.trim() || create.isPending) return;
     create.mutate(
-      { title: title.trim(), notes: "", due: null, priority: "normal" },
+      { title: title.trim(), notes: "", due: null, priority: "normal", listId: null },
       { onSuccess: () => setTitle("") },
     );
   }

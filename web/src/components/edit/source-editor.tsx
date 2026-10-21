@@ -116,10 +116,7 @@ export function SourceEditor({
 
   return (
     <div className="min-w-0 space-y-5" data-source-editor>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <span className="text-xs font-medium text-muted-foreground">
-          {open ? "Editing Markdown" : "Content"}
-        </span>
+      <div className="flex flex-wrap items-center justify-end gap-3">
         {open ? (
           <div className="flex gap-2">
             <Button variant="ghost" disabled={write.isPending} onClick={close}>
@@ -133,7 +130,7 @@ export function SourceEditor({
           <Hint
             text={
               item.source === null
-                ? "Include hidden items in visibility settings to safely edit the full source"
+                ? "Show private files to edit the full source"
                 : item.readonly
                   ? "This file is read-only"
                   : "Edit Markdown in this page"
@@ -199,17 +196,12 @@ export function SourceEditor({
           ) : (
             <div ref={setHost} className="min-w-0 overflow-hidden rounded-lg border" />
           )}
-          <p className="text-xs text-muted-foreground">
-            Markdown: # heading · **bold** · - list · [[linked note]]
-          </p>
-          <p role="status" className="text-sm text-muted-foreground">
+          <p role="status" className="text-sm text-muted-foreground empty:hidden">
             {write.isError
               ? write.error instanceof ApiRequestError && write.error.status === 409
                 ? "The file changed elsewhere. Copy your draft, then cancel to load the latest version."
                 : "Could not save. Your draft is still here; try again."
-              : dirty
-                ? "Unsaved changes · Save with ⌘S / Ctrl+S"
-                : "No unsaved changes"}
+              : ""}
           </p>
           {write.isError && (
             <Button variant="outline" onClick={() => void navigator.clipboard.writeText(content)}>

@@ -2,7 +2,6 @@ import type { FieldDef, FieldValue, WritableValue } from "@brain/shared";
 import { Lock, Pencil } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
-import { isPlaceholder } from "../collection/presentation.ts";
 import { ApiRequestError } from "../../lib/api.ts";
 import { useSetField } from "../../lib/ops.ts";
 import { PropertyValue } from "../item/property-value.tsx";
@@ -73,7 +72,7 @@ export function PropertyField({
   }
 
   function save(next: WritableValue) {
-    if (sameValue(next, value) || (isPlaceholder(value) && next === null)) {
+    if (sameValue(next, value)) {
       setEditing(false);
       draftActive.current = false;
 
@@ -123,7 +122,7 @@ export function PropertyField({
           <ValueEditor
             name={name}
             def={def}
-            value={isPlaceholder(value) ? null : value}
+            value={value}
             onStartEditing={() => {
               if (!draftActive.current) {
                 baseHash.current = item.hash;

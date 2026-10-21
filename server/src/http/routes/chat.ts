@@ -85,6 +85,14 @@ export function registerChatRoutes(app: Hono, deps: ChatRouteDeps): void {
     return c.json(manager.createThread(body.data.title));
   });
 
+  app.post("/api/threads/:id/remove", (c) =>
+    guarded(c, async () => {
+      manager.deleteThread(c.req.param("id"));
+
+      return c.json({ removed: true });
+    }),
+  );
+
   app.get("/api/threads/:id", (c) => {
     const thread = store.getThread(c.req.param("id"));
 

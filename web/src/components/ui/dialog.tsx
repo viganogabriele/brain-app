@@ -1,3 +1,4 @@
+import { ScrollArea } from "./scroll-area.tsx";
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { XIcon } from "lucide-react";
@@ -56,7 +57,9 @@ function DialogContent({
         )}
         {...props}
       >
-        {children}
+        <ScrollArea variant="dialog">
+          <div className="grid gap-5">{children}</div>
+        </ScrollArea>
         {showCloseButton && (
           <DialogPrimitive.Close
             data-slot="dialog-close"

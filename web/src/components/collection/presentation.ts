@@ -59,20 +59,3 @@ export function overviewFields(collection: Collection): FieldDef[] {
 export function isPublication(collection: Collection): boolean {
   return collection.fields.filter((field) => field.type === "number").length >= 3;
 }
-
-export function collectionDescription(collection: Collection): string {
-  if (isPeople(collection))
-    return "Profiles, shared context, and follow-ups. Edit all details together.";
-
-  if (isEventCollection(collection)) return "Dates, places, and the people you met along the way.";
-
-  if (collection.doneField) return "A clear place for what needs to get done.";
-
-  if (isPublication(collection))
-    return "Your published work. Open a post for its story and full metrics.";
-
-  if (collection.views[0]?.type === "board")
-    return "Track progress and open a card for its context and connections.";
-
-  return "A focused overview. Open an item for the full picture.";
-}

@@ -1,3 +1,4 @@
+import Database from "better-sqlite3";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -168,4 +169,102 @@ it("keeps unspecified fields when a patch only completes the task", async () => 
     due: "2026-11-01",
     priority: "high",
   });
+});
+
+it("keeps task lists in SQLite, moves tasks safely and rejects stale writes after list deletion", () => {
+  const store = memoryStore();
+  const home = store.saveList("Casa");
+  const work = store.saveList("Lavoro");
+
+  if (!home || home === "duplicate" || !work || work === "duplicate")
+    throw new Error("Missing task lists");
+
+  const task = store.create(
+    TaskInputSchema.parse({
+      title: "Buy paint",
+      listId: home.id,
+      due: "2026-11-01",
+      priority: "high",
+    }),
+  );
+
+  expect(store.saveList("casa")).toBe("duplicate");
+  expect(store.saveList("Home", home.id)).toMatchObject({ id: home.id, name: "Home" });
+  expect(store.update(task.id, { version: 1, listId: work.id })).toMatchObject({
+    listId: work.id,
+    version: 2,
+    priority: "high",
+    due: "2026-11-01",
+  });
+  expect(store.removeList(work.id)).toBe(true);
+  expect(store.list()[0]).toMatchObject({
+    listId: null,
+    version: 3,
+    title: "Buy paint",
+    due: "2026-11-01",
+  });
+  expect(store.update(task.id, { version: 2, title: "Stale" })).toBe("conflict");
+  expect(store.remove(task.id, 2)).toBe(false);
+  expect(store.remove(task.id, 3)).toBe(true);
+  expect(store.list()).toEqual([]);
+});
+
+it("rejects a nonexistent task list through the API", async () => {
+  const store = memoryStore();
+  const app = new Hono();
+  registerTaskRoutes(app, store, new EventHub());
+
+  const response = await app.request("/api/tasks", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title: "Task", listId: "missing" }),
+  });
+
+  expect(response.status).toBe(400);
+  expect(store.list()).toEqual([]);
+});
+
+it("upgrades the pre-list task database without changing existing task data", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "brain-task-upgrade-"));
+  directories.push(directory);
+  const file = join(directory, "app.db");
+  const legacy = new Database(file);
+  legacy.exec(`CREATE TABLE app_tasks (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', due TEXT,
+    priority TEXT NOT NULL DEFAULT 'normal', done INTEGER NOT NULL DEFAULT 0,
+    version INTEGER NOT NULL DEFAULT 1, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL,
+    sourcePath TEXT UNIQUE
+  )`);
+  legacy
+    .prepare(
+      "INSERT INTO app_tasks (id,title,notes,due,priority,done,version,createdAt,updatedAt,sourcePath) VALUES (?,?,?,?,?,?,?,?,?,?)",
+    )
+    .run(
+      "existing-task",
+      "Keep me",
+      "Original notes",
+      "2026-11-02",
+      "high",
+      1,
+      7,
+      "2026-10-20T12:00:00Z",
+      "2026-10-20T13:00:00Z",
+      null,
+    );
+  legacy.close();
+  const store = openTaskStore(file);
+  opened.push(store);
+  expect(store.list()).toEqual([
+    expect.objectContaining({
+      id: "existing-task",
+      title: "Keep me",
+      notes: "Original notes",
+      done: true,
+      version: 7,
+      due: "2026-11-02",
+      priority: "high",
+      listId: null,
+    }),
+  ]);
+  expect(store.lists()).toEqual([]);
 });

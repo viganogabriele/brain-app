@@ -12,3 +12,10 @@ if (globalThis.HTMLElement)
     releasePointerCapture: { configurable: true, writable: true, value: () => {} },
     scrollIntoView: { configurable: true, writable: true, value: () => {} },
   });
+
+if (globalThis.window && !globalThis.ResizeObserver)
+  globalThis.ResizeObserver = class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  };

@@ -7,7 +7,6 @@ import {
 } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
 
-import { isPlaceholder } from "../collection/presentation.ts";
 import { relativeAge } from "../../lib/format.ts";
 import { Hint } from "../ui/hint.tsx";
 import { Checkbox } from "../ui/checkbox.tsx";
@@ -106,8 +105,6 @@ export function FieldValueView({
   today: string;
   targets?: Pick<GraphNode, "id" | "slug" | "title">[];
 }) {
-  if (isPlaceholder(value)) return <span className="text-muted-foreground">Not added</span>;
-
   if (value === null || value === undefined || value === "")
     return <span aria-label="Empty">—</span>;
 

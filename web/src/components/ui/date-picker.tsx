@@ -42,11 +42,10 @@ export function DatePicker({
   const offset = (new Date(`${first}T12:00:00Z`).getUTCDay() + 6) % 7;
   const start = addDays(first, -offset);
   const year = Number(month.slice(0, 4));
-  const currentYear = Number(today.slice(0, 4));
 
-  const years = [
-    ...new Set([year, ...Array.from({ length: 101 }, (_, index) => currentYear - 80 + index)]),
-  ].toSorted((a, b) => b - a);
+  const years = [...new Set(Array.from({ length: 7 }, (_, index) => year - 3 + index))].toSorted(
+    (a, b) => b - a,
+  );
 
   const months = Array.from({ length: 12 }, (_, index) => ({
     value: String(index + 1).padStart(2, "0"),

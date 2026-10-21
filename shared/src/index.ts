@@ -14,3 +14,5 @@ export * from "./wikilinks.ts";
 export const PRIVATE_LINE = /\[private\]/i;
 
 export * from "./tasks.ts";
+
+export * from "./github.ts";

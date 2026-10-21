@@ -2,7 +2,7 @@ import type { Collection, ItemSummary, WritableValue } from "@brain/shared";
 import { Pencil } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useSetFields } from "../../lib/ops.ts";
-import { fieldLabel, isPeople, isPlaceholder, visibleFields } from "../collection/presentation.ts";
+import { fieldLabel, isPeople, visibleFields } from "../collection/presentation.ts";
 import { Button } from "../ui/button.tsx";
 import {
   Dialog,
@@ -36,10 +36,7 @@ function EditItemForm({
       definitions.map((field) => {
         const value = base.fields[field.name];
 
-        return [
-          field.name,
-          isRaw(value) || value === undefined || isPlaceholder(value) ? null : value,
-        ];
+        return [field.name, isRaw(value) || value === undefined ? null : value];
       }),
     ),
   );
@@ -63,11 +60,7 @@ function EditItemForm({
     for (const field of definitions) {
       const next = values[field.name] ?? null;
 
-      if (
-        !sameValue(next, base.fields[field.name]) &&
-        !(isPlaceholder(base.fields[field.name]) && next === null)
-      )
-        fields[field.name] = next;
+      if (!sameValue(next, base.fields[field.name])) fields[field.name] = next;
     }
 
     if (!Object.keys(fields).length) {
@@ -148,9 +141,9 @@ export function EditItemDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{label}</DialogTitle>
-          <DialogDescription>
-            {item.title} · Update the details together, then save.
-          </DialogDescription>
+          <div className="sr-only">
+            <DialogDescription>{item.title}</DialogDescription>
+          </div>
         </DialogHeader>
         {open && (
           <EditItemForm

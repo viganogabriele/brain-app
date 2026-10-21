@@ -113,12 +113,35 @@ export class RunManager {
     };
 
     this.deps.store.createThread(thread);
+    this.deps.hub.publish({ type: "threads" });
 
     return thread;
   }
 
+  deleteThread(id: string): void {
+    if (!this.deps.store.getThread(id)) throw new ChatError("not-found", "Thread not found");
+    const runs = this.deps.store.listRuns(id);
+
+    if (
+      runs.some(
+        (run) =>
+          ["queued", "running", "landing", "needs_review"].includes(run.status) ||
+          (run.status !== "superseded" && this.deps.store.worktreeOf(run.id)),
+      )
+    )
+      throw new ChatError(
+        "conflict",
+        "Stop the conversation and resolve pending changes before deleting it",
+      );
+    this.deps.store.deleteThread(id);
+    this.deps.hub.publish({ type: "threads" });
+  }
+
   updateThread(id: string, patch: UpdateThreadRequest): Thread {
-    const changes: ThreadPatch = {};
+    const changes: ThreadPatch = { updatedAt: this.iso() };
+
+    if (patch.model?.startsWith("codex") && !this.deps.providers.has("codex"))
+      throw new ChatError("invalid", "Codex is not configured");
 
     if (patch.title !== undefined) changes.title = patch.title;
 
@@ -132,6 +155,8 @@ export class RunManager {
     const thread = this.deps.store.updateThread(id, changes);
 
     if (!thread) throw new ChatError("not-found", "Thread not found");
+
+    this.deps.hub.publish({ type: "threads" });
 
     return thread;
   }
@@ -147,6 +172,9 @@ export class RunManager {
       throw new ChatError("invalid", "Chat is disabled: no agent provider is configured");
     const now = this.iso();
     const model: ModelChoice = request.model ?? thread.model;
+
+    if (model.startsWith("codex") && !this.deps.providers.has("codex"))
+      throw new ChatError("invalid", "Codex is not configured");
     const latest = store.listRuns(threadId).at(-1);
     const continued = latest?.status === "needs_review" ? latest : null;
 
@@ -393,6 +421,7 @@ export class RunManager {
   }
 
   private chooseProvider(thread: Thread): ProviderName {
+    if (thread.model.startsWith("codex") && this.deps.providers.has("codex")) return "codex";
     const pinned = thread.pinnedProvider;
     const until = thread.pinnedUntil === null ? Infinity : Date.parse(thread.pinnedUntil);
 
@@ -409,7 +438,11 @@ export class RunManager {
     if (provider === "claude")
       return choice === "deep" ? this.deps.config.claudeDeepModel : this.deps.config.claudeModel;
 
-    return provider === "codex" ? this.deps.config.codexModel : null;
+    return provider === "codex"
+      ? choice.startsWith("codex:")
+        ? choice.slice(6)
+        : this.deps.config.codexModel
+      : null;
   }
 
   private kick(): void {

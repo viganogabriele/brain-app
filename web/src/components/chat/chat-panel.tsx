@@ -1,4 +1,8 @@
-import { linkKey, type Message, type Run } from "@brain/shared";
+import { ScrollArea } from "../ui/scroll-area.tsx";
+import { X } from "lucide-react";
+import { Input } from "../ui/input.tsx";
+import { ConversationActions } from "./conversation-actions.tsx";
+import { linkKey, type Message, type Run, type ModelChoice } from "@brain/shared";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -8,6 +12,7 @@ import {
   chatKeys,
   isRunActive,
   useChatEvents,
+  useChatModels,
   useCreateThread,
   useLiveRuns,
   useSendMessage,
@@ -52,6 +57,8 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
   const navigate = useNavigate();
   const dock = useChatDock();
   const threads = useThreads();
+  const models = useChatModels();
+  const [threadSearch, setThreadSearch] = useState("");
   const liveRuns = useLiveRuns();
 
   const selection = useQuery<string | null>({
@@ -160,8 +167,7 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
     }
   }
 
-  async function changeModel() {
-    const next = model === "default" ? "deep" : "default";
+  async function changeModel(next: ModelChoice) {
     setError(null);
 
     try {
@@ -229,28 +235,52 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
           </ChatButton>
         </p>
       )}
-      <ul aria-label="Recent threads" className="max-h-64 overflow-auto">
-        {threads.data?.map((thread) => (
-          <li key={thread.id}>
-            <ChatButton
-              aria-current={selectedId === thread.id ? "true" : undefined}
-              layout="row"
-              onClick={() => {
-                void select(thread.id);
-              }}
-            >
-              <span className="truncate">{thread.title}</span>
-              <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                {(liveRuns.some((run) => run.threadId === thread.id && isRunActive(run)) ||
-                  (thread.id === selectedId && active)) && (
-                  <span aria-label="Run active" className="size-2 rounded-full bg-primary" />
-                )}
-                <time dateTime={thread.updatedAt}>{relativeTime(thread.updatedAt)}</time>
-              </span>
-            </ChatButton>
-          </li>
-        ))}
-      </ul>
+      <Input
+        type="search"
+        aria-label="Search conversations"
+        placeholder="Search conversations…"
+        value={threadSearch}
+        onChange={(event) => setThreadSearch(event.target.value)}
+      />
+      <ScrollArea variant="list">
+        <ul aria-label="Recent threads">
+          {threads.data
+            ?.filter((thread) => thread.title.toLowerCase().includes(threadSearch.toLowerCase()))
+            .map((thread) => (
+              <li key={thread.id} className="flex min-w-0 items-center gap-2">
+                <div className="min-w-0 flex-1">
+                  <ChatButton
+                    aria-current={selectedId === thread.id ? "true" : undefined}
+                    layout="row"
+                    onClick={() => {
+                      void select(thread.id);
+                    }}
+                  >
+                    <span className="truncate">{thread.title || "New chat"}</span>
+                    <span className="flex items-center gap-2 text-xs text-muted-foreground">
+                      {(liveRuns.some((run) => run.threadId === thread.id && isRunActive(run)) ||
+                        (thread.id === selectedId && active)) && (
+                        <span aria-label="Run active" className="size-2 rounded-full bg-primary" />
+                      )}
+                      <time dateTime={thread.updatedAt}>{relativeTime(thread.updatedAt)}</time>
+                    </span>
+                  </ChatButton>
+                </div>
+                <ConversationActions
+                  thread={thread}
+                  blocked={
+                    liveRuns.some((run) => run.threadId === thread.id && isRunActive(run)) ||
+                    (thread.id === selectedId &&
+                      Boolean(active || runs.some((run) => run.status === "needs_review")))
+                  }
+                  onDeleted={async () => {
+                    if (thread.id === selectedId) await select(null);
+                  }}
+                />
+              </li>
+            ))}
+        </ul>
+      </ScrollArea>
     </div>
   );
 
@@ -263,6 +293,13 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
           </h1>
         </div>
         <div className="flex items-center gap-1">
+          {detail.data && (
+            <ConversationActions
+              thread={detail.data.thread}
+              blocked={Boolean(active || runs.some((run) => run.status === "needs_review"))}
+              onDeleted={() => select(null)}
+            />
+          )}
           <ChatButton aria-expanded={listOpen} onClick={() => setListOpen(!listOpen)}>
             Threads
           </ChatButton>
@@ -274,9 +311,9 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
           <SheetContent side="bottom" showCloseButton={false}>
             <div className="space-y-3 p-4">
               <SheetTitle>Threads</SheetTitle>
-              <SheetDescription>
-                Choose a recent conversation or start a new thread.
-              </SheetDescription>
+              <div className="sr-only">
+                <SheetDescription>Conversations</SheetDescription>
+              </div>
               {threadList}
               <SheetClose asChild>
                 <ChatButton>Close</ChatButton>
@@ -287,74 +324,75 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
       ) : (
         listOpen && threadList
       )}
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto py-1">
-        {!selectedId && (
-          <div className="mx-auto mt-10 max-w-sm space-y-3 px-3 py-5 text-center">
-            <span
-              aria-hidden="true"
-              className="mx-auto flex size-10 items-center justify-center rounded-full bg-muted text-primary"
-            >
-              ◆
-            </span>
-            <h2 className="font-medium">What would you like to work on?</h2>
-            <p className="text-sm text-muted-foreground">
-              Ask a question or describe a change to your vault.
-            </p>
+      <div className="min-h-0 flex-1">
+        <ScrollArea>
+          <div className="space-y-4 py-1">
+            {selectedId && detail.isPending && <p role="status">Loading conversation…</p>}
+            {detail.isError && (
+              <p role="alert">
+                {detail.error.message}
+                <ChatButton
+                  onClick={() => {
+                    void detail.refetch();
+                  }}
+                >
+                  Retry conversation
+                </ChatButton>
+              </p>
+            )}
+            {messages.map((message) =>
+              message.role === "user" ? (
+                <article
+                  key={message.id}
+                  aria-label="Your message"
+                  className="ml-auto w-fit max-w-lg space-y-2 rounded-lg border bg-muted p-3"
+                >
+                  <p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>
+                  {message.attachments.length > 0 && (
+                    <p className="break-all font-mono text-xs text-subtle-foreground">
+                      {message.attachments.join(", ")}
+                    </p>
+                  )}
+                </article>
+              ) : (
+                <article
+                  key={message.id}
+                  aria-label="Assistant message"
+                  className="mr-auto max-w-full space-y-2 text-sm leading-relaxed"
+                  aria-live={message.id.startsWith("stream-") ? "polite" : "off"}
+                >
+                  <Markdown text={message.text} resolve={resolve} links="chip" />
+                  <ToolTrace steps={message.tools} />
+                  {runs.flatMap((run) =>
+                    run.id === message.runId ? [<RunDetails key={run.id} run={run} />] : [],
+                  )}
+                </article>
+              ),
+            )}
+            {runs.flatMap((run) =>
+              messages.some((message) => message.role === "assistant" && message.runId === run.id)
+                ? []
+                : [<RunDetails key={run.id} run={run} />],
+            )}
+            <div ref={end} />
           </div>
-        )}
-        {selectedId && detail.isPending && <p role="status">Loading conversation…</p>}
-        {detail.isError && (
-          <p role="alert">
-            {detail.error.message}
-            <ChatButton
-              onClick={() => {
-                void detail.refetch();
-              }}
-            >
-              Retry conversation
-            </ChatButton>
-          </p>
-        )}
-        {messages.map((message) =>
-          message.role === "user" ? (
-            <article
-              key={message.id}
-              aria-label="Your message"
-              className="ml-auto w-fit max-w-lg space-y-2 rounded-lg border bg-muted p-3"
-            >
-              <p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>
-              {message.attachments.length > 0 && (
-                <p className="break-all font-mono text-xs text-subtle-foreground">
-                  {message.attachments.join(", ")}
-                </p>
-              )}
-            </article>
-          ) : (
-            <article
-              key={message.id}
-              aria-label="Assistant message"
-              className="mr-auto max-w-full space-y-2 text-sm leading-relaxed"
-              aria-live={message.id.startsWith("stream-") ? "polite" : "off"}
-            >
-              <Markdown text={message.text} resolve={resolve} links="chip" />
-              <ToolTrace steps={message.tools} />
-              {runs.flatMap((run) =>
-                run.id === message.runId ? [<RunDetails key={run.id} run={run} />] : [],
-              )}
-            </article>
-          ),
-        )}
-        {runs.flatMap((run) =>
-          messages.some((message) => message.role === "assistant" && message.runId === run.id)
-            ? []
-            : [<RunDetails key={run.id} run={run} />],
-        )}
-        <div ref={end} />
+        </ScrollArea>
       </div>
       {error && (
-        <p role="alert" className="text-sm text-destructive">
-          {error}
-        </p>
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 text-sm text-destructive"
+        >
+          <span>{error}</span>
+          <ChatButton
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Dismiss message error"
+            onClick={() => setError(null)}
+          >
+            <X aria-hidden="true" />
+          </ChatButton>
+        </div>
       )}
       <Composer
         model={model}
@@ -363,8 +401,12 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
         onSend={() => {
           void submit();
         }}
-        onModel={() => {
-          void changeModel();
+        modelOptions={models.data?.map((choice) => ({
+          value: choice.value,
+          label: `${choice.provider === "codex" ? "OpenAI" : "Claude"} / ${choice.label}`,
+        }))}
+        onModel={(choice) => {
+          void changeModel(choice);
         }}
         visible={chatRoute || dock.isOpen}
       />

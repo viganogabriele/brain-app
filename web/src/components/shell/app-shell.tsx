@@ -1,3 +1,4 @@
+import { ScrollArea } from "../ui/scroll-area.tsx";
 import "./shell.css";
 
 import { Outlet, useLocation } from "@tanstack/react-router";
@@ -66,8 +67,10 @@ function ChatPane() {
     <ResizablePanelGroup orientation="horizontal">
       {!fullWidth && (
         <ResizablePanel id="main" defaultSize="70%" minSize="30%">
-          <main key={pathname} className="app-main h-full overflow-auto bg-background">
-            <Outlet />
+          <main key={pathname} className="app-main h-full overflow-hidden bg-background">
+            <ScrollArea>
+              <Outlet />
+            </ScrollArea>
           </main>
         </ResizablePanel>
       )}
@@ -166,8 +169,14 @@ export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSou
             {desktop && !chatRoute ? (
               <ChatPane />
             ) : (
-              <main key={pathname} className="app-main h-full overflow-auto bg-background">
-                <Outlet />
+              <main key={pathname} className="app-main h-full overflow-hidden bg-background">
+                {chatRoute ? (
+                  <Outlet />
+                ) : (
+                  <ScrollArea>
+                    <Outlet />
+                  </ScrollArea>
+                )}
               </main>
             )}
           </MetaState>
