@@ -35,8 +35,8 @@ export function ItemCard({
   const doneField = collection.doneField;
 
   return (
-    <article className="rounded-lg border bg-card p-3">
-      <div className="flex items-center gap-1">
+    <article className="min-w-0 rounded-lg border bg-card p-3">
+      <div className="flex min-w-0 items-start gap-1">
         {handle}
         {doneField && (
           <TaskCheckbox
@@ -48,14 +48,14 @@ export function ItemCard({
         )}
         <ItemTitle item={item} />
       </div>
-      <dl className="space-y-1 text-sm text-subtle-foreground">
+      <dl className="mt-2 space-y-2 border-t pt-2 text-sm text-subtle-foreground">
         {collection.summary.map((name) => {
           const field = collection.fields.find((candidate) => candidate.name === name);
 
           return field && name !== doneField ? (
-            <div className="flex flex-wrap gap-2" key={name}>
-              <dt className="font-mono">{name}</dt>
-              <dd>
+            <div className="flex min-w-0 flex-wrap gap-x-2" key={name}>
+              <dt className="break-all font-mono text-muted-foreground">{name}</dt>
+              <dd className="min-w-0 break-all">
                 <FieldValueView
                   field={field}
                   value={item.fields[name]}

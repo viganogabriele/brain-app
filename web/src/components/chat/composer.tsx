@@ -123,7 +123,7 @@ export function Composer({
 
   return (
     <form
-      className="space-y-2 border-t pt-3"
+      className="space-y-2 rounded-lg border bg-background p-2.5"
       onSubmit={(event) => {
         event.preventDefault();
 
@@ -172,7 +172,7 @@ export function Composer({
           }
         }}
       />
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2 border-t pt-2">
         <ChatButton
           type="button"
 

@@ -1,0 +1,40 @@
+[data-ui="collection-table"] table,
+[data-ui="notes-table"] table {
+  min-width: 48rem;
+  table-layout: fixed;
+}
+
+[data-ui="collection-table"] [data-column-role="done"] {
+  width: 3.5rem;
+}
+
+[data-ui="collection-table"] [data-column-role="title"] {
+  width: 16rem;
+  white-space: normal;
+}
+
+[data-ui="collection-table"] [data-column-role="field"] {
+  width: 12rem;
+}
+
+[data-ui="collection-table"] td[data-column-role="field"] > *,
+[data-ui="notes-table"] td:nth-child(2) {
+  max-width: 14rem;
+  overflow-wrap: break-word;
+  white-space: normal;
+}
+
+[data-ui="notes-table"] th:first-child,
+[data-ui="notes-table"] td:first-child {
+  width: 14rem;
+}
+
+[data-ui="notes-table"] th:nth-child(2),
+[data-ui="notes-table"] td:nth-child(2) {
+  width: 24rem;
+}
+
+[data-ui="notes-table"] th:last-child,
+[data-ui="notes-table"] td:last-child {
+  width: 6rem;
+}

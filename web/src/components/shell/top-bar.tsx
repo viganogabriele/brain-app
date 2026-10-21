@@ -19,7 +19,7 @@ export function TopBar({ meta }: { meta?: Meta }) {
   return (
     <header
       data-shell-header
-      className="flex min-h-12 shrink-0 items-center gap-2.5 border-b px-3 md:px-4"
+      className="flex min-h-13 shrink-0 items-center gap-2.5 border-b px-3 md:px-4"
     >
       {item && (
         <button
@@ -50,13 +50,14 @@ export function TopBar({ meta }: { meta?: Meta }) {
       <div className="flex-1" />
       <button
         type="button"
-        className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md px-2 text-sm hover:bg-muted"
+        className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-md border bg-muted px-2.5 text-sm text-subtle-foreground hover:text-foreground md:min-w-52 md:justify-start"
         aria-label="Search"
         onClick={search.open}
       >
         <Search />
-        <span className="hidden md:inline">
-          Search… <kbd className="ml-4 font-mono text-xs">⌘K</kbd>
+        <span className="hidden flex-1 md:inline">Search your vault</span>
+        <span className="hidden rounded border px-1.5 py-0.5 font-mono text-xs text-muted-foreground md:inline">
+          ⌘K
         </span>
       </button>
       <div className="hidden md:block">{meta && <SyncIndicator sync={meta.sync} />}</div>

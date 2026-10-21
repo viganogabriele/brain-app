@@ -1,3 +1,5 @@
+import "../components/collection/collection.css";
+
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 
@@ -24,11 +26,16 @@ function NotesPage() {
   );
 
   return (
-    <div className="space-y-4 p-4">
-      <h1 className="text-xl font-semibold">Notes</h1>
+    <div className="min-w-0 space-y-5 p-4 md:p-6">
+      <header className="flex items-center justify-between border-b pb-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Notes</h1>
+          {items && <p className="mt-1 text-sm text-muted-foreground">{items.length} notes</p>}
+        </div>
+      </header>
       <input
         type="text"
-        className="min-h-11 w-full rounded-md border border-input bg-muted px-3 text-sm disabled:opacity-50"
+        className="min-h-11 w-full max-w-xl rounded-md border border-input bg-muted px-3 text-sm disabled:opacity-50"
         aria-label="Search notes"
         placeholder="Search notes…"
         value={search}
@@ -43,30 +50,56 @@ function NotesPage() {
       />
       {items &&
         (items.length ? (
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Title</TableHead>
-                <TableHead>Path</TableHead>
-                <TableHead>Links</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
+          <>
+            <div
+              data-ui="notes-table"
+              className="hidden overflow-x-auto rounded-lg border md:block"
+            >
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Title</TableHead>
+                    <TableHead>Path</TableHead>
+                    <TableHead>Links</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {items.map((item) => (
+                    <TableRow key={item.path}>
+                      <TableCell>
+                        <ItemTitle item={item} />
+                      </TableCell>
+                      <TableCell>
+                        <span
+                          className="block truncate font-mono text-sm text-muted-foreground"
+                          title={item.path}
+                        >
+                          {item.path}
+                        </span>
+                      </TableCell>
+                      <TableCell>
+                        <span className="font-mono">{item.linkCount}</span>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            <div className="space-y-2 md:hidden">
               {items.map((item) => (
-                <TableRow key={item.path}>
-                  <TableCell>
-                    <ItemTitle item={item} />
-                  </TableCell>
-                  <TableCell>
-                    <span className="font-mono">{item.path}</span>
-                  </TableCell>
-                  <TableCell>
-                    <span className="font-mono">{item.linkCount}</span>
-                  </TableCell>
-                </TableRow>
+                <article className="min-w-0 rounded-lg border bg-card p-3" key={item.path}>
+                  <ItemTitle item={item} />
+                  <p
+                    className="mt-1 break-all font-mono text-xs text-muted-foreground"
+                    title={item.path}
+                  >
+                    {item.path}
+                  </p>
+                  <p className="mt-2 text-xs text-subtle-foreground">{item.linkCount} links</p>
+                </article>
               ))}
-            </TableBody>
-          </Table>
+            </div>
+          </>
         ) : (
           <p className="text-muted-foreground">{search ? "No matching notes." : "No notes."}</p>
         ))}

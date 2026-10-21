@@ -73,3 +73,54 @@ test("direct writes become single commits, update the open page, and undo exactl
   await expect(page.getByText(marker, { exact: true })).toHaveCount(0);
   expect(command(["status", "--porcelain=v1"])).toBe("");
 });
+
+test("inline properties require activation, cancel without writing and undo a saved edit", async ({
+  page,
+  request,
+}, testInfo) => {
+  const vault = process.env.E2E_VAULT ?? "";
+  const title = `Inline check ${testInfo.project.name}`;
+
+  const command = (args: string[]) =>
+    execFileSync("git", args, { cwd: vault, encoding: "utf8" }).trim();
+
+  const count = () => Number(command(["rev-list", "--count", "HEAD"]));
+  const initial = count();
+
+  const created = await request.post("/api/ops/create-item", {
+    data: { collection: "tasks", fields: { title, done: false } },
+  });
+
+  expect(created.status()).toBe(200);
+  const path = WriteResultSchema.parse(await created.json()).path;
+
+  if (!path) throw new Error("Created item has no path");
+  const original = readFileSync(join(vault, path), "utf8");
+
+  await page.goto(`/items/${path}`);
+  await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "title", exact: true })).toHaveCount(0);
+  expect(count()).toBe(initial + 1);
+
+  await page.getByRole("button", { name: "Edit title", exact: true }).click();
+  const input = page.getByRole("textbox", { name: "title", exact: true });
+  await expect(input).toBeFocused();
+  await input.fill("Discard this draft");
+  await input.press("Escape");
+  await expect(input).toHaveCount(0);
+  expect(readFileSync(join(vault, path), "utf8")).toBe(original);
+  expect(count()).toBe(initial + 1);
+
+  await page.getByRole("button", { name: "Edit title", exact: true }).click();
+  await input.fill(`${title} renamed`);
+  await input.press("Enter");
+  await expect(page.getByRole("heading", { name: `${title} renamed`, exact: true })).toBeVisible();
+  expect(count()).toBe(initial + 2);
+  expect(command(["log", "-1", "--format=%s"])).toBe(`app: setField ${path}`);
+
+  await page.getByRole("button", { name: `Undo app: setField ${path}`, exact: true }).click();
+  await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  expect(readFileSync(join(vault, path), "utf8")).toBe(original);
+  expect(count()).toBe(initial + 3);
+  expect(command(["status", "--porcelain=v1"])).toBe("");
+});

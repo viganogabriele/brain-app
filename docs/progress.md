@@ -111,3 +111,21 @@ appears in any response, and the private files return 404.
   Each accepted operation produced one commit and appeared through the API. Removed a duplicate Done
   column; dialog and sheet close controls now have 44 px targets, measured in the phone layout.
 - Final integrated formatting, lint and type checks passed; all 781 tests passed across 65 files.
+
+## UI correction — 2026-10-21
+
+- Integrated Luna's collection, item-inspector and shell corrections after reviewing the complete diffs.
+  Uploaded screenshots showed the rejected running app; the original canvas remains inaccessible, so
+  this is a visual correction rather than a verified reproduction of that canvas.
+- Collection controls now have deliberate primary and secondary rows; tables have quiet sortable headers
+  and semantic column widths. Long URL labels are shortened while their full targets remain accessible.
+  Notes use mobile cards; board handles retain 44 px phone targets.
+- Item properties display typed values until editing is activated. Draft hashes remain pinned; Escape
+  cancels and restores focus, and a stale-hash conflict closes the stale editor after refetching. The
+  reading column and inspector adapt to the available content width, including with chat open.
+- Refined navigation, search, Today and chat surfaces. Large commit file lists use a disclosure instead
+  of filling the page. Browser checks confirmed contained table overflow on desktop and no page overflow
+  at 390 px, with 44 px collection controls.
+- Validation after integration: formatting, lint and type checks passed; all 781 unit tests across
+  65 files passed; production build passed; all six Playwright cases passed on desktop and phone,
+  including explicit property activation, cancellation without a write, single-commit save and exact Undo.

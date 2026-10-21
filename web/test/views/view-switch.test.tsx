@@ -77,8 +77,11 @@ it("keeps phone controls in one row and opens search, filtering, sorting and gro
   vi.stubGlobal("matchMedia", mediaAt(390));
   const { router } = setup("/c/shelves?view=board&field=phase");
   const toolbar = await screen.findByRole("toolbar", { name: "Collection controls" });
-  expect(toolbar.classList.contains("md:flex-wrap")).toBe(true);
-  expect(toolbar.classList.contains("flex-wrap")).toBe(false);
+  expect(
+    toolbar
+      .querySelector('[data-ui="collection-primary-controls"]')
+      ?.classList.contains("flex-wrap"),
+  ).toBe(true);
   const views = within(toolbar).getByLabelText("Views");
   expect(views.classList.contains("border")).toBe(true);
   expect(within(views).getAllByRole("button")).toHaveLength(3);

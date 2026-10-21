@@ -113,11 +113,27 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
   const days = [...new Set(entries.map((entry) => entry.day))];
   const quickAdd = collections.find((candidate) => candidate.name === data.quickAddCollection);
 
+  const dateLabel = new Intl.DateTimeFormat("en-US", {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(`${data.today}T12:00:00Z`));
+
   return (
-    <div className="space-y-4 p-4">
-      <h1 className="text-xl font-semibold">Today</h1>
-      <div className="grid gap-2.5 lg:grid-cols-2">
-        <section aria-label="Due and upcoming" className="space-y-3 rounded-lg border bg-card p-4">
+    <div className="mx-auto max-w-7xl space-y-5 p-4 md:p-6">
+      <header className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <p className="text-sm text-muted-foreground">{dateLabel}</p>
+          <h1 className="text-2xl font-semibold tracking-tight">Today</h1>
+        </div>
+      </header>
+      <div className="grid gap-3 lg:grid-cols-3">
+        <section
+          aria-label="Due and upcoming"
+          className="space-y-3 rounded-lg border bg-card p-4 lg:col-span-2 lg:row-span-2"
+        >
           <h2 className="font-semibold">Due and upcoming</h2>
           {days.map((day) => (
             <section key={day} aria-label={day}>
@@ -143,7 +159,7 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
                   return [
                     <li
                       key={`${entry.item.path}:${entry.field}`}
-                      className="flex items-center gap-2 border-b py-1"
+                      className="flex min-h-11 items-center gap-2 border-b py-1"
                     >
                       {collection?.doneField && (
                         <TaskCheckbox
@@ -215,8 +231,11 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
             <p className="text-sm text-muted-foreground">Nothing getting stale.</p>
           )}
         </section>
-        <section className="rounded-lg border bg-card p-4">
-          <h2 className="font-semibold">Problems</h2>
+        <section className="flex items-center justify-between gap-4 rounded-lg border bg-card p-4">
+          <div>
+            <h2 className="font-semibold">Vault health</h2>
+            <p className="text-sm text-muted-foreground">Problems to review</p>
+          </div>
           <Link
             to="/problems"
             aria-label={`${data.problemCount} problems`}
@@ -225,7 +244,10 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
             {data.problemCount}
           </Link>
         </section>
-        <section aria-label="Recent changes" className="space-y-3 rounded-lg border bg-card p-4">
+        <section
+          aria-label="Recent changes"
+          className="space-y-3 rounded-lg border bg-card p-4 lg:col-span-3"
+        >
           <h2 className="font-semibold">Recent changes</h2>
           <ul className="space-y-3">
             {data.recent.slice(0, 10).map((commit) => (
@@ -234,11 +256,24 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
                   <Badge>{commit.origin}</Badge>
                   <span>{commit.subject}</span>
                 </div>
-                <ul className="font-mono text-xs text-subtle-foreground">
-                  {commit.files.map((file) => (
-                    <li key={file}>{file}</li>
-                  ))}
-                </ul>
+                {commit.files.length > 4 ? (
+                  <details className="font-mono text-xs text-subtle-foreground">
+                    <summary className="min-h-11 cursor-pointer py-3">
+                      {commit.files.length} files
+                    </summary>
+                    <ul className="space-y-1">
+                      {commit.files.map((file) => (
+                        <li key={file}>{file}</li>
+                      ))}
+                    </ul>
+                  </details>
+                ) : (
+                  <ul className="font-mono text-xs text-subtle-foreground">
+                    {commit.files.map((file) => (
+                      <li key={file}>{file}</li>
+                    ))}
+                  </ul>
+                )}
                 <div className="flex items-center justify-between">
                   <time
                     dateTime={commit.date}

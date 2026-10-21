@@ -4,6 +4,12 @@ Workers cannot open the design canvas, and it was not readable from the build en
 notes come from SPEC §5.1, §5.9 and §11. The tokens are already in `web/src/index.css`: use the Tailwind
 names below and never write raw colours or arbitrary values (shadcn lint rejects them).
 
+The owner later supplied screenshots of the running app to document visual defects. They are not the
+target design. The UI correction uses a deliberate primary/secondary collection toolbar, quiet sortable
+headers, semantic table widths, concise URL labels with complete link targets, and a reading column with
+a separate property inspector. Properties display typed values until explicitly activated for editing.
+The original canvas is still inaccessible, so these changes do not establish visual parity with it.
+
 ## Tokens (SPEC §5.9) → Tailwind classes
 
 | Role                          | Value                                              | Class                                           |

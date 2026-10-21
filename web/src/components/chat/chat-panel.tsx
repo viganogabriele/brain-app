@@ -255,9 +255,16 @@ export function ChatPanel() {
   );
 
   return (
-    <section aria-label="Chat" className="flex h-full min-h-64 flex-col gap-3 p-4">
-      <header className="flex items-center justify-between gap-2">
-        <h1 className="truncate text-lg font-semibold">{detail.data?.thread.title ?? "Chat"}</h1>
+    <section aria-label="Chat" className="flex h-full min-h-64 flex-col gap-3 p-3 md:p-4">
+      <header className="flex items-center justify-between gap-2 border-b pb-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Conversation
+          </p>
+          <h1 className="truncate text-base font-semibold">
+            {detail.data?.thread.title ?? "Chat"}
+          </h1>
+        </div>
         <ChatButton aria-expanded={listOpen} onClick={() => setListOpen(!listOpen)}>
           Threads
         </ChatButton>
@@ -280,11 +287,20 @@ export function ChatPanel() {
       ) : (
         listOpen && threadList
       )}
-      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
+      <div className="min-h-0 flex-1 space-y-4 overflow-y-auto py-1">
         {!selectedId && (
-          <p className="text-sm text-muted-foreground">
-            Ask a question or describe a change to your vault.
-          </p>
+          <div className="mx-auto mt-10 max-w-sm space-y-3 rounded-lg border bg-background p-5 text-center">
+            <span
+              aria-hidden="true"
+              className="mx-auto flex size-10 items-center justify-center rounded-full bg-muted text-primary"
+            >
+              ◆
+            </span>
+            <h2 className="font-medium">What would you like to work on?</h2>
+            <p className="text-sm text-muted-foreground">
+              Ask a question or describe a change to your vault.
+            </p>
+          </div>
         )}
         {selectedId && detail.isPending && <p role="status">Loading conversation…</p>}
         {detail.isError && (
@@ -304,7 +320,7 @@ export function ChatPanel() {
             <article
               key={message.id}
               aria-label="Your message"
-              className="ml-auto w-fit max-w-full space-y-2 rounded-lg bg-muted p-3"
+              className="ml-auto w-fit max-w-lg space-y-2 rounded-lg border bg-muted p-3"
             >
               <p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>
               {message.attachments.length > 0 && (
@@ -317,7 +333,7 @@ export function ChatPanel() {
             <article
               key={message.id}
               aria-label="Assistant message"
-              className="space-y-2 text-sm"
+              className="mr-auto max-w-full space-y-2 border-l-2 border-primary/40 pl-3 text-sm"
               aria-live={message.id.startsWith("stream-") ? "polite" : "off"}
             >
               <Markdown text={message.text} resolve={resolve} links="chip" />

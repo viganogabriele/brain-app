@@ -1,9 +1,11 @@
 import type { Collection, GraphNode, ItemSummary } from "@brain/shared";
+import { ArrowDown, ArrowUp } from "lucide-react";
 
 import { FieldValueView, isNumber } from "../fields/field-value-view.tsx";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "../ui/table.tsx";
 import { ItemCard, ItemTitle } from "./item-card.tsx";
 import { TaskCheckbox } from "../edit/task-checkbox.tsx";
+import "./collection.css";
 
 const widths = [
   "w-0",
@@ -49,9 +51,9 @@ export function CollectionTable({
   );
 
   const columns = [
-    ...(collection.doneField ? [{ name: "done", label: "Done" }] : []),
-    { name: "title", label: collection.titleField ?? "Title" },
-    ...fields.map((field) => ({ name: field.name, label: field.name })),
+    ...(collection.doneField ? [{ name: "done", label: "Done", role: "done" }] : []),
+    { name: "title", label: collection.titleField ?? "Title", role: "title" },
+    ...fields.map((field) => ({ name: field.name, label: field.name, role: "field" })),
   ];
 
   const maxima = new Map<string, number>();
@@ -71,13 +73,17 @@ export function CollectionTable({
 
   return (
     <>
-      <div className="hidden md:block">
+      <div
+        data-ui="collection-table"
+        className="hidden min-w-0 overflow-x-auto rounded-lg border md:block"
+      >
         <Table aria-label={collection.label}>
-          <thead className="sticky top-0 bg-card">
+          <thead className="sticky top-0 z-10 bg-card">
             <TableRow>
               {columns.map((column) => (
                 <TableHead
                   key={column.name}
+                  data-column-role={column.role}
                   aria-sort={
                     sort === column.name
                       ? "ascending"
@@ -88,10 +94,15 @@ export function CollectionTable({
                 >
                   <button
                     type="button"
-                    className="min-h-11 min-w-11 rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2 aria-pressed:bg-muted disabled:opacity-50"
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-sm font-medium text-subtle-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     onClick={() => onSort(sort === column.name ? `-${column.name}` : column.name)}
                   >
                     {column.label}
+                    {sort === column.name ? (
+                      <ArrowUp aria-hidden="true" className="size-3.5" />
+                    ) : sort === `-${column.name}` ? (
+                      <ArrowDown aria-hidden="true" className="size-3.5" />
+                    ) : null}
                   </button>
                 </TableHead>
               ))}
@@ -101,7 +112,7 @@ export function CollectionTable({
             {items.map((item) => (
               <TableRow key={item.path}>
                 {collection.doneField && (
-                  <TableCell>
+                  <TableCell data-column-role="done">
                     <TaskCheckbox
                       item={item}
                       field={collection.doneField}
@@ -110,9 +121,14 @@ export function CollectionTable({
                     />
                   </TableCell>
                 )}
-                <TableCell>
+                <TableCell data-column-role="title">
                   <ItemTitle item={item} />
-                  <div className="font-mono text-xs text-muted-foreground">{item.slug}</div>
+                  <div
+                    className="truncate font-mono text-xs text-muted-foreground"
+                    title={item.slug}
+                  >
+                    {item.slug}
+                  </div>
                 </TableCell>
                 {fields.map((field) => {
                   const value = item.fields[field.name];
@@ -125,7 +141,7 @@ export function CollectionTable({
                       : 0;
 
                   return (
-                    <TableCell key={field.name}>
+                    <TableCell key={field.name} data-column-role="field">
                       <div className={field.type === "number" ? "text-right" : undefined}>
                         <FieldValueView
                           field={field}

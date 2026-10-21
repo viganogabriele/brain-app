@@ -1,0 +1,76 @@
+[data-item-page-container] {
+  container-type: inline-size;
+}
+
+[data-item-page-layout] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+[data-item-page-reading],
+[data-item-page-inspector] {
+  display: contents;
+}
+
+[data-item-page-header] {
+  grid-area: header;
+}
+
+[data-item-page-properties] {
+  grid-area: properties;
+}
+
+[data-item-page-body] {
+  grid-area: body;
+}
+
+[data-item-page-inspector] > [aria-label="Linked"] {
+  grid-area: linked;
+}
+
+[data-item-page-inspector] > [aria-label="History"] {
+  grid-area: history;
+}
+
+[data-item-page-layout] {
+  grid-template-areas:
+    "header"
+    "properties"
+    "body"
+    "linked"
+    "history";
+}
+
+@container (min-width: 64rem) {
+  [data-item-page-layout] {
+    grid-template-columns: minmax(0, 1.8fr) minmax(18rem, 1fr);
+    align-items: start;
+    gap: 2rem;
+    grid-template-areas: "reading inspector";
+  }
+
+  [data-item-page-reading],
+  [data-item-page-inspector] {
+    display: flex;
+    flex-direction: column;
+    gap: 1.5rem;
+    min-width: 0;
+  }
+
+  [data-item-page-reading] {
+    grid-area: reading;
+  }
+
+  [data-item-page-inspector] {
+    grid-area: inspector;
+  }
+
+  [data-item-page-header],
+  [data-item-page-properties],
+  [data-item-page-body],
+  [data-item-page-inspector] > [aria-label="Linked"],
+  [data-item-page-inspector] > [aria-label="History"] {
+    grid-area: auto;
+  }
+}

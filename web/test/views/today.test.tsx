@@ -46,7 +46,7 @@ it("groups overdue days first, prefills Ask, and enables task, quick add, and un
         date: "2026-10-19T09:00:00Z",
         origin: "app",
         subject: "Adjust a caption",
-        files: [first.path],
+        files: [first.path, "notes/one.md", "notes/two.md", "notes/three.md", "notes/four.md"],
         undoable: true,
       },
     ],
@@ -65,6 +65,8 @@ it("groups overdue days first, prefills Ask, and enables task, quick add, and un
   });
 
   setup("/", fetcher);
+  expect(await screen.findByRole("heading", { name: "Today" })).toBeTruthy();
+  expect(await screen.findByText("Tuesday, October 20, 2026")).toBeTruthy();
   const agenda = await screen.findByRole("region", { name: "Due and upcoming" });
   expect(
     within(agenda)
@@ -88,7 +90,13 @@ it("groups overdue days first, prefills Ask, and enables task, quick add, and un
   const changes = screen.getByRole("region", { name: "Recent changes" });
   expect(within(changes).getByText("app")).toBeTruthy();
   expect(within(changes).getByText("Adjust a caption")).toBeTruthy();
-  expect(within(changes).getByText(first.path).parentElement?.className).toContain("font-mono");
+  const filesDisclosure = within(changes).getByText("5 files");
+  expect(filesDisclosure.closest("details")?.open).toBe(false);
+  fireEvent.click(filesDisclosure);
+  expect(filesDisclosure.closest("details")?.open).toBe(true);
+  expect(within(changes).getByText(first.path).closest("details")?.className).toContain(
+    "font-mono",
+  );
   expect(
     within(changes).getByRole("button", { name: "Undo Adjust a caption" }).hasAttribute("disabled"),
   ).toBe(false);

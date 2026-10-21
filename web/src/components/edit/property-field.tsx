@@ -1,7 +1,8 @@
 import type { FieldDef, FieldValue, WritableValue } from "@brain/shared";
-import { Lock } from "lucide-react";
-import { useRef, useState } from "react";
+import { Lock, Pencil } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 
+import { ApiRequestError } from "../../lib/api.ts";
 import { useSetField } from "../../lib/ops.ts";
 import { PropertyValue } from "../item/property-value.tsx";
 import type { MarkdownProps } from "../markdown/markdown.tsx";
@@ -24,8 +25,31 @@ export function PropertyField({
   resolve: MarkdownProps["resolve"];
 }) {
   const setField = useSetField();
-  const [attempt, setAttempt] = useState(0);
+  const [editing, setEditing] = useState(false);
   const baseHash = useRef(item.hash);
+  const draftActive = useRef(false);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const editButtonRef = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+
+  useEffect(() => {
+    if (!editing) {
+      if (restoreFocus.current) {
+        restoreFocus.current = false;
+        editButtonRef.current?.focus();
+      }
+
+      return;
+    }
+
+    const root = editorRef.current;
+
+    const control =
+      root?.querySelector<HTMLElement>("input, select") ??
+      root?.querySelector<HTMLElement>('button, [role="combobox"]');
+
+    control?.focus();
+  }, [editing]);
 
   if (item.readonly || isRaw(value)) {
     return (
@@ -46,27 +70,89 @@ export function PropertyField({
   }
 
   function save(next: WritableValue) {
-    if (sameValue(next, value)) return;
+    if (sameValue(next, value)) {
+      setEditing(false);
+      draftActive.current = false;
+
+      return;
+    }
 
     setField.mutate(
       { path: item.path, key: name, value: next, baseHash: baseHash.current },
-      { onError: () => setAttempt((count) => count + 1) },
+      {
+        onSuccess: () => {
+          setEditing(false);
+          draftActive.current = false;
+        },
+        onError: (error) => {
+          if (error instanceof ApiRequestError && error.status === 409) {
+            setEditing(false);
+            draftActive.current = false;
+            restoreFocus.current = true;
+          }
+        },
+      },
     );
+  }
+
+  function startEditing() {
+    baseHash.current = item.hash;
+    draftActive.current = true;
+    setEditing(true);
   }
 
   return (
     <div className="space-y-1" aria-busy={setField.isPending}>
-      <ValueEditor
-        key={attempt}
-        name={name}
-        def={def}
-        value={value}
-        onStartEditing={() => {
-          baseHash.current = item.hash;
-        }}
-        onChange={() => {}}
-        onCommit={save}
-      />
+      {editing ? (
+        <div
+          ref={editorRef}
+          className="min-w-0"
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              event.stopPropagation();
+              restoreFocus.current = true;
+              setEditing(false);
+              draftActive.current = false;
+            }
+          }}
+        >
+          <ValueEditor
+            name={name}
+            def={def}
+            value={value}
+            onStartEditing={() => {
+              if (!draftActive.current) {
+                baseHash.current = item.hash;
+                draftActive.current = true;
+              }
+            }}
+            onChange={() => {}}
+            onCommit={save}
+          />
+        </div>
+      ) : (
+        <div className="group flex min-h-11 min-w-0 items-center justify-between gap-2 rounded-md hover:bg-muted">
+          <div className="min-w-0 break-words">
+            <PropertyValue
+              label={name}
+              value={value}
+              type={def?.type}
+              today={today}
+              resolve={resolve}
+            />
+          </div>
+          <button
+            ref={editButtonRef}
+            type="button"
+            className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-md text-muted-foreground opacity-60 hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100"
+            aria-label={`Edit ${name}`}
+            onClick={startEditing}
+          >
+            <Pencil aria-hidden="true" className="size-3.5" />
+          </button>
+        </div>
+      )}
       <p role="status" className="text-xs text-muted-foreground">
         {setField.isPending ? "Saving…" : ""}
       </p>

@@ -32,6 +32,18 @@ export function fieldText(value: FieldValue | undefined): string {
   return String(value);
 }
 
+function displayUrl(value: string) {
+  try {
+    const url = new URL(value);
+    const path = url.pathname === "/" ? "" : url.pathname;
+    const readablePath = path.length > 48 ? `${path.slice(0, 47)}…` : path;
+
+    return `${url.hostname}${readablePath}`;
+  } catch {
+    return value;
+  }
+}
+
 function LinkedText({
   text,
   targets,
@@ -136,6 +148,22 @@ export function FieldValueView({
     );
   }
 
+  if (field.type === "text" && isText(value) && /^https?:\/\//i.test(value)) {
+    return (
+      <a
+        className="max-w-full break-words text-primary underline-offset-2 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+        href={value}
+        target="_blank"
+        rel="noreferrer"
+        title={value}
+        aria-label={`URL: ${value}`}
+      >
+        {displayUrl(value)}
+        <span className="sr-only"> (opens in a new tab)</span>
+      </a>
+    );
+  }
+
   if (Array.isArray(value)) {
     return (
       <span className="inline-flex flex-wrap gap-1">
@@ -158,7 +186,11 @@ export function FieldValueView({
     );
 
   return (
-    <span className={field.type === "number" ? "font-mono tabular-nums" : undefined}>
+    <span
+      className={`${field.type === "text" ? "line-clamp-3 break-words" : ""} ${field.type === "number" ? "font-mono tabular-nums" : ""}`}
+      title={field.type === "text" ? String(value) : undefined}
+      aria-label={field.type === "text" ? String(value) : undefined}
+    >
       <LinkedText text={String(value)} targets={targets} />
     </span>
   );

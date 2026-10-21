@@ -58,7 +58,7 @@ const instructions =
   "Press space to pick up an item, the arrow keys to choose a day, space to drop it and escape to cancel.";
 
 const chipClass =
-  "mt-1 flex min-h-11 flex-1 items-center rounded-md bg-muted px-1 text-sm hover:underline";
+  "mt-1 flex min-h-11 min-w-0 flex-1 items-center overflow-hidden rounded-md bg-muted px-1.5 text-left text-sm hover:bg-accent hover:underline";
 
 function DayCell({
   day,
@@ -247,9 +247,12 @@ export function MonthCalendar({
       onDragEnd={dragEnd}
       onDragCancel={() => setDragging(null)}
     >
-      <section aria-label="Calendar" className="space-y-3 rounded-lg border bg-card p-3">
+      <section
+        aria-label="Calendar"
+        className="min-w-0 space-y-3 rounded-lg border bg-card p-3 md:p-4"
+      >
         <div className="hidden flex-wrap items-center justify-between gap-2 md:flex">
-          <h2 className="font-semibold">{label}</h2>
+          <h2 className="font-semibold tracking-tight">{label}</h2>
           <div className="flex gap-1">
             <button
               type="button"
@@ -279,7 +282,7 @@ export function MonthCalendar({
             </button>
           </div>
         </div>
-        <div className="hidden grid-cols-7 gap-1 text-center text-sm text-subtle-foreground md:grid">
+        <div className="hidden grid-cols-7 gap-1 text-center font-mono text-xs uppercase tracking-wide text-muted-foreground md:grid">
           {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
             <span key={day}>{day}</span>
           ))}

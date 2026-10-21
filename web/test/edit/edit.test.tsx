@@ -162,8 +162,10 @@ it("saves an inline draft with its original base hash after an external update",
 
   setup(<PropertyHarness />, fetcher);
 
+  expect(screen.queryByRole("textbox", { name: "caption" })).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: "Edit caption" }));
   const input = await screen.findByRole("textbox", { name: "caption" });
-  fireEvent.focus(input);
+  expect(document.activeElement).toBe(input);
   await userEvent.type(input, " edited");
   fireEvent.click(screen.getByText("Simulate external update"));
 
@@ -217,8 +219,8 @@ it("saves text on Enter and cancels an uncommitted draft with Escape", async () 
   );
 
   setup(<PropertyHarness />, fetcher);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit caption" }));
   const input = await screen.findByRole("textbox", { name: "caption" });
-  fireEvent.focus(input);
   await userEvent.type(input, " edited");
   await userEvent.keyboard("{Enter}");
   await waitFor(() => expect(fetcher).toHaveBeenCalled());
@@ -233,14 +235,15 @@ it("saves text on Enter and cancels an uncommitted draft with Escape", async () 
   );
 
   setup(<PropertyHarness />, noWrite);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit caption" }));
   const cancelInput = await screen.findByRole("textbox", { name: "caption" });
-  fireEvent.focus(cancelInput);
   await userEvent.type(cancelInput, " discarded");
   await userEvent.keyboard("{Escape}");
   fireEvent.blur(cancelInput);
 
   if (!(cancelInput instanceof HTMLInputElement)) throw new Error("Expected a text input");
-  expect(cancelInput.value).toBe("Original");
+  expect(screen.queryByRole("textbox", { name: "caption" })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit caption" }));
   expect(noWrite).not.toHaveBeenCalled();
 });
 
@@ -407,11 +410,13 @@ it("refetches after a 409 and shows the conflict message", async () => {
   });
 
   setup(<RefetchHarness />, fetcher);
-  fireEvent.focus(await screen.findByRole("textbox", { name: "caption" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Edit caption" }));
   await userEvent.type(screen.getByRole("textbox", { name: "caption" }), " update");
   fireEvent.blur(screen.getByRole("textbox", { name: "caption" }));
   expect(await screen.findByText("Changed elsewhere — showing the latest version")).toBeTruthy();
   await waitFor(() => expect(reads).toBeGreaterThan(1));
+  expect(screen.queryByRole("textbox", { name: "caption" })).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Edit caption" }));
 });
 
 it("shows a 422 server message", async () => {
@@ -423,8 +428,8 @@ it("shows a 422 server message", async () => {
   );
 
   setup(<PropertyHarness />, fetcher);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit caption" }));
   const input = await screen.findByRole("textbox", { name: "caption" });
-  fireEvent.focus(input);
   await userEvent.type(input, " invalid");
   fireEvent.blur(input);
   expect(await screen.findByText("Choose a declared value")).toBeTruthy();

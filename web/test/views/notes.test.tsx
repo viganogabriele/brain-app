@@ -27,7 +27,7 @@ it("lists uncollected items with paths and link counts and searches locally", as
   expect(within(table).getByRole("link", { name: "Loose" }).getAttribute("href")).toBe(
     "/items/loose.md",
   );
-  expect(within(table).getByText("loose.md").className).toBe("font-mono");
+  expect(within(table).getByText("loose.md").className).toContain("font-mono");
   expect(within(table).getByText("2")).toBeTruthy();
   const count = fetcher.mock.calls.length;
   fireEvent.change(screen.getByRole("textbox", { name: "Search notes" }), {

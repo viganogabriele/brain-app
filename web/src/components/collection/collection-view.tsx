@@ -58,7 +58,18 @@ export function CollectionView({
 
   const types = [...new Set(views.map((view) => view.type))];
 
-  const controls = (
+  const searchControl = (
+    <input
+      type="text"
+      className="min-h-11 min-w-0 flex-1 basis-48 rounded-md border border-input bg-muted px-3 text-sm disabled:opacity-50"
+      aria-label="Search collection"
+      placeholder="Search collection…"
+      value={text}
+      onChange={(event) => setText(event.target.value)}
+    />
+  );
+
+  const secondaryControls = (
     <>
       {selected && selected.type !== "table" && (
         <label className="text-sm">
@@ -81,14 +92,6 @@ export function CollectionView({
           </select>
         </label>
       )}
-      <input
-        type="text"
-        className="min-h-11 w-full rounded-md border border-input bg-muted px-3 text-sm disabled:opacity-50"
-        aria-label="Search collection"
-        placeholder="Search collection…"
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-      />
       <label className="text-sm">
         Filter
         <select
@@ -139,66 +142,87 @@ export function CollectionView({
   );
 
   return (
-    <div className="space-y-4 p-4">
-      <header className="flex items-center gap-2.5">
+    <div className="min-w-0 space-y-5 p-4 md:p-6">
+      <header className="flex min-w-0 items-center gap-2.5 border-b pb-4">
         <DynamicIcon
           aria-hidden="true"
           name={isIconName(collection.icon) ? collection.icon : "folder"}
           className={`size-6 ${collectionTextClass[collection.color]}`}
         />
-        <h1 className="text-xl font-semibold">{collection.label}</h1>
-        <span className="font-mono text-muted-foreground">{collection.count}</span>
+        <h1 className="truncate text-2xl font-semibold tracking-tight">{collection.label}</h1>
+        <span className="rounded-full bg-muted px-2.5 py-1 font-mono text-xs text-subtle-foreground">
+          {collection.count}
+        </span>
       </header>
       <div
-        className="flex items-center gap-2 md:flex-wrap md:gap-2.5"
+        className="flex min-w-0 flex-col gap-2.5"
         role="toolbar"
         aria-label="Collection controls"
       >
-        <div className="flex min-w-0 rounded-md border md:gap-1 md:border-0" aria-label="Views">
-          {types.map((type) => (
-            <button
-              type="button"
-              className="min-h-11 min-w-11 rounded-md px-2 text-sm hover:bg-muted focus-visible:ring-2 aria-pressed:bg-muted disabled:opacity-50 md:border md:px-3"
-              key={type}
-              aria-pressed={selected?.type === type}
-              onClick={() => onSearch({ ...search, view: type, field: undefined })}
-            >
-              {type.charAt(0).toUpperCase() + type.slice(1)}
-            </button>
-          ))}
+        <div
+          data-ui="collection-primary-controls"
+          className="flex min-w-0 flex-wrap items-center gap-2.5"
+        >
+          <div
+            className="flex shrink-0 rounded-md border bg-muted/50 p-0.5 md:gap-1"
+            aria-label="Views"
+          >
+            {types.map((type) => (
+              <button
+                type="button"
+                className="min-h-11 min-w-11 rounded-md px-2 text-sm hover:bg-muted focus-visible:ring-2 aria-pressed:bg-accent aria-pressed:text-foreground disabled:opacity-50 md:px-3"
+                key={type}
+                aria-pressed={selected?.type === type}
+                onClick={() => onSearch({ ...search, view: type, field: undefined })}
+              >
+                {type.charAt(0).toUpperCase() + type.slice(1)}
+              </button>
+            ))}
+          </div>
+          <div className="hidden min-w-0 flex-1 md:flex">{searchControl}</div>
+          <div className="md:ml-auto">
+            <NewItemDialog
+              collection={collection}
+              onCreated={(path) => void navigate({ to: "/items/$", params: { _splat: path } })}
+            />
+          </div>
+          <Sheet>
+            <SheetTrigger asChild>
+              <button
+                type="button"
+                className="min-h-11 shrink-0 rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2 md:hidden"
+              >
+                Filter
+              </button>
+            </SheetTrigger>
+            <SheetContent side="bottom" showCloseButton={false}>
+              <div className="max-h-dvh overflow-y-auto">
+                <SheetHeader>
+                  <SheetTitle>Collection controls</SheetTitle>
+                  <SheetDescription>Search, filter and arrange this collection.</SheetDescription>
+                  <SheetClose asChild>
+                    <button
+                      type="button"
+                      className="min-h-11 min-w-11 self-end rounded-md border px-3 text-sm focus-visible:ring-2"
+                    >
+                      Close
+                    </button>
+                  </SheetClose>
+                </SheetHeader>
+                <div className="flex flex-col gap-4 p-4">
+                  {searchControl}
+                  {secondaryControls}
+                </div>
+              </div>
+            </SheetContent>
+          </Sheet>
         </div>
-        <div className="hidden md:contents">{controls}</div>
-        <Sheet>
-          <SheetTrigger asChild>
-            <button
-              type="button"
-              className="min-h-11 shrink-0 rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2 md:hidden"
-            >
-              Filter
-            </button>
-          </SheetTrigger>
-          <SheetContent side="bottom" showCloseButton={false}>
-            <div className="max-h-dvh overflow-y-auto">
-              <SheetHeader>
-                <SheetTitle>Collection controls</SheetTitle>
-                <SheetDescription>Search, filter and arrange this collection.</SheetDescription>
-                <SheetClose asChild>
-                  <button
-                    type="button"
-                    className="min-h-11 min-w-11 self-end rounded-md border px-3 text-sm focus-visible:ring-2"
-                  >
-                    Close
-                  </button>
-                </SheetClose>
-              </SheetHeader>
-              <div className="flex flex-col gap-4 p-4">{controls}</div>
-            </div>
-          </SheetContent>
-        </Sheet>
-        <NewItemDialog
-          collection={collection}
-          onCreated={(path) => void navigate({ to: "/items/$", params: { _splat: path } })}
-        />
+        <div
+          data-ui="collection-secondary-controls"
+          className="hidden flex-wrap items-center gap-2.5 md:flex"
+        >
+          {secondaryControls}
+        </div>
       </div>
       <ReadState
         pending={query.isPending}
