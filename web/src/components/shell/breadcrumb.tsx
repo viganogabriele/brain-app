@@ -23,7 +23,7 @@ function ItemCrumbs({ path }: { path: string }) {
           <span aria-hidden="true">›</span>
         </>
       )}
-      <span aria-current="page" className="truncate" title={item?.title ?? path}>
+      <span aria-current="page" className="truncate">
         {item?.title ?? path}
       </span>
     </>

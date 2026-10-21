@@ -1,0 +1,147 @@
+import type { AppTask, TaskPriority } from "@brain/shared";
+import { useState, type FormEvent } from "react";
+import { z } from "zod";
+import { useCreateTask, useUpdateTask } from "../../lib/tasks.ts";
+import { Button } from "../ui/button.tsx";
+import { DatePicker } from "../ui/date-picker.tsx";
+import { Input } from "../ui/input.tsx";
+import { Textarea } from "../ui/textarea.tsx";
+import { SelectField } from "../ui/select-field.tsx";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "../ui/dialog.tsx";
+
+function TaskForm({ task, close }: { task?: AppTask; close: () => void }) {
+  const [baseVersion] = useState(task?.version ?? 0);
+  const [title, setTitle] = useState(task?.title ?? "");
+  const [notes, setNotes] = useState(task?.notes ?? "");
+  const [due, setDue] = useState(task?.due ?? "");
+  const [priority, setPriority] = useState<TaskPriority>(task?.priority ?? "normal");
+  const [error, setError] = useState("");
+  const create = useCreateTask();
+  const update = useUpdateTask();
+  const pending = create.isPending || update.isPending;
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+
+    if (pending) return;
+
+    if (!title.trim()) {
+      setError("Give this task a title.");
+
+      return;
+    }
+
+    if (due && !z.iso.date().safeParse(due).success) {
+      setError("Choose a full date for the deadline.");
+
+      return;
+    }
+
+    const input = { title: title.trim(), notes, due: due || null, priority };
+
+    if (task) update.mutate({ ...input, id: task.id, version: baseVersion }, { onSuccess: close });
+    else create.mutate(input, { onSuccess: close });
+  }
+
+  return (
+    <form onSubmit={submit} noValidate className="space-y-5">
+      <div className="space-y-2">
+        <label htmlFor="task-title" className="text-xs font-medium text-muted-foreground">
+          Task
+        </label>
+        <Input
+          id="task-title"
+          aria-label="Task title"
+          autoFocus
+          value={title}
+          onChange={(event) => setTitle(event.target.value)}
+          placeholder="What needs to get done?"
+          maxLength={500}
+        />
+      </div>
+      <div className="edit-form-grid">
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-muted-foreground">Due date</p>
+          <DatePicker label="Due date" value={due} onChange={setDue} />
+        </div>
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-muted-foreground">Priority</p>
+          <SelectField
+            label="Priority"
+            value={priority}
+            options={[
+              { value: "normal", label: "Normal" },
+              { value: "high", label: "High" },
+              { value: "low", label: "Low" },
+            ]}
+            onChange={(value) => setPriority(z.enum(["normal", "high", "low"]).parse(value))}
+          />
+        </div>
+      </div>
+      <div className="space-y-2">
+        <label htmlFor="task-notes" className="text-xs font-medium text-muted-foreground">
+          Notes
+        </label>
+        <Textarea
+          id="task-notes"
+          aria-label="Task notes"
+          value={notes}
+          onChange={(event) => setNotes(event.target.value)}
+          placeholder="Optional context or a next step"
+          maxLength={20_000}
+        />
+      </div>
+      {(error || create.error || update.error) && (
+        <p role="alert" className="text-sm text-destructive">
+          {error || create.error?.message || update.error?.message}
+        </p>
+      )}
+      <DialogFooter>
+        <Button type="button" variant="outline" onClick={close} disabled={pending}>
+          Cancel
+        </Button>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving…" : task ? "Save task" : "Create task"}
+        </Button>
+      </DialogFooter>
+    </form>
+  );
+}
+
+export function TaskDialog({ task }: { task?: AppTask }) {
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Dialog open={open} onOpenChange={setOpen}>
+      <DialogTrigger asChild>
+        <Button
+          type="button"
+          variant={task ? "ghost" : "default"}
+          size={task ? "sm" : "default"}
+          aria-label={task ? `Edit task: ${task.title}` : "New task"}
+        >
+          {task ? "Edit" : "+ New task"}
+        </Button>
+      </DialogTrigger>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{task ? "Edit task" : "New task"}</DialogTitle>
+          <DialogDescription>
+            {task
+              ? "Update the next action and save your changes."
+              : "Add a next action to your workspace."}
+          </DialogDescription>
+        </DialogHeader>
+        {open && <TaskForm task={task} close={() => setOpen(false)} />}
+      </DialogContent>
+    </Dialog>
+  );
+}

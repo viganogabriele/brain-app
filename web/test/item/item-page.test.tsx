@@ -223,7 +223,9 @@ describe("item page", () => {
     const { container } = setup();
     await screen.findByRole("heading", { name: item.title });
     const properties = screen.getByRole("region", { name: "Properties" });
-    expect(properties.querySelector("details")?.open).toBe(false);
+    expect(
+      within(properties).getByRole("button", { name: "Properties" }).getAttribute("aria-expanded"),
+    ).toBe("false");
     fireEvent.click(within(properties).getByText("Properties"));
     await waitFor(() =>
       expect([...properties.querySelectorAll("dt")].map((node) => node.textContent)).toEqual([
@@ -242,7 +244,7 @@ describe("item page", () => {
       within(properties).getByRole("switch", { name: "read" }).getAttribute("aria-checked"),
     ).toBe("true");
     expect(within(properties).getByText("4").classList.contains("font-mono")).toBe(true);
-    expect(within(properties).getByTitle("2026-10-19").textContent).toBe("1 day ago");
+    expect(within(properties).getByText("1 day ago").getAttribute("datetime")).toBe("2026-10-19");
     expect(within(properties).getByText("draft").getAttribute("data-slot")).toBe("badge");
     expect(within(properties).getByText("calm")).toBeTruthy();
     expect(within(properties).getByText("short")).toBeTruthy();
@@ -279,7 +281,9 @@ describe("item page", () => {
     expect(within(linked).getByLabelText("Incoming").textContent).toBe("←");
     expect(within(linked).getByText("ready")).toBeTruthy();
     const history = screen.getByRole("region", { name: "History" });
-    expect(history.querySelector("details")?.open).toBe(false);
+    expect(
+      within(history).getByRole("button", { name: "History" }).getAttribute("aria-expanded"),
+    ).toBe("false");
     fireEvent.click(within(history).getByText("History"));
     expect(within(history).getByText("app")).toBeTruthy();
     expect(within(history).getByText("Update book")).toBeTruthy();

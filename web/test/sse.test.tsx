@@ -62,17 +62,18 @@ describe("SSE", () => {
     );
     expect(invalidate).toHaveBeenCalledTimes(1);
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 5 })));
-    expect(invalidate).toHaveBeenCalledTimes(1);
-    act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 6 })));
     expect(invalidate).toHaveBeenCalledTimes(2);
+    expect(invalidate).toHaveBeenLastCalledWith({ queryKey: ["tasks"] });
+    act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 6 })));
+    expect(invalidate).toHaveBeenCalledTimes(4);
   });
 
   it("compares the initial hello with the meta version", () => {
     const { source, invalidate } = setup();
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 4 })));
-    expect(invalidate).not.toHaveBeenCalled();
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["tasks"] });
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 7 })));
-    expect(invalidate).toHaveBeenCalledTimes(1);
+    expect(invalidate).toHaveBeenCalledTimes(3);
   });
 
   it("updates meta sync without invalidating", () => {

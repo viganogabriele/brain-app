@@ -97,7 +97,13 @@ export function useChatEvents() {
   const { isPrivate } = usePrivateMode();
 
   useServerEvents((event) => {
-    if (event.type === "hello" || event.type === "index" || event.type === "sync") return;
+    if (
+      event.type === "tasks" ||
+      event.type === "hello" ||
+      event.type === "index" ||
+      event.type === "sync"
+    )
+      return;
 
     const threadId =
       event.type === "message"

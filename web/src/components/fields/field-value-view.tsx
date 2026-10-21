@@ -9,6 +9,8 @@ import { Link } from "@tanstack/react-router";
 
 import { isPlaceholder } from "../collection/presentation.ts";
 import { relativeAge } from "../../lib/format.ts";
+import { Hint } from "../ui/hint.tsx";
+import { Checkbox } from "../ui/checkbox.tsx";
 import { Badge } from "../ui/badge.tsx";
 
 export function isNumber(value: FieldValue | undefined): value is number {
@@ -80,7 +82,7 @@ function LinkedText({
             ) : (
               <span
                 className="text-destructive underline decoration-dotted"
-                title="Unresolved link"
+                aria-label="Unresolved link"
               >
                 {link.alias ?? link.target}
               </span>
@@ -117,14 +119,14 @@ export function FieldValueView({
     const text = fieldText(value);
 
     return (
-      <time dateTime={text} title={text}>
-        {relativeAge(text, today)}
-      </time>
+      <Hint text={text}>
+        <time dateTime={text}>{relativeAge(text, today)}</time>
+      </Hint>
     );
   }
 
   if (field.type === "boolean") {
-    return <input type="checkbox" aria-label={field.name} checked={value === true} disabled />;
+    return <Checkbox aria-label={field.name} checked={value === true} disabled />;
   }
 
   if (field.type === "link") {
@@ -158,7 +160,6 @@ export function FieldValueView({
         href={value}
         target="_blank"
         rel="noreferrer"
-        title={value}
         aria-label={`URL: ${value}`}
       >
         {displayUrl(value)}
@@ -191,7 +192,6 @@ export function FieldValueView({
   return (
     <span
       className={`${field.type === "text" ? "line-clamp-3 break-words" : ""} ${field.type === "number" ? "font-mono tabular-nums" : ""}`}
-      title={field.type === "text" ? String(value) : undefined}
       aria-label={field.type === "text" ? String(value) : undefined}
     >
       <LinkedText text={String(value)} targets={targets} />

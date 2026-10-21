@@ -1,4 +1,4 @@
-import { TodaySchema } from "@brain/shared";
+import { AppTaskSchema, TodaySchema } from "@brain/shared";
 import { cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
@@ -24,19 +24,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("groups overdue days first, prefills Ask, and enables task, quick add, and undo controls", async () => {
+it("separates app tasks from upcoming events, opens message drafts and exposes recent undo", async () => {
   const first = items[0];
-  const second = items[1];
 
-  if (!first || !second) throw new Error("Missing fixture items");
+  if (!first) throw new Error("Missing fixture item");
 
   const data = TodaySchema.parse({
     ...today,
-    quickAddCollection: collection.name,
     agenda: [
       { item: first, field: "when", day: "2026-10-21", overdue: false, done: false },
-      { item: second, field: "when", day: "2026-10-19", overdue: true, done: false },
-      { item: first, field: "when", day: "2026-10-20", overdue: false, done: false },
+      {
+        item: { ...first, collection: "legacy-tasks", title: "Legacy task date" },
+        field: "when",
+        day: "2026-10-20",
+        overdue: false,
+        done: false,
+      },
     ],
     stale: [{ item: first, field: "when", date: "2026-06-20", ageDays: 122 }],
     recent: [
@@ -46,70 +49,79 @@ it("groups overdue days first, prefills Ask, and enables task, quick add, and un
         date: "2026-10-19T09:00:00Z",
         origin: "app",
         subject: "Adjust a caption",
-        files: [first.path, "notes/one.md", "notes/two.md", "notes/three.md", "notes/four.md"],
+        files: [first.path],
         undoable: true,
       },
     ],
   });
 
+  const task = AppTaskSchema.parse({
+    id: "task-1",
+    title: "Internal follow-up",
+    notes: "",
+    due: "2026-10-19",
+    priority: "high",
+    done: false,
+    version: 1,
+    sourcePath: null,
+    createdAt: "2026-10-19T12:00:00Z",
+    updatedAt: "2026-10-19T12:00:00Z",
+  });
+
   const fetcher = vi.fn<typeof fetch>(async (input) => {
     if (input === "/api/today") return Response.json(data);
+
+    if (input === "/api/tasks") return Response.json([task]);
 
     if (input === "/api/meta")
       return Response.json({
         ...metaFixture,
-        collections: [{ ...collection, doneField: "checked" }],
+        collections: [collection, { ...collection, name: "legacy-tasks", doneField: "checked" }],
       });
 
     return fetchFixture(input);
   });
 
   setup("/", fetcher);
-  expect(await screen.findByRole("heading", { name: "Today" })).toBeTruthy();
-  expect(await screen.findByText("Tuesday, October 20, 2026")).toBeTruthy();
-  const agenda = await screen.findByRole("region", { name: "Due and upcoming" });
+  expect(await screen.findByText("Tuesday, 20 October 2026")).toBeTruthy();
+  const focus = await screen.findByRole("region", { name: "Your focus" });
   expect(
-    within(agenda)
-      .getAllByRole("heading", { level: 3 })
-      .map((heading) => heading.textContent),
-  ).toEqual(["Overdue · Mon 19 Oct", "Today", "Tomorrow"]);
-  expect(
-    within(agenda)
-      .getAllByRole("checkbox")
-      .every((checkbox) => !checkbox.hasAttribute("disabled")),
-  ).toBe(true);
+    await within(focus).findByRole("checkbox", { name: "Complete: Internal follow-up" }),
+  ).toBeTruthy();
+  expect(within(focus).getByText("High priority")).toBeTruthy();
   expect(screen.getByRole("textbox", { name: "Quick add" }).hasAttribute("disabled")).toBe(false);
-  expect(screen.getByRole("link", { name: "2 problems" }).getAttribute("href")).toBe("/problems");
-  const stale = screen.getByRole("region", { name: "Getting stale" });
-  expect(within(stale).getByText("4 months ago")).toBeTruthy();
-  fireEvent.click(within(stale).getByRole("button", { name: "Ask" }));
+  const events = screen.getByRole("region", { name: "Upcoming events" });
+  expect(within(events).getByRole("heading", { name: "Tomorrow" })).toBeTruthy();
+  expect(within(events).getByRole("link", { name: /Alpha/ })).toBeTruthy();
+  expect(screen.queryByText("Legacy task date")).toBeNull();
+  const stale = screen.getByRole("region", { name: "Reconnect" });
+  expect(within(stale).getByText("Last connected 4 months ago")).toBeTruthy();
+  fireEvent.click(within(stale).getByRole("button", { name: "Draft message" }));
   expect(screen.getByRole("textbox", { name: "Draft" }).textContent).toBe(
     "Draft a message to [[alpha]]",
   );
   expect(screen.getByRole("list", { name: "Attachments" }).textContent).toBe(first.path);
-  const changes = screen.getByRole("region", { name: "Recent changes" });
-  fireEvent.click(within(changes).getByText("Recent changes"));
-  expect(within(changes).getByText("app")).toBeTruthy();
-  expect(within(changes).getByText("Adjust a caption")).toBeTruthy();
-  const filesDisclosure = within(changes).getByText("5 files");
-  expect(filesDisclosure.closest("details")?.open).toBe(false);
-  fireEvent.click(filesDisclosure);
-  expect(filesDisclosure.closest("details")?.open).toBe(true);
-  expect(within(changes).getByText(first.path).closest("details")?.className).toContain(
-    "font-mono",
+  const activity = screen.getByRole("region", { name: "Workspace activity" });
+  expect(within(activity).getByText("Adjust a caption")).toBeTruthy();
+  expect(within(activity).getByRole("link", { name: "2 to review" }).getAttribute("href")).toBe(
+    "/problems",
   );
   expect(
-    within(changes).getByRole("button", { name: "Undo Adjust a caption" }).hasAttribute("disabled"),
+    within(activity)
+      .getByRole("button", { name: "Undo Adjust a caption" })
+      .hasAttribute("disabled"),
   ).toBe(false);
   expect(fetcher.mock.calls.every(([, init]) => !init?.method || init.method === "GET")).toBe(true);
 });
 
-it("omits quick add without a configured collection and requests the full month", async () => {
+it("always offers task creation and keeps the full-month calendar behind a custom disclosure", async () => {
   const fetcher = vi.fn<typeof fetch>(async (input) => fetchFixture(input));
   setup("/", fetcher);
-  await screen.findByRole("region", { name: "Due and upcoming" });
-  expect(screen.queryByRole("textbox", { name: "Quick add" })).toBeNull();
-  fireEvent.click(screen.getByText("Calendar", { selector: "summary" }));
+  await screen.findByRole("region", { name: "Your focus" });
+  expect(screen.getByRole("textbox", { name: "Quick add" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "New task" })).toBeTruthy();
+  expect(screen.queryByRole("heading", { name: "October 2026" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
   expect(await screen.findByRole("heading", { name: "October 2026" })).toBeTruthy();
   expect(
     fetcher.mock.calls.some(([input]) =>

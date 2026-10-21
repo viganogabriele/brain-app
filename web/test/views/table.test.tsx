@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
+import { chooseOption } from "../choose-option.ts";
 import { CollectionTable } from "../../src/components/collection/collection-table.tsx";
 import { mediaAt, TestResizeObserver } from "../fixtures.ts";
 import { collection, items, mount, FakeEventSource, requestPath, setup } from "./fixtures.tsx";
@@ -47,32 +48,28 @@ it("renders compact columns and sorts with empty values last", async () => {
   await waitFor(() => expect(order()).toEqual(["Alpha", "Beta", "Delta", "Gamma"]));
 });
 
-it("searches field values and filters any field, preserving filters in the URL", async () => {
+it("searches field values and filters by declared choices, preserving filters in the URL", async () => {
   const { router } = setup("/c/shelves");
   const table = await screen.findByRole("table");
-  fireEvent.change(screen.getByRole("textbox", { name: "Search collection" }), {
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search collection" }), {
     target: { value: "odd" },
   });
   expect(within(table).getAllByRole("row")).toHaveLength(2);
   expect(within(table).getByRole("link").textContent).toBe("Gamma");
-  fireEvent.change(screen.getByRole("textbox", { name: "Search collection" }), {
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search collection" }), {
     target: { value: "" },
   });
   expect(
     screen.getByRole("button", { name: "Filter and sort" }).getAttribute("aria-expanded"),
   ).toBe("false");
   fireEvent.click(screen.getByRole("button", { name: "Filter and sort" }));
-  fireEvent.change(screen.getByRole("combobox", { name: "Filter field" }), {
-    target: { value: "score" },
-  });
-  fireEvent.change(await screen.findByRole("textbox", { name: "Filter value" }), {
-    target: { value: "12" },
-  });
+  await chooseOption("Filter field", "Phase");
+  await chooseOption("Filter value", "Second");
   await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(2));
   expect(within(table).getByRole("link").textContent).toBe("Beta");
-  expect(router.state.location.search).toMatchObject({ filter: "score", value: "12" });
+  expect(router.state.location.search).toMatchObject({ filter: "phase", value: "Second" });
   fireEvent.click(screen.getByRole("button", { name: "Filter and sort" }));
-  expect(screen.queryByRole("textbox", { name: "Filter value" })).toBeNull();
+  expect(screen.queryByRole("combobox", { name: "Filter value" })).toBeNull();
   expect(within(table).getAllByRole("row")).toHaveLength(2);
   fireEvent.click(screen.getByRole("button", { name: "Filter and sort" }));
   fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));

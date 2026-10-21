@@ -123,8 +123,11 @@ The app does not replace it; it only adds the few rules of §4.3. Reusable promp
 weekly review) live in the vault too, as agent skills or sections of `AGENTS.md`, never in the app.
 
 ### 2.5 Tasks
-Tasks are a collection like any other (`tasks/<slug>.md`, fields `title`, `due`, `done`, `related`), so the
-agent, the dashboard and any editor see the same tasks. The app has no task-specific storage.
+Tasks are application-owned records in `DATA_PATH/app.db`. They have a title, notes, due date,
+priority, completion state and a revision for conflict detection. Tasks and Today create and update
+these records through `/api/tasks`; they do not write Markdown or create git commits. Existing visible
+task collections are imported once without deleting their source files. Vault files remain the source
+of truth for notes and other collection items. Backups must include the application database.
 
 ---
 

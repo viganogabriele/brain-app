@@ -1,44 +1,42 @@
 import "./today.css";
-
 import type { Collection, Today } from "@brain/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
+import { ArrowUpRight, CalendarDays, CheckCheck, ListChecks, Users } from "lucide-react";
 import { useState, type FormEvent } from "react";
-import { toast } from "sonner";
-
 import { useChatDock } from "../../lib/chat-dock.tsx";
-import { collectionDotClass } from "../../lib/collections.ts";
 import { formatDay, relativeAge } from "../../lib/format.ts";
-import { useCreateItem } from "../../lib/ops.ts";
+import { useTasks, useCreateTask } from "../../lib/tasks.ts";
 import { useAgenda } from "../../lib/queries.ts";
 import { MonthCalendar, monthBounds } from "../collection/calendar.tsx";
-import { ItemTitle } from "../collection/item-card.tsx";
 import { ReadState } from "../collection/read-state.tsx";
-import { TaskCheckbox } from "../edit/task-checkbox.tsx";
-import { UndoButton } from "../edit/undo-button.tsx";
+import { TaskList } from "../tasks/task-list.tsx";
+import { TaskDialog } from "../tasks/task-dialog.tsx";
 import { PageHeader } from "../ui/page-header.tsx";
 import { Button } from "../ui/button.tsx";
-import { Badge } from "../ui/badge.tsx";
+import { Input } from "../ui/input.tsx";
+import { Disclosure } from "../ui/disclosure.tsx";
+import { UndoButton } from "../edit/undo-button.tsx";
 
 function TodayCalendar({ today, collections }: { today: string; collections: Collection[] }) {
   const [month, setMonth] = useState(today);
   const { first, last } = monthBounds(month);
   const query = useAgenda(first, last);
 
+  const entries =
+    query.data?.filter(
+      (entry) =>
+        !collections.find((collection) => collection.name === entry.item.collection)?.doneField,
+    ) ?? [];
+
   return (
-    <div className="min-w-0">
-      <ReadState
-        pending={query.isPending}
-        error={query.error}
-        retry={() => {
-          void query.refetch();
-        }}
-      />
+    <div className="min-w-0 pt-4">
+      <ReadState pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
       {query.data && (
         <MonthCalendar
           month={month}
           onMonth={setMonth}
           today={today}
-          entries={query.data}
+          entries={entries}
           collections={collections}
         />
       )}
@@ -46,254 +44,271 @@ function TodayCalendar({ today, collections }: { today: string; collections: Col
   );
 }
 
-export function QuickAdd({
-  collection,
-  onOpen,
-}: {
-  collection: Collection;
-  onOpen: (path: string) => void;
-}) {
+export function QuickAdd() {
   const [title, setTitle] = useState("");
-  const create = useCreateItem();
-  const titleField = collection.titleField ?? "title";
+  const create = useCreateTask();
 
   function submit(event: FormEvent) {
     event.preventDefault();
 
-    const text = title.trim();
-
-    if (text === "" || create.isPending) return;
-
+    if (!title.trim() || create.isPending) return;
     create.mutate(
-      { collection: collection.name, fields: { [titleField]: text } },
-      {
-        onSuccess: (result) => {
-          setTitle("");
-          const path = result.path;
-
-          toast.success(`Added ${text}`, {
-            action: path
-              ? {
-                  label: "Open",
-                  onClick: () => onOpen(path),
-                }
-              : undefined,
-          });
-        },
-      },
+      { title: title.trim(), notes: "", due: null, priority: "normal" },
+      { onSuccess: () => setTitle("") },
     );
   }
 
   return (
-    <form className="flex items-center gap-2" onSubmit={submit}>
-      <input
-        type="text"
-        className="app-control w-full"
+    <form className="flex items-center gap-3" onSubmit={submit}>
+      <Input
         aria-label="Quick add"
-        aria-busy={create.isPending}
         placeholder="Add a task…"
         value={title}
         onChange={(event) => setTitle(event.target.value)}
+        disabled={create.isPending}
+        maxLength={500}
       />
-      <Button variant="outline" type="submit" disabled={create.isPending || title.trim() === ""}>
-        Add
+      <Button type="submit" variant="outline" disabled={create.isPending || !title.trim()}>
+        {create.isPending ? "Adding…" : "Add"}
       </Button>
     </form>
   );
 }
 
 export function TodayView({ data, collections }: { data: Today; collections: Collection[] }) {
+  const tasks = useTasks();
   const chat = useChatDock();
   const navigate = useNavigate();
+  const [showAll, setShowAll] = useState(false);
+  const open = tasks.data?.filter((task) => !task.done) ?? [];
+  const due = open.filter((task) => task.due && task.due <= data.today);
+  const visible = showAll ? open : due;
 
-  const entries = data.agenda
-    .filter((entry) => !entry.done)
-    .toSorted((a, b) => Number(b.overdue) - Number(a.overdue) || a.day.localeCompare(b.day));
+  const upcoming = data.agenda.filter(
+    (entry) =>
+      !collections.find((collection) => collection.name === entry.item.collection)?.doneField &&
+      !entry.done &&
+      entry.day >= data.today,
+  );
 
-  const days = [...new Set(entries.map((entry) => entry.day))];
-  const quickAdd = collections.find((candidate) => candidate.name === data.quickAddCollection);
+  const days = [...new Set(upcoming.map((entry) => entry.day))];
 
-  const dateLabel = new Intl.DateTimeFormat("en-US", {
+  const dateLabel = new Intl.DateTimeFormat("en-GB", {
     weekday: "long",
-    month: "long",
     day: "numeric",
+    month: "long",
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(`${data.today}T12:00:00Z`));
 
   return (
     <div data-today-page className="page-content">
-      <PageHeader title="Today" description={dateLabel} />
+      <PageHeader title="Today" description={dateLabel}>
+        <TaskDialog />
+      </PageHeader>
+      <div className="today-summary">
+        <div>
+          <ListChecks aria-hidden="true" className="size-4 text-primary" />
+          <strong>{due.length}</strong>
+          <span>Due now</span>
+        </div>
+        <div>
+          <CalendarDays aria-hidden="true" className="size-4 text-primary" />
+          <strong>{upcoming.length}</strong>
+          <span>Upcoming</span>
+        </div>
+        <div>
+          <Users aria-hidden="true" className="size-4 text-primary" />
+          <strong>{data.stale.length}</strong>
+          <span>To reconnect</span>
+        </div>
+      </div>
       <div data-today-overview>
-        <section
-          aria-label="Due and upcoming"
-          className="min-w-0 space-y-4 rounded-lg border bg-card p-4"
-        >
-          <h2 className="panel-heading">
-            Due and upcoming{" "}
-            <span className="font-mono text-muted-foreground">{entries.length}</span>
-          </h2>
-          {days.map((day) => (
-            <section key={day} aria-label={day}>
-              <h3
-                className={
-                  day < data.today
-                    ? "text-sm font-semibold text-warning"
-                    : "text-sm font-semibold text-subtle-foreground"
-                }
-              >
-                {day < data.today
-                  ? `Overdue · ${formatDay(day, data.today)}`
-                  : formatDay(day, data.today)}
-              </h3>
-              <ul>
-                {entries.flatMap((entry) => {
-                  if (entry.day !== day) return [];
-
-                  const collection = collections.find(
-                    (candidate) => candidate.name === entry.item.collection,
-                  );
-
-                  return [
-                    <li
-                      key={`${entry.item.path}:${entry.field}`}
-                      className="flex min-h-11 items-center gap-2.5 border-b border-border/60 py-2 last:border-0"
-                    >
-                      {collection?.doneField && (
-                        <TaskCheckbox
-                          item={entry.item}
-                          field={collection.doneField}
-                          checked={entry.done}
-                          label={`Done: ${entry.item.title}`}
-                        />
-                      )}
-                      <span
-                        aria-hidden="true"
-                        className={`size-2 shrink-0 rounded-full ${collectionDotClass[collection?.color ?? "white"]}`}
-                      />
-                      <div>
-                        <ItemTitle item={entry.item} />
-                        <p className="text-xs text-muted-foreground">{collection?.label}</p>
-                      </div>
-                    </li>,
-                  ];
-                })}
-              </ul>
-            </section>
-          ))}
-          {entries.length === 0 && (
-            <p className="text-sm text-muted-foreground">Nothing due or upcoming.</p>
+        <section aria-label="Your focus" className="today-panel">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">Next actions</p>
+              <h2 className="text-lg font-semibold">Your focus</h2>
+            </div>
+            <div className="segmented-control">
+              <Button variant="ghost" aria-pressed={!showAll} onClick={() => setShowAll(false)}>
+                Due now
+              </Button>
+              <Button variant="ghost" aria-pressed={showAll} onClick={() => setShowAll(true)}>
+                All open
+              </Button>
+            </div>
+          </div>
+          <ReadState
+            pending={tasks.isPending}
+            error={tasks.error}
+            retry={() => void tasks.refetch()}
+          />
+          {visible.length ? (
+            <TaskList tasks={visible.slice(0, 8)} today={data.today} />
+          ) : (
+            !tasks.isPending &&
+            !tasks.isError && (
+              <div className="focus-empty">
+                <CheckCheck aria-hidden="true" className="size-6 text-primary" />
+                <div>
+                  <p className="font-medium">
+                    {showAll ? "No open tasks" : "Nothing due right now"}
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {showAll
+                      ? "Add a next action when you need one."
+                      : "Choose a task or make room for what’s next."}
+                  </p>
+                </div>
+              </div>
+            )
           )}
-          {quickAdd && (
-            <QuickAdd
-              collection={quickAdd}
-              onOpen={(path) => void navigate({ to: "/items/$", params: { _splat: path } })}
-            />
+          <QuickAdd />
+          {open.length > 0 && (
+            <Button asChild variant="ghost">
+              <Link to="/tasks">
+                View all tasks
+                <ArrowUpRight aria-hidden="true" />
+              </Link>
+            </Button>
           )}
         </section>
-        <aside className="min-w-0 space-y-2.5">
-          <section aria-label="Getting stale" className="space-y-3 rounded-lg border bg-card p-4">
-            <h2 className="panel-heading">Getting stale</h2>
-            <ul>
-              {data.stale
-                .toSorted((a, b) => b.ageDays - a.ageDays)
-                .slice(0, 5)
-                .map((entry) => (
-                  <li
-                    key={`${entry.item.path}:${entry.field}`}
-                    className="flex items-center justify-between gap-2 border-b border-border/60 py-2 last:border-0"
-                  >
-                    <div>
-                      <ItemTitle item={entry.item} />
-                      <p className="text-sm text-muted-foreground">
-                        <time dateTime={entry.date} title={entry.date}>
-                          {relativeAge(entry.date, data.today)}
-                        </time>
-                      </p>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      type="button"
-                      onClick={() =>
-                        chat.prefill(`Draft a message to [[${entry.item.slug}]]`, [entry.item.path])
-                      }
-                    >
-                      Ask
-                    </Button>
-                  </li>
-                ))}
-            </ul>
-            {data.stale.length === 0 && (
-              <p className="text-sm text-muted-foreground">Nothing getting stale.</p>
-            )}
-          </section>
-          <section className="flex items-center justify-between gap-4 rounded-lg border bg-card p-4">
+        <section aria-label="Upcoming events" className="today-panel">
+          <div className="section-heading">
             <div>
-              <h2 className="text-sm font-medium">Vault health</h2>
-              <p className="text-sm text-muted-foreground">Problems to review</p>
+              <p className="eyebrow">On your calendar</p>
+              <h2 className="text-lg font-semibold">Coming up</h2>
             </div>
-            <Link
-              to="/problems"
-              aria-label={`${data.problemCount} problems`}
-              className={`inline-flex min-h-11 items-center font-mono text-3xl hover:underline ${data.problemCount > 0 ? "text-warning" : "text-primary"}`}
-            >
-              {data.problemCount}
-            </Link>
-          </section>
-        </aside>
+            <CalendarDays aria-hidden="true" className="size-5 text-muted-foreground" />
+          </div>
+          {days.length ? (
+            days.slice(0, 5).map((day) => (
+              <div key={day} className="space-y-3">
+                <h3 className="text-xs font-medium text-muted-foreground">
+                  {formatDay(day, data.today)}
+                </h3>
+                <ul className="space-y-2">
+                  {upcoming.flatMap((entry) =>
+                    entry.day === day
+                      ? [
+                          <li key={`${entry.item.path}:${entry.field}`}>
+                            <Link
+                              className="upcoming-row"
+                              to="/items/$"
+                              params={{ _splat: entry.item.path }}
+                            >
+                              <span className="min-w-0">
+                                <span className="block break-words font-medium">
+                                  {entry.item.title}
+                                </span>
+                                <span className="mt-1 block text-xs text-muted-foreground">
+                                  {
+                                    collections.find(
+                                      (collection) => collection.name === entry.item.collection,
+                                    )?.label
+                                  }
+                                </span>
+                              </span>
+                              <ArrowUpRight aria-hidden="true" className="size-4 shrink-0" />
+                            </Link>
+                          </li>,
+                        ]
+                      : [],
+                  )}
+                </ul>
+              </div>
+            ))
+          ) : (
+            <p className="py-5 text-sm text-muted-foreground">
+              No upcoming dates. Your calendar is clear.
+            </p>
+          )}
+        </section>
       </div>
-      <section aria-label="Recent changes" className="space-y-3 rounded-lg border bg-card p-4">
-        <details>
-          <summary className="app-disclosure w-full">Recent changes</summary>
-          <ul className="divide-y">
-            {data.recent.slice(0, 10).map((commit) => (
-              <li key={commit.hash} className="min-w-0 space-y-1 py-3 first:pt-0 last:pb-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge variant="secondary">{commit.origin}</Badge>
-                  <span className="min-w-0 break-words text-sm">{commit.subject}</span>
-                </div>
-                {commit.files.length > 4 ? (
-                  <details className="break-all font-mono text-xs text-muted-foreground">
-                    <summary className="min-h-11 cursor-pointer py-3">
-                      {commit.files.length} files
-                    </summary>
-                    <ul className="space-y-1">
-                      {commit.files.map((file) => (
-                        <li key={file}>{file}</li>
-                      ))}
-                    </ul>
-                  </details>
-                ) : (
-                  <ul className="break-all font-mono text-xs text-muted-foreground">
-                    {commit.files.map((file) => (
-                      <li key={file}>{file}</li>
-                    ))}
-                  </ul>
-                )}
-                <div className="flex items-center justify-between">
-                  <time
-                    dateTime={commit.date}
-                    title={commit.date}
-                    className="text-sm text-muted-foreground"
+      <div data-today-secondary>
+        <section className="today-panel" aria-label="Reconnect">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">Keep in touch</p>
+              <h2 className="text-lg font-semibold">Reconnect</h2>
+            </div>
+            <Users aria-hidden="true" className="size-5 text-muted-foreground" />
+          </div>
+          {data.stale.length ? (
+            <ul className="divide-y">
+              {data.stale.slice(0, 4).map((entry) => (
+                <li
+                  key={`${entry.item.path}:${entry.field}`}
+                  className="flex min-w-0 items-center justify-between gap-4 py-3"
+                >
+                  <div className="min-w-0">
+                    <Link
+                      className="block break-words font-medium hover:text-primary"
+                      to="/items/$"
+                      params={{ _splat: entry.item.path }}
+                    >
+                      {entry.item.title}
+                    </Link>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      Last connected {relativeAge(entry.date, data.today).toLowerCase()}
+                    </p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      chat.prefill(`Draft a message to [[${entry.item.slug}]]`, [entry.item.path]);
+                      chat.open();
+
+                      if (window.matchMedia?.("(max-width:767px)").matches)
+                        void navigate({ to: "/chat" });
+                    }}
                   >
+                    Draft message
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">No follow-ups waiting.</p>
+          )}
+        </section>
+        <section className="today-panel" aria-label="Workspace activity">
+          <div className="section-heading">
+            <div>
+              <p className="eyebrow">Workspace</p>
+              <h2 className="text-lg font-semibold">Recent activity</h2>
+            </div>
+            <Link className="text-sm text-muted-foreground hover:text-foreground" to="/problems">
+              {data.problemCount} to review
+            </Link>
+          </div>
+          <ul className="space-y-4">
+            {data.recent.slice(0, 3).map((commit) => (
+              <li key={commit.hash} className="flex min-w-0 items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="break-words text-sm">{commit.subject}</p>
+                  <time dateTime={commit.date} className="mt-1 block text-xs text-muted-foreground">
                     {relativeAge(commit.date.slice(0, 10), data.today)}
                   </time>
-                  {commit.undoable && (
-                    <UndoButton commit={commit.hash} label={`Undo ${commit.subject}`} />
-                  )}
                 </div>
+                {commit.undoable && (
+                  <UndoButton commit={commit.hash} label={`Undo ${commit.subject}`} />
+                )}
               </li>
             ))}
           </ul>
-          {data.recent.length === 0 && (
+          {!data.recent.length && (
             <p className="text-sm text-muted-foreground">No recent changes.</p>
           )}
-        </details>
-      </section>
-      <details className="min-w-0 rounded-lg border p-4">
-        <summary className="app-disclosure w-full">Calendar</summary>
-        <TodayCalendar today={data.today} collections={collections} />
-      </details>
+        </section>
+      </div>
+      <div className="rounded-lg border bg-card p-4">
+        <Disclosure title="Calendar">
+          <TodayCalendar today={data.today} collections={collections} />
+        </Disclosure>
+      </div>
     </div>
   );
 }

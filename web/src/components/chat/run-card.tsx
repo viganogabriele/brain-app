@@ -1,3 +1,4 @@
+import { Disclosure } from "../ui/disclosure.tsx";
 import type { Run, ToolKind, ToolStep } from "@brain/shared";
 import { LoaderCircle } from "lucide-react";
 import { useState } from "react";
@@ -24,16 +25,21 @@ export function ToolTrace({ steps }: { steps: ToolStep[] }) {
     .join(", ");
 
   return (
-    <details className="text-sm text-muted-foreground">
-      <summary className="min-h-11 cursor-pointer rounded-md py-3 focus-visible:outline-ring">
-        {steps.length} steps · {summary}
-      </summary>
-      <ol className="space-y-2 border-l pl-4 font-mono">
-        {steps.map((step) => (
-          <li key={step.id}>{step.summary}</li>
-        ))}
-      </ol>
-    </details>
+    <div className="text-sm text-muted-foreground">
+      <Disclosure
+        title={
+          <>
+            {steps.length} steps · {summary}
+          </>
+        }
+      >
+        <ol className="space-y-2 border-l pl-4 font-mono">
+          {steps.map((step) => (
+            <li key={step.id}>{step.summary}</li>
+          ))}
+        </ol>
+      </Disclosure>
+    </div>
   );
 }
 

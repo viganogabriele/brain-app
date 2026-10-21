@@ -32,10 +32,10 @@ it("renders every field type, exact dates, resolved titles, lists and raw YAML",
 
   expect(await screen.findByText("Plain text")).toBeTruthy();
   expect(screen.getByText("42")).toBeTruthy();
-  expect(screen.getByText("2 days ago").getAttribute("title")).toBe("2026-10-18");
+  expect(screen.getByText("2 days ago").getAttribute("datetime")).toBe("2026-10-18");
   expect(screen.getByText("Second").getAttribute("data-slot")).toBe("badge");
   expect(screen.getByRole("checkbox").hasAttribute("disabled")).toBe(true);
-  expect(screen.getByRole("checkbox").getAttribute("checked")).not.toBeNull();
+  expect(screen.getByRole("checkbox").getAttribute("aria-checked")).toBe("true");
   expect(screen.getByRole("link", { name: "Target title" }).getAttribute("href")).toBe(
     "/items/shelves/alpha.md",
   );
@@ -82,6 +82,8 @@ it("resolves wikilinks inside mixed text and list values while preserving plain 
   expect(container.textContent).toBe(
     "Before Alpha title and Alias after missing.With Alpha titlePlain *text*Scalar Alpha title",
   );
-  expect(screen.getByTitle("Unresolved link").classList.contains("text-destructive")).toBe(true);
+  expect(screen.getByLabelText("Unresolved link").classList.contains("text-destructive")).toBe(
+    true,
+  );
   expect(container.querySelector("em")).toBeNull();
 });

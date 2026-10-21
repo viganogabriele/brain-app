@@ -1,41 +1,30 @@
 import "./collection.css";
-
-import { Search, SlidersHorizontal } from "lucide-react";
-import type { Collection } from "@brain/shared";
-import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic";
+import { daysBetween, lastDay, parseVaultDate, type Collection } from "@brain/shared";
+import { SlidersHorizontal } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-
-import { collectionTextClass } from "../../lib/collections.ts";
 import { useCollectionItems, useGraph } from "../../lib/queries.ts";
-import {
-  Sheet,
-  SheetContent,
-  SheetClose,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "../ui/sheet.tsx";
 import { Button } from "../ui/button.tsx";
+import { Input } from "../ui/input.tsx";
+import { SelectField } from "../ui/select-field.tsx";
 import { PageHeader } from "../ui/page-header.tsx";
 import { NewItemDialog } from "../edit/new-item-dialog.tsx";
+import { fieldText } from "../fields/field-value-view.tsx";
 import { CollectionCalendar } from "./calendar.tsx";
 import { CollectionBoard } from "./collection-board.tsx";
 import { CollectionOverview } from "./collection-overview.tsx";
+import { CollectionTable } from "./collection-table.tsx";
 import {
   collectionDescription,
+  fieldLabel,
   isEventCollection,
+  isPeople,
+  isPlaceholder,
   isPublication,
   visibleFields,
 } from "./presentation.ts";
-import { CollectionTable } from "./collection-table.tsx";
 import { supportedViews, visibleItems, type CollectionSearch } from "./model.ts";
 import { ReadState } from "./read-state.tsx";
-
-function isIconName(name: string): name is IconName {
-  return iconNames.some((candidate) => candidate === name);
-}
 
 export function CollectionView({
   collection,
@@ -53,17 +42,9 @@ export function CollectionView({
   const graph = useGraph();
   const [text, setText] = useState("");
   const [controlsOpen, setControlsOpen] = useState(Boolean(search.filter));
-  const [taskStatus, setTaskStatus] = useState("open");
-  const allItems = query.data ?? [];
-
-  const items =
-    collection.doneField && taskStatus !== "all"
-      ? allItems.filter(
-          (item) =>
-            (item.fields[collection.doneField ?? ""] === true) === (taskStatus === "completed"),
-        )
-      : allItems;
-
+  const [contactScope, setContactScope] = useState("all");
+  const people = isPeople(collection);
+  const items = query.data ?? [];
   const views = supportedViews(collection, items);
 
   const selected =
@@ -74,99 +55,50 @@ export function CollectionView({
           (view.type === "board" ? view.groupBy : view.field) === search.field),
     ) ??
     views.find((view) => view.type === search.view) ??
-    collection.views[0];
-
-  const sort = search.sort ?? (selected?.type === "table" ? selected.sort : null) ?? "title";
-  const filtered = visibleItems(items, collection, search, text, sort);
-
-  const types = ["cards", ...new Set(views.map((view) => view.type))] as const;
+    views[0];
 
   const overview =
     search.view === "cards" ||
-    (!search.view && (isEventCollection(collection) || isPublication(collection)));
+    (!search.view && (people || isEventCollection(collection) || isPublication(collection)));
 
-  const searchControl = (
-    <input
-      type="text"
-      className="app-control w-full"
-      aria-label="Search collection"
-      placeholder="Search collection…"
-      value={text}
-      onChange={(event) => setText(event.target.value)}
-    />
+  const sort = search.sort ?? (selected?.type === "table" ? selected.sort : null) ?? "title";
+
+  const followUp = collection.fields.find(
+    (field) => field.type === "date" && field.staleAfterDays !== null,
   );
 
-  const secondaryControls = (
-    <>
-      {selected && selected.type !== "table" && (
-        <label className="flex min-w-0 flex-col gap-1.5 text-xs text-muted-foreground">
-          {selected.type === "board" ? "Group by" : "Date field"}
-          <select
-            className="app-control"
-            aria-label={selected.type === "board" ? "Group by" : "Date field"}
-            value={selected.type === "board" ? selected.groupBy : selected.field}
-            onChange={(event) => onSearch({ ...search, field: event.target.value })}
-          >
-            {views.flatMap((view) =>
-              view.type === selected.type
-                ? [
-                    <option key={view.type === "board" ? view.groupBy : view.field}>
-                      {view.type === "board" ? view.groupBy : view.field}
-                    </option>,
-                  ]
-                : [],
-            )}
-          </select>
-        </label>
-      )}
-      <label className="flex min-w-0 flex-col gap-1.5 text-xs text-muted-foreground">
-        Filter
-        <select
-          aria-label="Filter field"
-          className="app-control"
-          value={search.filter ?? ""}
-          onChange={(event) =>
-            onSearch({ ...search, filter: event.target.value || undefined, value: undefined })
-          }
-        >
-          <option value="">All fields</option>
-          {visibleFields(collection).map((field) => (
-            <option key={field.name}>{field.name}</option>
-          ))}
-        </select>
-      </label>
-      {search.filter && (
-        <input
-          type="text"
-          className="app-control w-full self-end"
-          aria-label="Filter value"
-          placeholder="Value…"
-          value={search.value ?? ""}
-          onChange={(event) => onSearch({ ...search, value: event.target.value })}
-        />
-      )}
-      <label className="flex min-w-0 flex-col gap-1.5 text-xs text-muted-foreground">
-        Sort
-        <select
-          aria-label="Sort"
-          className="app-control"
-          value={sort}
-          onChange={(event) => onSearch({ ...search, sort: event.target.value })}
-        >
-          {[...new Set(["title", ...visibleFields(collection).map((field) => field.name)])].flatMap(
-            (name) => [
-              <option key={name} value={name}>
-                {name} ↑
-              </option>,
-              <option key={`-${name}`} value={`-${name}`}>
-                {name} ↓
-              </option>,
-            ],
-          )}
-        </select>
-      </label>
-    </>
+  const summaries = visibleFields(collection).filter((field) =>
+    collection.summary.includes(field.name),
   );
+
+  const scoped = items.filter((item) => {
+    if (!people || contactScope === "all") return true;
+
+    if (contactScope === "incomplete")
+      return summaries.some(
+        (field) => !fieldText(item.fields[field.name]) || isPlaceholder(item.fields[field.name]),
+      );
+
+    if (!followUp) return false;
+    const date = parseVaultDate(fieldText(item.fields[followUp.name]));
+
+    return !date || daysBetween(lastDay(date), today) > (followUp.staleAfterDays ?? 90);
+  });
+
+  const filtered = visibleItems(scoped, collection, search, text, sort);
+  const types = ["cards", ...new Set(views.map((view) => view.type))] as const;
+
+  const filterFields = visibleFields(collection).filter(
+    (field) => ["enum", "link", "list"].includes(field.type) || field.name === search.filter,
+  );
+
+  const values = search.filter
+    ? [
+        ...new Set(
+          items.map((item) => fieldText(item.fields[search.filter ?? ""])).filter(Boolean),
+        ),
+      ].toSorted()
+    : [];
 
   return (
     <div className="page-content">
@@ -174,124 +106,162 @@ export function CollectionView({
         title={collection.label}
         count={collection.count}
         description={collectionDescription(collection)}
-        icon={
-          <DynamicIcon
-            aria-hidden="true"
-            name={isIconName(collection.icon) ? collection.icon : "folder"}
-            className={`size-5 ${collectionTextClass[collection.color]}`}
-          />
-        }
-      />
-      {collection.doneField && (
-        <div className="flex flex-wrap gap-2" aria-label="Task status">
-          {["open", "completed", "all"].map((status) => (
-            <button
-              key={status}
-              type="button"
-              className="app-disclosure aria-pressed:bg-accent aria-pressed:text-foreground"
-              aria-pressed={status === taskStatus}
-              onClick={() => setTaskStatus(status)}
-            >
-              {status.charAt(0).toUpperCase() + status.slice(1)}
-            </button>
-          ))}
-        </div>
-      )}
-      <div
-        className="flex min-w-0 flex-col gap-2.5"
-        role="toolbar"
-        aria-label="Collection controls"
       >
-        <div
-          data-ui="collection-primary-controls"
-          className="flex min-w-0 flex-wrap items-center gap-2.5"
-        >
-          <div
-            className="flex max-w-full overflow-x-auto rounded-md border bg-muted/50 p-0.5 md:gap-1"
-            aria-label="Views"
-          >
+        <NewItemDialog
+          collection={collection}
+          onCreated={(path) => void navigate({ to: "/items/$", params: { _splat: path } })}
+        />
+      </PageHeader>
+      <div className="space-y-4" role="toolbar" aria-label="Collection controls">
+        <div className="section-toolbar" data-ui="collection-primary-controls">
+          <div className="segmented-control" aria-label="Views">
             {types.map((type) => (
-              <button
+              <Button
                 type="button"
-                className="flex h-11 min-w-11 shrink-0 items-center justify-center rounded-md px-2 text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 aria-pressed:bg-accent aria-pressed:text-foreground md:h-8 md:px-3"
+                variant="ghost"
                 key={type}
                 aria-pressed={type === "cards" ? overview : !overview && selected?.type === type}
                 onClick={() => onSearch({ ...search, view: type, field: undefined })}
               >
-                {type === "cards" ? "Overview" : type.charAt(0).toUpperCase() + type.slice(1)}
-              </button>
+                {type === "cards" ? "Overview" : fieldLabel(type)}
+              </Button>
             ))}
           </div>
-          <div data-collection-search-control className="relative min-w-36 max-w-xs flex-1">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <div data-collection-search>{searchControl}</div>
-          </div>
-          <div className="hidden md:block">
-            <Button
-              variant="outline"
-              aria-label="Filter and sort"
-              aria-description={search.filter ? "Filter active" : undefined}
-              aria-expanded={controlsOpen}
-              aria-controls="collection-filters"
-              onClick={() => setControlsOpen(!controlsOpen)}
-            >
-              <SlidersHorizontal /> Filter and sort
-              {search.filter && (
-                <span aria-hidden="true" className="size-1.5 rounded-full bg-primary" />
-              )}
-            </Button>
-          </div>
-          <div className="ml-auto">
-            <NewItemDialog
-              collection={collection}
-              onCreated={(path) => void navigate({ to: "/items/$", params: { _splat: path } })}
+          <div className="collection-query">
+            <Input
+              type="search"
+              aria-label="Search collection"
+              placeholder={people ? "Find a person…" : "Search this collection…"}
+              value={text}
+              onChange={(event) => setText(event.target.value)}
             />
           </div>
-          <Sheet>
-            <SheetTrigger asChild>
-              <button
-                type="button"
-                className="min-h-11 shrink-0 rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2 md:hidden"
-              >
-                Filter
-              </button>
-            </SheetTrigger>
-            <SheetContent side="bottom" showCloseButton={false}>
-              <div className="max-h-dvh overflow-y-auto">
-                <SheetHeader>
-                  <SheetTitle>Collection controls</SheetTitle>
-                  <SheetDescription>Search, filter and arrange this collection.</SheetDescription>
-                  <SheetClose asChild>
-                    <button
-                      type="button"
-                      className="min-h-11 min-w-11 self-end rounded-md border px-3 text-sm focus-visible:ring-2"
-                    >
-                      Close
-                    </button>
-                  </SheetClose>
-                </SheetHeader>
-                <div className="flex flex-col gap-4 p-4">
-                  {searchControl}
-                  {secondaryControls}
-                </div>
-              </div>
-            </SheetContent>
-          </Sheet>
+          <Button
+            type="button"
+            variant="outline"
+            aria-label="Filter and sort"
+            aria-expanded={controlsOpen}
+            aria-controls="collection-filters"
+            onClick={() => setControlsOpen(!controlsOpen)}
+          >
+            <SlidersHorizontal aria-hidden="true" />
+            Filters
+            {(search.filter || contactScope !== "all") && (
+              <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
+            )}
+          </Button>
         </div>
         {controlsOpen && (
           <div
             id="collection-filters"
             data-ui="collection-secondary-controls"
-            className="hidden flex-wrap items-end gap-2.5 rounded-lg border bg-card p-3 md:flex"
+            className="filter-grid"
           >
-            {secondaryControls}
-            {search.filter && (
+            {people ? (
+              <div className="space-y-2">
+                <p className="text-xs font-medium text-muted-foreground">Show</p>
+                <SelectField
+                  label="People filter"
+                  value={contactScope}
+                  options={[
+                    { value: "all", label: "All contacts" },
+                    ...(followUp ? [{ value: "follow-up", label: "Due for follow-up" }] : []),
+                    { value: "incomplete", label: "Missing details" },
+                  ]}
+                  onChange={setContactScope}
+                />
+              </div>
+            ) : (
+              <>
+                {selected && selected.type !== "table" && !overview && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium text-muted-foreground">
+                      {selected.type === "board" ? "Group by" : "Date field"}
+                    </p>
+                    <SelectField
+                      label={selected.type === "board" ? "Group by" : "Date field"}
+                      value={selected.type === "board" ? selected.groupBy : selected.field}
+                      options={views.flatMap((view) =>
+                        view.type === selected.type
+                          ? [
+                              {
+                                value: view.type === "board" ? view.groupBy : view.field,
+                                label: fieldLabel(
+                                  view.type === "board" ? view.groupBy : view.field,
+                                ),
+                              },
+                            ]
+                          : [],
+                      )}
+                      onChange={(value) => onSearch({ ...search, field: value })}
+                    />
+                  </div>
+                )}
+                {filterFields.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium text-muted-foreground">Filter</p>
+                    <SelectField
+                      label="Filter field"
+                      value={search.filter ?? ""}
+                      options={[
+                        { value: "", label: "All items" },
+                        ...filterFields.map((field) => ({
+                          value: field.name,
+                          label: fieldLabel(field.name),
+                        })),
+                      ]}
+                      onChange={(value) =>
+                        onSearch({ ...search, filter: value || undefined, value: undefined })
+                      }
+                    />
+                  </div>
+                )}
+                {search.filter && (
+                  <div className="space-y-2">
+                    <p className="text-xs font-medium text-muted-foreground">Value</p>
+                    <SelectField
+                      label="Filter value"
+                      value={search.value ?? ""}
+                      options={[
+                        { value: "", label: "Any value" },
+                        ...values.map((value) => ({ value, label: value })),
+                      ]}
+                      onChange={(value) => onSearch({ ...search, value: value || undefined })}
+                    />
+                  </div>
+                )}
+              </>
+            )}
+            <div className="space-y-2">
+              <p className="text-xs font-medium text-muted-foreground">Sort</p>
+              <SelectField
+                label="Sort"
+                value={sort}
+                options={[
+                  ...new Set([
+                    "title",
+                    ...visibleFields(collection)
+                      .filter(
+                        (field) =>
+                          field.type === "date" || field.type === "number" || field.type === "enum",
+                      )
+                      .map((field) => field.name),
+                  ]),
+                ].flatMap((name) => [
+                  { value: name, label: `${fieldLabel(name)} · ascending` },
+                  { value: `-${name}`, label: `${fieldLabel(name)} · descending` },
+                ])}
+                onChange={(value) => onSearch({ ...search, sort: value })}
+              />
+            </div>
+            {(search.filter || contactScope !== "all") && (
               <Button
+                type="button"
                 variant="ghost"
-                onClick={() => onSearch({ ...search, filter: undefined, value: undefined })}
+                onClick={() => {
+                  setContactScope("all");
+                  onSearch({ ...search, filter: undefined, value: undefined });
+                }}
               >
                 Clear filter
               </Button>
@@ -299,19 +269,19 @@ export function CollectionView({
           </div>
         )}
       </div>
-      <ReadState
-        pending={query.isPending}
-        error={query.error}
-        retry={() => {
-          void query.refetch();
-        }}
-      />
-      {query.data && filtered.length === 0 && (
-        <p className="p-4 text-muted-foreground">
+      {people && (
+        <p className="text-xs text-muted-foreground">
+          Open a profile to read its notes. Use Edit to update all details together.
+        </p>
+      )}
+      <ReadState pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
+      {query.data && !filtered.length && (
+        <p className="empty-state">
           {items.length ? "No matching items." : "No items in this collection."}
         </p>
       )}
       {query.data &&
+        filtered.length > 0 &&
         (overview ? (
           <CollectionOverview
             collection={collection}
@@ -334,7 +304,7 @@ export function CollectionView({
             field={selected.field}
             today={today}
           />
-        ) : filtered.length > 0 ? (
+        ) : (
           <CollectionTable
             collection={collection}
             items={filtered}
@@ -343,7 +313,7 @@ export function CollectionView({
             onSort={(next) => onSearch({ ...search, sort: next })}
             targets={graph.data?.nodes}
           />
-        ) : null)}
+        ))}
     </div>
   );
 }

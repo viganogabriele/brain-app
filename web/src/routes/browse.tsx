@@ -8,5 +8,5 @@ export const Route = createFileRoute("/browse")({ component: BrowsePage });
 function BrowsePage() {
   const { data: meta } = useMeta();
 
-  return meta ? <BrowseNav meta={meta} /> : null;
+  return <BrowseNav meta={meta} />;
 }

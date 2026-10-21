@@ -99,6 +99,8 @@ export function fetchFixture(path: RequestInfo | URL) {
       return Response.json(today);
     case "/api/notes":
       return Response.json([item("Loose", {}, { collection: null, path: "loose.md" })]);
+    case "/api/tasks":
+      return Response.json([]);
     case "/api/agenda":
       return Response.json([]);
     case "/api/graph":

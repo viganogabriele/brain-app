@@ -5,7 +5,7 @@ import { useState } from "react";
 import { FieldValueView } from "../fields/field-value-view.tsx";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "../ui/table.tsx";
 import { Button } from "../ui/button.tsx";
-import { PropertyField } from "../edit/property-field.tsx";
+import { EditItemDialog } from "../edit/edit-item-dialog.tsx";
 import { ItemCard, ItemTitle } from "./item-card.tsx";
 import { TaskCheckbox } from "../edit/task-checkbox.tsx";
 import { fieldLabel, isPeople, overviewFields, visibleFields } from "./presentation.ts";
@@ -43,12 +43,6 @@ export function CollectionTable({
   ];
 
   const shown = items.slice(0, limit);
-
-  const resolve = (target: string) => {
-    const node = targets?.find((entry) => entry.slug === target || entry.id === target);
-
-    return node ? { path: node.id, title: node.title } : null;
-  };
 
   return (
     <div className="min-w-0 space-y-4">
@@ -97,6 +91,11 @@ export function CollectionTable({
                   </button>
                 </TableHead>
               ))}
+              {people && (
+                <TableHead data-column-role="actions">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              )}
             </TableRow>
           </thead>
           <TableBody>
@@ -113,41 +112,23 @@ export function CollectionTable({
                   </TableCell>
                 )}
                 <TableCell data-column-role="title">
-                  {people && collection.titleField ? (
-                    <PropertyField
-                      item={item}
-                      display={<ItemTitle item={item} />}
-                      name={collection.titleField}
-                      def={collection.fields.find((field) => field.name === collection.titleField)}
-                      value={item.fields[collection.titleField] ?? item.title}
-                      today={today}
-                      resolve={resolve}
-                    />
-                  ) : (
-                    <ItemTitle item={item} />
-                  )}
+                  <ItemTitle item={item} />
                 </TableCell>
                 {fields.map((field) => (
                   <TableCell key={field.name} data-column-role="field">
-                    {people ? (
-                      <PropertyField
-                        item={item}
-                        name={field.name}
-                        def={field}
-                        value={item.fields[field.name]}
-                        today={today}
-                        resolve={resolve}
-                      />
-                    ) : (
-                      <FieldValueView
-                        field={field}
-                        value={item.fields[field.name]}
-                        today={today}
-                        targets={targets}
-                      />
-                    )}
+                    <FieldValueView
+                      field={field}
+                      value={item.fields[field.name]}
+                      today={today}
+                      targets={targets}
+                    />
                   </TableCell>
                 ))}
+                {people && (
+                  <TableCell data-column-role="actions">
+                    <EditItemDialog item={item} collection={collection} />
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>

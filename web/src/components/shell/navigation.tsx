@@ -1,3 +1,5 @@
+import { usePrivateMode } from "../../lib/private-mode.tsx";
+import { Disclosure } from "../ui/disclosure.tsx";
 import type { Collection, Meta } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
 import {
@@ -121,6 +123,16 @@ function ProblemsLink({ count }: { count: number }) {
   );
 }
 
+function VisibilitySettings() {
+  const { settingsOpen, setSettingsOpen } = usePrivateMode();
+
+  return (
+    <Disclosure title="Visibility settings" open={settingsOpen} onOpenChange={setSettingsOpen}>
+      <PrivateSwitch />
+    </Disclosure>
+  );
+}
+
 export function LeftNav({ meta }: { meta?: Meta }) {
   return (
     <aside className="app-sidebar flex h-full w-56 shrink-0 flex-col p-3">
@@ -151,30 +163,28 @@ export function LeftNav({ meta }: { meta?: Meta }) {
           </>
         )}
       </nav>
-      <details className="border-t pt-2">
-        <summary className="app-disclosure">Visibility settings</summary>
-        <PrivateSwitch />
-      </details>
+      <div className="border-t pt-2">
+        <VisibilitySettings />
+      </div>
     </aside>
   );
 }
 
-export function BrowseNav({ meta }: { meta: Meta }) {
+export function BrowseNav({ meta }: { meta?: Meta }) {
   return (
     <div className="mx-auto max-w-xl space-y-4 p-4">
       <h1 className="text-xl font-semibold">Browse</h1>
       <nav aria-label="Browse">
         <TasksLink />
-        <CollectionLinks meta={meta} />
+        {meta && <CollectionLinks meta={meta} />}
         <div className="my-2 border-t" />
-        <NotesLink count={meta.notesCount} />
+        {meta && <NotesLink count={meta.notesCount} />}
         <GraphLink />
-        <ProblemsLink count={meta.problemCount} />
+        {meta && <ProblemsLink count={meta.problemCount} />}
       </nav>
-      <details className="border-t pt-2">
-        <summary className="app-disclosure">Visibility settings</summary>
-        <PrivateSwitch />
-      </details>
+      <div className="border-t pt-2">
+        <VisibilitySettings />
+      </div>
     </div>
   );
 }

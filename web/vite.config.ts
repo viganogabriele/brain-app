@@ -7,10 +7,11 @@ const apiTarget = `http://127.0.0.1:${process.env.PORT ?? "3000"}`;
 
 export default defineConfig(({ mode }) => ({
   plugins: [
-    tanstackRouter({ target: "react", autoCodeSplitting: mode !== "test" }),
+    mode !== "test" && tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),
     tailwindcss(),
   ],
+  cacheDir: process.env.BRAIN_E2E ? "node_modules/.vite-e2e" : "node_modules/.vite",
   resolve: { alias: { "@": `${import.meta.dirname}/src` } },
   server: {
     port: 5173,
@@ -21,5 +22,6 @@ export default defineConfig(({ mode }) => ({
     name: "web",
     include: ["test/**/*.test.{ts,tsx}", "src/**/*.test.{ts,tsx}"],
     environment: "jsdom",
+    setupFiles: ["./test/setup.ts"],
   },
 }));

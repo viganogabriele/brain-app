@@ -66,7 +66,11 @@ export function useSSE(factory: EventSourceFactory = createEventSource) {
         listener(data);
       }
 
+      if (data.type === "tasks") void client.invalidateQueries({ queryKey: ["tasks"] });
+
       if (data.type === "hello") {
+        void client.invalidateQueries({ queryKey: ["tasks"] });
+
         const previous =
           lastVersion.current ?? client.getQueryData<Meta>(queryKeys.meta(isPrivate))?.version;
 
@@ -85,7 +89,16 @@ export function useSSE(factory: EventSourceFactory = createEventSource) {
       }
     };
 
-    for (const type of ["hello", "index", "sync", "run", "run-text", "run-tool", "message"]) {
+    for (const type of [
+      "hello",
+      "index",
+      "sync",
+      "run",
+      "run-text",
+      "run-tool",
+      "message",
+      "tasks",
+    ]) {
       stream.addEventListener(type, receive);
     }
 

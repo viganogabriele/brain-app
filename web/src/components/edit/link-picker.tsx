@@ -6,10 +6,10 @@ import { findTarget, wikilinkFor, type LinkTarget } from "./values.ts";
 const MAX_OPTIONS = 8;
 
 export const controlClass =
-  "min-h-11 w-full min-w-0 rounded-md border border-input bg-muted px-3 text-sm md:min-h-9";
+  "min-h-11 w-full min-w-0 rounded-md border border-input bg-muted px-3 text-sm ";
 
 export const smallButtonClass =
-  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 md:min-h-9 md:min-w-9";
+  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50  ";
 
 function matching(targets: LinkTarget[], query: string): LinkTarget[] {
   const needle = query.trim().toLowerCase();
@@ -133,7 +133,7 @@ export function LinkPicker({
               id={`${listId}-${entry.id}`}
               tabIndex={-1}
               aria-selected={index === current}
-              className="flex min-h-11 w-full items-center gap-2 rounded-sm px-2 text-left text-sm hover:bg-accent aria-selected:bg-accent md:min-h-9"
+              className="flex min-h-11 w-full items-center gap-2 rounded-sm px-2 text-left text-sm hover:bg-accent aria-selected:bg-accent "
               onClick={() => pick(entry)}
             >
               <span>{entry.title}</span>

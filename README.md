@@ -9,8 +9,7 @@ A self-hosted, chat-first interface to a second brain kept as markdown files in 
   one table / board / calendar per folder, an item page with properties, links in both directions and
   history, a graph, `⌘K` search and a list of problems. An edit made anywhere (an editor, a laptop push, an
   agent) shows on every open page within seconds.
-- **The files stay the only source of truth.** The app keeps no knowledge of its own: delete it and nothing
-  is lost. Every change is a git commit with your identity and an origin prefix (`app:`, `agent:`,
+- **The files stay the source of truth for your vault.** Notes, profiles and collection items remain Markdown files. Tasks are stored inside Brain-app’s SQLite database (`DATA_PATH/app.db`), alongside chat history. Back up this database to preserve tasks. Every vault change is a git commit with your identity and an origin prefix (`app:`, `agent:`,
   `external:`), and no AI attribution.
 - **Generic.** It knows nothing about your vault. Collections, field types, titles and links are inferred
   from the files; one optional JSON file refines them.
@@ -31,6 +30,14 @@ pnpm demo
 makes it a git repository, and starts the server and the web app. Open <http://localhost:5173>.
 Each demo start resets its vault, chat history and agent worktrees in `data/demo`.
 To use the chat, log in to `claude` and/or `codex` on the same machine first.
+
+## Tasks
+
+Create tasks from Tasks or Today. Titles, notes, due dates, priorities and completion live in
+`DATA_PATH/app.db`; creating or editing a task never creates a Markdown file or a vault commit.
+Existing visible Markdown task collections are copied into the database once on startup. The original
+files remain untouched, and later imports preserve edits made in Brain-app. Keep `app.db` (and its WAL
+when the app is running) in your backups, or use SQLite’s backup API for a consistent live backup.
 
 ## Your vault: the contract in short
 

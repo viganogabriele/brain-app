@@ -2,6 +2,7 @@ import {
   WriteResultSchema,
   type CreateItemRequest,
   type SetFieldRequest,
+  type SetFieldsRequest,
   type UndoRequest,
   type WriteResult,
   type WriteSourceRequest,
@@ -71,4 +72,8 @@ export function useWriteSource() {
 
 export function useUndo() {
   return useOperation<UndoRequest>("undo", CANNOT_UNDO);
+}
+
+export function useSetFields() {
+  return useOperation<SetFieldsRequest>("set-fields", CHANGED_ELSEWHERE);
 }

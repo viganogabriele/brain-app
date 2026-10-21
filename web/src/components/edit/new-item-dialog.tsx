@@ -124,7 +124,7 @@ export function NewItemDialog({
       <DialogTrigger asChild>
         <Button type="button" aria-label="New item">
           <span aria-hidden="true">+</span>
-          <span className="hidden md:inline"> New</span>
+          <span>New item</span>
         </Button>
       </DialogTrigger>
       <DialogContent>

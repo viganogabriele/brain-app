@@ -12,3 +12,5 @@ export * from "./wikilinks.ts";
 
 /** A line containing `[private]` in any case is private (SPEC §2.2). */
 export const PRIVATE_LINE = /\[private\]/i;
+
+export * from "./tasks.ts";

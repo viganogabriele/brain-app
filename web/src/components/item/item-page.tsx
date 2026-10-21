@@ -1,3 +1,4 @@
+import { Disclosure } from "../ui/disclosure.tsx";
 import "./item-page.css";
 
 import { ItemDetailSchema, linkKey, type Collection, type ItemSummary } from "@brain/shared";
@@ -12,9 +13,11 @@ import { collectionDotClass } from "../../lib/collections.ts";
 import { relativeAge } from "../../lib/format.ts";
 import { usePrivateMode } from "../../lib/private-mode.tsx";
 import { queryKeys, useApiClient, useItem, useMeta } from "../../lib/queries.ts";
-import { Markdown, type MarkdownProps } from "../markdown/markdown.tsx";
+import { Markdown, displayBody, type MarkdownProps } from "../markdown/markdown.tsx";
 import { Badge } from "../ui/badge.tsx";
 import { Button } from "../ui/button.tsx";
+import { EditItemDialog } from "../edit/edit-item-dialog.tsx";
+import { isPeople } from "../collection/presentation.ts";
 import { PropertyValue } from "./property-value.tsx";
 import { PropertyRows } from "./property-rows.tsx";
 import { UndoButton } from "../edit/undo-button.tsx";
@@ -65,18 +68,6 @@ function fileBlock(path: string, body: string): string {
     .replaceAll(">", "&gt;");
 
   return `<file path="${attribute}">\n${body}\n</file>`;
-}
-
-function displayBody(body: string, title: string): string {
-  const lines = body.split(/\r?\n/);
-  const first = lines.findIndex((line) => line.trim() !== "");
-  const heading = lines[first]?.match(/^# (.*)$/)?.[1];
-
-  if (heading?.trim().toLowerCase() === title.trim().toLowerCase()) {
-    lines.splice(first, 1);
-  }
-
-  return lines.join("\n");
 }
 
 export function ItemPage({ path }: { path: string }) {
@@ -243,20 +234,26 @@ export function ItemPage({ path }: { path: string }) {
               <Summary item={item} collection={collection} today={today} resolve={resolve} />
             </div>
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => ask("")}>Ask about this</Button>
-              <details className="item-actions">
-                <summary className="app-disclosure">More actions</summary>
-                <div className="flex flex-wrap gap-2 pt-3">
-                  <Button variant="outline" asChild>
-                    <Link to="/graph" search={{ focus: path }}>
-                      Open in graph
-                    </Link>
-                  </Button>
-                  <Button variant="outline" disabled={copying} onClick={() => void copyContext()}>
-                    Copy as context
-                  </Button>
-                </div>
-              </details>
+              {collection && isPeople(collection) && (
+                <EditItemDialog item={item} collection={collection} />
+              )}
+              <Button variant="outline" onClick={() => ask("")}>
+                Ask about this
+              </Button>
+              <div className="item-actions">
+                <Disclosure title={<>More actions</>}>
+                  <div className="flex flex-wrap gap-2 pt-3">
+                    <Button variant="outline" asChild>
+                      <Link to="/graph" search={{ focus: path }}>
+                        Open in graph
+                      </Link>
+                    </Button>
+                    <Button variant="outline" disabled={copying} onClick={() => void copyContext()}>
+                      Copy as context
+                    </Button>
+                  </div>
+                </Disclosure>
+              </div>
             </div>
           </header>
           <section aria-label="Body" data-item-page-body className="min-w-0 space-y-5">
@@ -268,10 +265,14 @@ export function ItemPage({ path }: { path: string }) {
             )}
             {item.problems.length > 0 && (
               <section aria-label="Problems" className="rounded-lg border p-4">
-                <details>
-                  <summary className="app-disclosure w-full">
-                    {item.problems.length} {item.problems.length === 1 ? "item" : "items"} to review
-                  </summary>
+                <Disclosure
+                  title={
+                    <>
+                      {item.problems.length} {item.problems.length === 1 ? "item" : "items"} to
+                      review
+                    </>
+                  }
+                >
                   <ul>
                     {item.problems.map((problem) => (
                       <li className="flex items-center justify-between gap-2" key={problem.id}>
@@ -287,10 +288,10 @@ export function ItemPage({ path }: { path: string }) {
                       </li>
                     ))}
                   </ul>
-                </details>
+                </Disclosure>
               </section>
             )}
-            <SourceEditor key={item.path} item={item}>
+            <SourceEditor key={item.path} item={item} resolve={resolve}>
               <div className="max-w-prose text-base leading-7 [&_h1]:mt-8 [&_h1]:mb-4 [&_h2]:mt-8 [&_h2]:mb-3 [&_h3]:mt-6 [&_h3]:mb-2 [&_p]:my-5 [&_ul]:my-4 [&_ol]:my-4">
                 <Markdown
                   text={displayBody(item.body, item.title).replace(
@@ -309,10 +310,7 @@ export function ItemPage({ path }: { path: string }) {
             data-item-page-properties
             className="min-w-0 rounded-lg border bg-card p-4"
           >
-            <details>
-              <summary className="panel-heading min-h-11 cursor-pointer md:min-h-8">
-                Properties
-              </summary>
+            <Disclosure title={<>Properties</>}>
               <PropertyRows
                 names={names.filter((name) => !metricNames.includes(name))}
                 item={item}
@@ -320,12 +318,11 @@ export function ItemPage({ path }: { path: string }) {
                 today={today}
                 resolve={resolve}
               />
-            </details>
+            </Disclosure>
           </section>
           {metricNames.length > 0 && (
             <section className="min-w-0 rounded-lg border p-4" aria-label="Metrics">
-              <details>
-                <summary className="panel-heading min-h-11">Full metrics</summary>
+              <Disclosure title={<>Full metrics</>}>
                 <PropertyRows
                   names={metricNames}
                   item={item}
@@ -333,14 +330,18 @@ export function ItemPage({ path }: { path: string }) {
                   today={today}
                   resolve={resolve}
                 />
-              </details>
+              </Disclosure>
             </section>
           )}
           <section aria-label="Linked" className="min-w-0 space-y-3 rounded-lg border bg-card p-4">
-            <details open={item.linked.length > 0 && item.linked.length <= 4}>
-              <summary className="panel-heading min-h-11 cursor-pointer">
-                Related items <span>{item.linked.length}</span>
-              </summary>
+            <Disclosure
+              defaultOpen={item.linked.length > 0 && item.linked.length <= 4}
+              title={
+                <>
+                  Related items <span>{item.linked.length}</span>
+                </>
+              }
+            >
               {item.linked.length === 0 && <p className="text-muted-foreground">No linked items</p>}
               {groups.map((group) => {
                 const rows = item.linked.filter((entry) => entry.item.collection === group.name);
@@ -395,11 +396,10 @@ export function ItemPage({ path }: { path: string }) {
                   )
                 );
               })}
-            </details>
+            </Disclosure>
           </section>
           <section aria-label="History" className="min-w-0 rounded-lg border bg-card p-4">
-            <details>
-              <summary className="panel-heading min-h-11 cursor-pointer">History</summary>
+            <Disclosure title={<>History</>}>
               {item.history.length === 0 && <p className="text-muted-foreground">No history</p>}
               <ul className="space-y-1">
                 {item.history.map((commit) => (
@@ -413,11 +413,7 @@ export function ItemPage({ path }: { path: string }) {
                     />
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <Badge variant="outline">{commit.origin}</Badge>
-                      <time
-                        className="text-sm text-muted-foreground"
-                        dateTime={commit.date}
-                        title={commit.date}
-                      >
+                      <time className="text-sm text-muted-foreground" dateTime={commit.date}>
                         {relativeAge(commit.date.slice(0, 10), today)}
                       </time>
                     </div>
@@ -437,7 +433,7 @@ export function ItemPage({ path }: { path: string }) {
                   </li>
                 ))}
               </ul>
-            </details>
+            </Disclosure>
           </section>
         </aside>
       </div>

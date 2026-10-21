@@ -12,6 +12,7 @@ import { SyncStatusSchema } from "./vault.ts";
  * `index`, invalidate what it shows (simplest: every active query).
  */
 export const ServerEventSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("tasks") }),
   z.object({ type: z.literal("hello"), version: z.number() }),
   z.object({ type: z.literal("index"), version: z.number(), changed: z.array(z.string()) }),
   z.object({ type: z.literal("sync"), sync: SyncStatusSchema }),

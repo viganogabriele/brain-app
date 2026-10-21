@@ -70,6 +70,16 @@ export const SetFieldRequestSchema = z.object({
 
 export type SetFieldRequest = z.infer<typeof SetFieldRequestSchema>;
 
+export const SetFieldsRequestSchema = z.object({
+  path: z.string().min(1),
+  baseHash: z.string().min(1),
+  fields: z
+    .record(z.string().regex(/^[A-Za-z_][\w-]*$/), WritableValueSchema)
+    .refine((fields) => Object.keys(fields).length > 0),
+});
+
+export type SetFieldsRequest = z.infer<typeof SetFieldsRequestSchema>;
+
 export const CreateItemRequestSchema = z.object({
   collection: z.string().min(1),
   fields: z.record(z.string(), WritableValueSchema),

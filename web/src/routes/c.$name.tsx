@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Navigate } from "@tanstack/react-router";
 
 import { CollectionView } from "../components/collection/collection-view.tsx";
 import { collectionSearchSchema } from "../components/collection/model.ts";
@@ -29,6 +29,8 @@ function CollectionPage() {
     );
 
   if (!collection) return <p className="p-4">Collection not found.</p>;
+
+  if (collection.doneField) return <Navigate to="/tasks" replace />;
 
   return (
     <CollectionView

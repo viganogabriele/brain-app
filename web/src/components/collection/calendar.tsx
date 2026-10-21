@@ -21,6 +21,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
+import { DatePicker } from "../ui/date-picker.tsx";
 import { Button } from "../ui/button.tsx";
 import { collectionTextClass } from "../../lib/collections.ts";
 import {
@@ -135,24 +136,18 @@ function CalendarChip({
         )}
       </div>
       {moving && (
-        <input
-          type="date"
-          className="mt-1 min-h-11 w-full rounded-md border border-input bg-muted px-3 text-sm md:hidden"
-          aria-label={`New date for ${entry.item.title}`}
-          defaultValue={entry.day}
-          onChange={(event) => {
-            if (
-              /^\d{4}-\d{2}-\d{2}$/.test(event.target.value) &&
-              event.target.value !== entry.day
-            ) {
-              setMoving(false);
-              onMove(event.target.value);
-            }
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") setMoving(false);
-          }}
-        />
+        <div className="mt-2 md:hidden">
+          <DatePicker
+            label={`New date for ${entry.item.title}`}
+            value={entry.day}
+            onChange={(day) => {
+              if (day && day !== entry.day) {
+                setMoving(false);
+                onMove(day);
+              }
+            }}
+          />
+        </div>
       )}
     </div>
   );

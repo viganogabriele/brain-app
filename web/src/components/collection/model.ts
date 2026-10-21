@@ -8,6 +8,7 @@ import {
 } from "@brain/shared";
 import { z } from "zod";
 
+import { isPeople } from "./presentation.ts";
 import { fieldText, isNumber } from "../fields/field-value-view.tsx";
 
 export const collectionSearchSchema = z.object({
@@ -21,7 +22,11 @@ export const collectionSearchSchema = z.object({
 export type CollectionSearch = z.infer<typeof collectionSearchSchema>;
 
 export function supportedViews(collection: Collection, items: ItemSummary[]): View[] {
-  const result = [...collection.views];
+  const result = isPeople(collection)
+    ? collection.views.filter((view) => view.type === "table")
+    : [...collection.views];
+
+  if (isPeople(collection)) return result.length ? result : [{ type: "table", sort: null }];
 
   if (!result.some((view) => view.type === "table")) result.push({ type: "table", sort: null });
 

@@ -1,7 +1,19 @@
+import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
-import { ItemDetailSchema } from "../shared/src/index.ts";
+import { AppTaskSchema, ItemDetailSchema } from "../shared/src/index.ts";
 
-test("reads Markdown and edits its source in the same view on desktop and phone", async ({
+function vaultState() {
+  const cwd = process.env.E2E_VAULT;
+
+  if (!cwd) throw new Error("Missing isolated E2E vault");
+
+  return {
+    head: execFileSync("git", ["rev-parse", "HEAD"], { cwd, encoding: "utf8" }),
+    status: execFileSync("git", ["status", "--porcelain"], { cwd, encoding: "utf8" }),
+  };
+}
+
+test("reads Markdown, previews a source draft and saves inline on desktop and phone", async ({
   page,
   request,
 }, testInfo) => {
@@ -9,91 +21,173 @@ test("reads Markdown and edits its source in the same view on desktop and phone"
   const original = ItemDetailSchema.parse(await (await request.get(`/api/items/${path}`)).json());
   await page.goto("/notes");
   await page.getByRole("searchbox", { name: "Search notes" }).fill("Garden plan");
-  await page.getByRole("link", { name: "Garden plan", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Garden plan", exact: true })).toBeVisible();
-  expect(await page.locator("main").evaluate((main) => main.scrollTop)).toBe(0);
-  await expect(
-    page.getByRole("region", { name: "History" }).locator("details"),
-  ).not.toHaveAttribute("open", "");
-  await page.getByRole("button", { name: "Edit source" }).click();
+  await page.getByRole("button", { name: "Open note: Garden plan" }).click();
+  const reader = page.getByRole("region", { name: "Note reader" });
+  await expect(reader.getByRole("heading", { name: "Garden plan", exact: true })).toBeVisible();
+  await expect(reader.locator(".markdown-body")).toBeVisible();
+  await reader.getByRole("button", { name: "Edit source" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  const editor = page.getByRole("region", { name: "Body" }).locator(".cm-content");
-  await expect(editor).toBeVisible();
+  const editor = reader.locator(".cm-content");
   const marker = `Source review ${testInfo.project.name}`;
   await editor.fill(`${original.source}\n\n## ${marker}\n\n**Readable Markdown**\n`);
+  await reader.getByRole("button", { name: "Preview", exact: true }).click();
+  await expect(reader.getByRole("heading", { name: marker, exact: true })).toBeVisible();
+  await reader.getByRole("button", { name: "Source", exact: true }).click();
+  await expect(editor).toContainText(marker);
 
   const write = page.waitForResponse(
     (response) =>
       response.url().endsWith("/api/ops/write-source") && response.request().method() === "POST",
   );
 
-  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await reader.getByRole("button", { name: "Save", exact: true }).click();
   expect((await write).status()).toBe(200);
-  await expect(page.getByRole("heading", { name: marker, exact: true })).toBeVisible();
-  await expect(
-    page.locator(".markdown-body strong").filter({ hasText: "Readable Markdown" }).last(),
-  ).toBeVisible();
+  await expect(reader.getByRole("heading", { name: marker, exact: true })).toBeVisible();
   const saved = ItemDetailSchema.parse(await (await request.get(`/api/items/${path}`)).json());
   expect(saved.body).toContain(`## ${marker}`);
-  await page.getByRole("button", { name: "Edit source" }).click();
+  await reader.getByRole("button", { name: "Edit source" }).click();
   await editor.fill("Discarded draft");
-  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await reader.getByRole("button", { name: "Cancel", exact: true }).click();
   const cancelled = ItemDetailSchema.parse(await (await request.get(`/api/items/${path}`)).json());
   expect(cancelled.hash).toBe(saved.hash);
 });
 
-test("quick-edits a contact in its table or mobile card and persists the file", async ({
+test("edits all contact details in one save and keeps overview cards uniform", async ({
   page,
   request,
 }, testInfo) => {
   await page.goto("/c/contacts");
-  const phone = testInfo.project.name === "phone";
+  await expect(page.getByRole("button", { name: "Overview", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByRole("button", { name: "Board", exact: true })).toHaveCount(0);
+  await expect(page.locator("article")).toHaveCount(5);
 
-  const person = phone
-    ? page
-        .locator("article")
-        .filter({ has: page.getByRole("link", { name: "Marta Quiroga", exact: true }) })
-    : page
-        .getByRole("table")
-        .getByRole("row")
-        .filter({ has: page.getByRole("link", { name: "Marta Quiroga", exact: true }) });
+  const sizes = await page.locator("article").evaluateAll((cards) =>
+    cards.map((card) => ({
+      width: card.getBoundingClientRect().width,
+      height: card.getBoundingClientRect().height,
+    })),
+  );
 
-  if (phone) await person.getByRole("button", { name: "Quick edit", exact: true }).click();
-  await person.getByRole("button", { name: "Edit role", exact: true }).click();
-  const input = person.getByRole("textbox", { name: "role", exact: true });
-  await input.fill(`Designer · ${testInfo.project.name}`);
+  expect(new Set(sizes.map((size) => Math.round(size.height))).size).toBe(1);
+  expect(new Set(sizes.map((size) => Math.round(size.width))).size).toBe(1);
+
+  if (testInfo.project.name === "desktop")
+    await page.getByRole("button", { name: "Table", exact: true }).click();
+  await page.getByRole("button", { name: "Edit person: Marta Quiroga", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit person" });
+  await dialog
+    .getByRole("textbox", { name: "role", exact: true })
+    .fill(`Designer · ${testInfo.project.name}`);
+  await dialog
+    .getByRole("textbox", { name: "company", exact: true })
+    .fill(`Studio · ${testInfo.project.name}`);
+  const before = vaultState();
 
   const write = page.waitForResponse(
     (response) =>
-      response.url().endsWith("/api/ops/set-field") && response.request().method() === "POST",
+      response.url().endsWith("/api/ops/set-fields") && response.request().method() === "POST",
   );
 
-  await input.press("Enter");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
   expect((await write).status()).toBe(200);
-  await expect(
-    person.getByText(`Designer · ${testInfo.project.name}`, { exact: true }).first(),
-  ).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  expect(vaultState().head).not.toBe(before.head);
 
   const saved = ItemDetailSchema.parse(
     await (await request.get("/api/items/contacts/marta-quiroga.md")).json(),
   );
 
-  expect(saved.fields.role).toBe(`Designer · ${testInfo.project.name}`);
+  expect(saved.fields).toMatchObject({
+    role: `Designer · ${testInfo.project.name}`,
+    company: `Studio · ${testInfo.project.name}`,
+  });
+  await page.getByRole("button", { name: "Edit person: Marta Quiroga", exact: true }).click();
+  await dialog.getByRole("textbox", { name: "role", exact: true }).fill("Discarded role");
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  expect(
+    ItemDetailSchema.parse(await (await request.get("/api/items/contacts/marta-quiroga.md")).json())
+      .hash,
+  ).toBe(saved.hash);
 });
 
-test("keeps navigation and main views within narrow and wide screens", async ({
+test("creates, edits and completes an internal task without changing the Markdown vault", async ({
+  page,
+  request,
+}, testInfo) => {
+  const title = `Native task ${testInfo.project.name} ${testInfo.repeatEachIndex}.${testInfo.retry}`;
+  await page.goto("/tasks");
+  await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
+  const before = vaultState();
+  await page.getByRole("button", { name: "New task", exact: true }).first().click();
+  let dialog = page.getByRole("dialog", { name: "New task", exact: true });
+  await dialog.getByRole("textbox", { name: "Task title" }).fill(title);
+  await dialog.getByRole("button", { name: "Due date", exact: true }).click();
+  await page.getByRole("textbox", { name: "Due date value" }).fill("2026-11-01");
+  await page.getByRole("button", { name: "Apply", exact: true }).click();
+  await dialog.getByRole("combobox", { name: "Priority" }).click();
+  await page.getByRole("option", { name: "High", exact: true }).click();
+  await dialog.getByRole("textbox", { name: "Task notes" }).fill("Keep this inside Brain-app.");
+  await dialog.getByRole("button", { name: "Create task", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.reload();
+  const row = page.locator("[data-task-row]").filter({ hasText: title });
+  await expect(row).toBeVisible();
+  await expect(row.getByText("High priority")).toBeVisible();
+  await row.getByRole("button", { name: `Edit task: ${title}`, exact: true }).click();
+  dialog = page.getByRole("dialog", { name: "Edit task", exact: true });
+  await dialog.getByRole("textbox", { name: "Task notes" }).fill("Updated context");
+  await dialog.getByRole("button", { name: "Save task", exact: true }).click();
+  await expect(row.getByText("Updated context")).toBeVisible();
+  await row.getByRole("checkbox", { name: `Complete: ${title}`, exact: true }).click();
+  await expect(row).toHaveCount(0);
+  await page.getByRole("button", { name: "Completed", exact: true }).click();
+  await expect(row).toBeVisible();
+  const tasks = AppTaskSchema.array().parse(await (await request.get("/api/tasks")).json());
+  expect(tasks.find((task) => task.title === title)).toMatchObject({
+    due: "2026-11-01",
+    done: true,
+    notes: "Updated context",
+    sourcePath: null,
+  });
+  expect(vaultState()).toEqual(before);
+});
+
+test("explains each person connection through a navigable source", async ({ page }) => {
+  await page.goto("/graph?focus=contacts/marta-quiroga.md");
+  const selected = page.getByRole("region", { name: "Selected node" });
+  await expect(selected.getByRole("heading", { name: "Marta Quiroga" })).toBeVisible();
+  await expect(selected.getByText("Shared context", { exact: true }).first()).toBeVisible();
+  const explore = selected.getByRole("button", { name: /^Explore .+/ }).first();
+  const name = (await explore.getAttribute("aria-label"))?.replace("Explore ", "");
+  await explore.click();
+  await expect(selected.getByRole("heading", { name, exact: true })).toBeVisible();
+  const source = selected.locator(".connection-card").first().getByRole("link").first();
+  const href = await source.getAttribute("href");
+  await source.click();
+  await expect(page).toHaveURL(new RegExp(href ?? "missing-source"));
+});
+
+test("keeps main views and custom controls within narrow and wide screens", async ({
   page,
 }, testInfo) => {
-  test.skip(
-    testInfo.project.name === "phone",
-    "Each breakpoint is already exercised by the desktop project",
-  );
+  test.skip(testInfo.project.name === "phone", "Breakpoints are exercised by the desktop project");
   test.setTimeout(180_000);
 
   for (const width of [320, 390, 768, 1280]) {
     await page.setViewportSize({ width, height: 844 });
 
-    for (const path of ["/notes", "/c/contacts", "/c/gatherings", "/c/books", "/tasks", "/graph"]) {
+    for (const path of [
+      "/",
+      "/notes",
+      "/c/contacts",
+      "/c/gatherings",
+      "/c/books",
+      "/tasks",
+      "/graph",
+    ]) {
       await page.goto(path);
       await expect(page.locator("main h1").first()).toBeVisible();
 
@@ -102,6 +196,19 @@ test("keeps navigation and main views within narrow and wide screens", async ({
         .evaluate((main) => main.scrollWidth - main.clientWidth);
 
       expect(overflow, `${path} at ${width}px`).toBeLessThanOrEqual(1);
+      await expect(
+        page.locator(
+          "details, input[type=date], input[type=number], input[type=checkbox]:not([aria-hidden=true]), select:not([aria-hidden=true])",
+        ),
+      ).toHaveCount(0);
     }
+
+    await page.goto("/c/contacts");
+    await page.getByRole("button", { name: "Edit person: Marta Quiroga", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Edit person" });
+    expect(
+      await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
+    ).toBeLessThanOrEqual(1);
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   }
 });

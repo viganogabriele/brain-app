@@ -172,7 +172,7 @@ describe("Live conversation", () => {
     }
 
     const trace = await screen.findByText("4 steps · read 2, edit 1, check");
-    expect(trace.closest("details")?.open).toBe(false);
+    expect(trace.closest("button")?.getAttribute("aria-expanded")).toBe("false");
     fireEvent.click(trace);
     expect(screen.getAllByText("read notes/garden.md")).toHaveLength(2);
     emit({ type: "message", message: { ...messageFixture, text: "Final answer", tools: [] } });

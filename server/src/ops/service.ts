@@ -10,6 +10,7 @@ import type {
   CreateItemRequest,
   ProblemKind,
   SetFieldRequest,
+  SetFieldsRequest,
   WriteResult,
   WriteSourceRequest,
 } from "@brain/shared";
@@ -44,6 +45,7 @@ export type OpsResult =
 
 export interface OpsService {
   setField(request: SetFieldRequest, visibility: Visibility): Promise<OpsResult>;
+  setFields(request: SetFieldsRequest, visibility: Visibility): Promise<OpsResult>;
   createItem(request: CreateItemRequest, visibility: Visibility): Promise<OpsResult>;
   writeSource(request: WriteSourceRequest, visibility: Visibility): Promise<OpsResult>;
 }
@@ -329,6 +331,17 @@ export function createOpsService(deps: OpsDeps): OpsService {
         ),
       ),
 
+    setFields: (request, visibility) =>
+      attempt((transaction) =>
+        edit(transaction, request.path, request.baseHash, visibility, "setFields", (content) => {
+          let next = content;
+
+          for (const [key, value] of Object.entries(request.fields))
+            next = fromOutcome(setField(next, key, value));
+
+          return next;
+        }),
+      ),
     writeSource: (request, visibility) =>
       attempt((transaction) =>
         edit(transaction, request.path, request.baseHash, visibility, "writeSource", (content) => {

@@ -1,6 +1,7 @@
 import { parseVaultDate, type FieldType, type FieldValue } from "@brain/shared";
 
 import { isPlaceholder } from "../collection/presentation.ts";
+import { Hint } from "../ui/hint.tsx";
 import { relativeAge } from "../../lib/format.ts";
 import { Markdown, type MarkdownProps } from "../markdown/markdown.tsx";
 import { Badge } from "../ui/badge.tsx";
@@ -70,9 +71,9 @@ export function PropertyValue({
 
   if (type === "date" || (!type && parseVaultDate(value))) {
     return (
-      <time dateTime={value} title={value}>
-        {relativeAge(value, today)}
-      </time>
+      <Hint text={value}>
+        <time dateTime={value}>{relativeAge(value, today)}</time>
+      </Hint>
     );
   }
 

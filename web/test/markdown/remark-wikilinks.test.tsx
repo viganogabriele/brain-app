@@ -52,7 +52,7 @@ describe("wikilink markdown", () => {
 
   it("marks unresolved links with a red dotted underline and accessible explanation", async () => {
     setup("[[missing]] [[missing|Lost]]");
-    const unresolved = await screen.findAllByTitle("Unresolved link");
+    const unresolved = await screen.findAllByLabelText("Unresolved link");
     expect(unresolved.map((node) => node.textContent)).toEqual(["missing", "Lost"]);
     expect(
       unresolved.every(

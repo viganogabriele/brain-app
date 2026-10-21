@@ -16,6 +16,7 @@ describe("agentInstructions", () => {
       "Today is 2026-10-20. The user's timezone is Europe/Rome.",
       "Never run git. Edit files only inside the working directory.",
       "Keep frontmatter flat and follow the existing style. Link with [[slug]].",
+      "Tasks live in Brain-app, outside the Markdown vault. Never create or edit Markdown files to manage tasks; direct the user to the Tasks section.",
       "In replies, refer to items as [[slug]] so the chat can link them.",
       "Do not modify readonly paths: locked/**, archive/*.md.",
       "Attached item paths: notes/a.md, notes/b.md",

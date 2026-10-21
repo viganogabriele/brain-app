@@ -1,6 +1,7 @@
 import {
   CreateItemRequestSchema,
   SetFieldRequestSchema,
+  SetFieldsRequestSchema,
   WriteSourceRequestSchema,
 } from "@brain/shared";
 import { z } from "zod";
@@ -42,6 +43,13 @@ export function registerOpsRoutes(app: Hono, deps: OpsDeps): void {
 
     return request
       ? respond(context, await ops.setField(request, visibility(context)))
+      : malformed(context);
+  });
+  app.post("/api/ops/set-fields", async (context) => {
+    const request = await body(context, SetFieldsRequestSchema);
+
+    return request
+      ? respond(context, await ops.setFields(request, visibility(context)))
       : malformed(context);
   });
   app.post("/api/ops/create-item", async (context) => {

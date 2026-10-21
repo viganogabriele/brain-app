@@ -2,6 +2,8 @@ import type { FieldDef, FieldValue, WritableValue } from "@brain/shared";
 import { useRef, useState, type KeyboardEvent } from "react";
 
 import { fieldText } from "../fields/field-value-view.tsx";
+import { SelectField } from "../ui/select-field.tsx";
+import { DatePicker } from "../ui/date-picker.tsx";
 import { Switch } from "../ui/switch.tsx";
 import {
   controlClass,
@@ -10,7 +12,7 @@ import {
   smallButtonClass,
   useLinkTargets,
 } from "./link-picker.tsx";
-import { inferType, isFullDate, isTextValue, isWikilink } from "./values.ts";
+import { inferType, isTextValue, isWikilink } from "./values.ts";
 
 export interface EditorProps {
   name: string;
@@ -85,7 +87,8 @@ function InputEditor({
 
   return (
     <input
-      type={kind}
+      type="text"
+      inputMode={kind === "number" ? "decimal" : undefined}
       aria-label={name}
       aria-invalid={invalid}
       className={controlClass}
@@ -126,27 +129,21 @@ function EnumEditor({
   const all = current === "" || options.includes(current) ? options : [...options, current];
 
   return (
-    <select
-      aria-label={name}
-      aria-invalid={invalid}
-      className={controlClass}
+    <SelectField
+      label={name}
       value={current}
-      onFocus={onStartEditing}
-      onChange={(event) => {
+      invalid={invalid}
+      options={[
+        { value: "", label: "Not set" },
+        ...all.map((option) => ({ value: option, label: option })),
+      ]}
+      onChange={(selected) => {
         onStartEditing?.();
-        const next = event.target.value === "" ? null : event.target.value;
-
+        const next = selected === "" ? null : selected;
         onChange(next);
         onCommit(next);
       }}
-    >
-      <option value="">—</option>
-      {all.map((option) => (
-        <option key={option} value={option}>
-          {option}
-        </option>
-      ))}
-    </select>
+    />
   );
 }
 
@@ -247,7 +244,7 @@ function ListEditor({ name, value, onChange, onCommit, onStartEditing }: EditorP
             <span>{isTextValue(entry) ? linkLabel(entry, targets) : String(entry)}</span>
             <button
               type="button"
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring md:min-h-9 md:min-w-9"
+              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring "
               aria-label={`Remove ${isTextValue(entry) ? linkLabel(entry, targets) : String(entry)} from ${name}`}
               onClick={() => change(entries.filter((_, position) => position !== index))}
             >
@@ -288,15 +285,26 @@ export function ValueEditor(props: EditorProps) {
 
   if (type === "enum") return <EnumEditor {...props} />;
 
-  if (type === "link") return <LinkEditor {...props} />;
+  if (type === "link" || (type === "text" && isWikilink(props.value)))
+    return <LinkEditor {...props} />;
 
   if (type === "list") return <ListEditor {...props} />;
 
   if (type === "number") return <InputEditor {...props} kind="number" />;
 
-  if (type === "date" && isFullDate(fieldText(props.value))) {
-    return <InputEditor {...props} kind="date" />;
-  }
+  if (type === "date")
+    return (
+      <DatePicker
+        label={props.name}
+        value={fieldText(props.value)}
+        invalid={props.invalid}
+        onStartEditing={props.onStartEditing}
+        onChange={(value) => {
+          props.onChange(value || null);
+          props.onCommit(value || null);
+        }}
+      />
+    );
 
   return <InputEditor {...props} kind="text" />;
 }

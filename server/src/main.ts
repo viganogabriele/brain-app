@@ -8,6 +8,8 @@ import { createCodexProvider } from "./agent/codex.ts";
 import type { AgentProvider } from "./agent/provider.ts";
 import { RunManager } from "./chat/runner.ts";
 import { openStore } from "./chat/store.ts";
+import { openTaskStore } from "./tasks/store.ts";
+import { registerTaskRoutes } from "./http/routes/tasks.ts";
 import { loadConfig } from "./config.ts";
 import { EventHub, publishIndexChanges } from "./events/hub.ts";
 import { readLog } from "./git/log.ts";
@@ -49,6 +51,21 @@ if (isRepository) void tick();
 await mkdir(config.dataPath, { recursive: true });
 
 const store = openStore(join(config.dataPath, "app.db"));
+const tasks = openTaskStore(join(config.dataPath, "app.db"));
+
+for (const collection of index.collections({ includePrivate: false })) {
+  if (collection.doneField)
+    tasks.importLegacy(
+      (index.items(collection.name, { includePrivate: false }) ?? []).flatMap((item) => {
+        const detail = index.item(item.path, { includePrivate: false });
+
+        return detail ? [detail] : [];
+      }),
+      collection.doneField,
+      collection.fields.find((field) => field.type === "date" && field.agenda)?.name ?? null,
+    );
+}
+
 const providers = new Map<ProviderName, AgentProvider>();
 
 for (const name of config.agentProviders) {
@@ -78,6 +95,7 @@ const app = createApp({
   readLog,
   agentEnabled: providers.size > 0,
   register(routes) {
+    registerTaskRoutes(routes, tasks, hub);
     registerChatRoutes(routes, { manager, store });
     registerUndoRoute(routes, { manager });
     registerOpsRoutes(routes, { root: config.vaultPath, index, queue });
@@ -102,6 +120,7 @@ async function close() {
   await manager.close();
   await queue.run("shutdown", async () => {});
   await watcher.close();
+  tasks.close();
   store.close();
   index.close();
 }

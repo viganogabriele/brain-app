@@ -25,6 +25,7 @@ import { ApiProvider, useToday } from "../../src/lib/queries.ts";
 import { CollectionSchema, type FieldDef } from "@brain/shared";
 import { collection, items, requestPath, today } from "../views/fixtures.tsx";
 import { z } from "zod";
+import { chooseOption } from "../choose-option.ts";
 
 const textField: FieldDef = {
   name: "caption",
@@ -330,9 +331,10 @@ it("selects the declared control for each field type and keeps partial dates as 
   );
 
   expect(screen.getByRole("textbox", { name: "text" }).getAttribute("type")).toBe("text");
-  expect(screen.getByRole("spinbutton", { name: "number" })).toBeTruthy();
-  expect(screen.getByLabelText("date").getAttribute("type")).toBe("date");
-  expect(screen.getByLabelText("partial").getAttribute("type")).toBe("text");
+  expect(screen.getByRole("textbox", { name: "number" }).getAttribute("inputmode")).toBe("decimal");
+  expect(screen.getByRole("button", { name: "date" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "partial" })).toBeTruthy();
+  expect(document.querySelector("input[type=date], input[type=number], select")).toBeNull();
   expect(screen.getByRole("combobox", { name: "phase" })).toBeTruthy();
   expect(screen.getByRole("switch", { name: "done" })).toBeTruthy();
   expect(screen.getByRole("combobox", { name: "link" })).toBeTruthy();
@@ -387,8 +389,8 @@ it("keeps a task checkbox unchanged while its write is pending", async () => {
   fireEvent.click(checkbox);
   await waitFor(() => expect(checkbox.getAttribute("aria-busy")).toBe("true"));
 
-  if (!(checkbox instanceof HTMLInputElement)) throw new Error("Expected a checkbox input");
-  expect(checkbox.checked).toBe(false);
+  expect(checkbox.getAttribute("aria-checked")).toBe("false");
+  expect(checkbox.hasAttribute("disabled")).toBe(true);
   finish?.(Response.json({ commit: "commit01", path: null, hash: null }));
   await waitFor(() => expect(checkbox.getAttribute("aria-busy")).toBe("false"));
 });
@@ -453,7 +455,7 @@ it("requires all required fields before creating a new item", async () => {
   expect((await screen.findByRole("alert")).textContent).toContain("caption, phase");
   expect(operationPath(fetcher)).toBeUndefined();
   await userEvent.type(screen.getByRole("textbox", { name: "caption" }), "Added title");
-  fireEvent.change(screen.getByRole("combobox", { name: "phase" }), { target: { value: "First" } });
+  await chooseOption("phase", "First");
   fireEvent.click(screen.getByRole("button", { name: "Create" }));
   await waitFor(() => expect(fetcher).toHaveBeenCalled());
   expect(requestBody(fetcher)).toEqual({
@@ -470,19 +472,37 @@ it("disables source editing when the source is unavailable", () => {
   expect(screen.getByRole("button", { name: "Edit source" }).hasAttribute("disabled")).toBe(true);
 });
 
-it("quick-adds the collection title and sends one create request", async () => {
+it("quick-adds an app-owned task without a vault operation", async () => {
   const fetcher = vi.fn<typeof fetch>(async () =>
-    Response.json({ commit: "commit01", path: "shelves/new.md", hash: "new" }),
+    Response.json({
+      id: "task-1",
+      title: "Quick note",
+      notes: "",
+      due: null,
+      priority: "normal",
+      done: false,
+      version: 1,
+      sourcePath: null,
+      createdAt: "2026-10-20T12:00:00Z",
+      updatedAt: "2026-10-20T12:00:00Z",
+    }),
   );
 
-  setup(<QuickAdd collection={collection} onOpen={() => {}} />, fetcher);
+  setup(<QuickAdd />, fetcher);
   await userEvent.type(screen.getByRole("textbox", { name: "Quick add" }), "Quick note");
   fireEvent.click(screen.getByRole("button", { name: "Add" }));
-  await waitFor(() => expect(operationPath(fetcher)).toBe("/api/ops/create-item"));
-  expect(requestBody(fetcher)).toEqual({
-    collection: "shelves",
-    fields: { caption: "Quick note" },
+  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+  expect(fetcher.mock.calls[0]?.[0]).toBe("/api/tasks");
+  expect(JSON.parse(z.string().parse(fetcher.mock.calls[0]?.[1]?.body))).toEqual({
+    title: "Quick note",
+    notes: "",
+    due: null,
+    priority: "normal",
   });
+  expect(operationPath(fetcher)).toBeUndefined();
+  await waitFor(() =>
+    expect(screen.getByRole("textbox", { name: "Quick add" }).getAttribute("value")).toBe(""),
+  );
 });
 
 it("undoes a commit with the undo endpoint", async () => {

@@ -9,6 +9,7 @@ export function agentInstructions(input: {
     `Today is ${input.today}. The user's timezone is ${input.timezone}.`,
     "Never run git. Edit files only inside the working directory.",
     "Keep frontmatter flat and follow the existing style. Link with [[slug]].",
+    "Tasks live in Brain-app, outside the Markdown vault. Never create or edit Markdown files to manage tasks; direct the user to the Tasks section.",
     "In replies, refer to items as [[slug]] so the chat can link them.",
     `Do not modify readonly paths: ${input.readonly.length ? input.readonly.join(", ") : "none"}.`,
   ];

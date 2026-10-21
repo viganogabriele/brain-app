@@ -45,7 +45,7 @@ export default defineConfig({
     {
       command: `pnpm --filter @brain/web exec vp dev --port ${webPort} --strictPort`,
       url: `http://127.0.0.1:${webPort}`,
-      env: { PORT: serverPort },
+      env: { PORT: serverPort, BRAIN_E2E: "1" },
       reuseExistingServer: false,
     },
   ],

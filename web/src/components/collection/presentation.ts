@@ -62,7 +62,7 @@ export function isPublication(collection: Collection): boolean {
 
 export function collectionDescription(collection: Collection): string {
   if (isPeople(collection))
-    return "Your people, their context, and your next conversation. Click a pencil to edit a cell.";
+    return "Profiles, shared context, and follow-ups. Edit all details together.";
 
   if (isEventCollection(collection)) return "Dates, places, and the people you met along the way.";
 
