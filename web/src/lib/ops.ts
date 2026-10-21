@@ -16,7 +16,7 @@ import { useApiClient } from "./queries.ts";
 export const CHANGED_ELSEWHERE = "Changed elsewhere — showing the latest version";
 export const CANNOT_UNDO = "Cannot undo: a later change touches the same lines";
 
-const readKeys = new Set([
+export const readKeys = new Set([
   "meta",
   "collectionItems",
   "notes",
@@ -24,6 +24,7 @@ const readKeys = new Set([
   "today",
   "agenda",
   "graph",
+  "link-targets",
   "search",
   "problems",
   "changes",

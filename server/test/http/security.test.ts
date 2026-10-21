@@ -1,0 +1,84 @@
+import { expect, it } from "vite-plus/test";
+import { loadConfig } from "../../src/config.ts";
+import { EventHub } from "../../src/events/hub.ts";
+import { readLog } from "../../src/git/log.ts";
+import { createApp } from "../../src/http/app.ts";
+import { VaultIndex } from "../../src/index/vault-index.ts";
+import { localSyncStatus } from "../../src/sync/status.ts";
+import { copyExampleVault } from "../helpers/example-vault.ts";
+
+it("refuses cross-origin writes for JSON and simple bodies and sends security headers", async () => {
+  const vault = await copyExampleVault();
+
+  const index = await VaultIndex.open(vault.root, {
+    timezone: "UTC",
+    checkRunner: { run: async () => [] },
+  });
+
+  let writes = 0;
+
+  const app = createApp({
+    config: loadConfig({ VAULT_PATH: vault.root }),
+    index,
+    hub: new EventHub(),
+    sync: localSyncStatus(false),
+    readLog,
+    register(routes) {
+      routes.post("/api/probe", (c) => {
+        writes++;
+
+        return c.json({ ok: true });
+      });
+    },
+  });
+
+  try {
+    for (const contentType of [
+      "application/json",
+      "text/plain",
+      "application/x-www-form-urlencoded",
+    ]) {
+      const result = await app.request("/api/probe", {
+        method: "POST",
+        headers: { Origin: "https://evil.example", "Content-Type": contentType },
+        body: "{}",
+      });
+
+      expect(result.status).toBe(403);
+    }
+
+    expect(
+      (
+        await app.request("/api/probe", {
+          method: "POST",
+          headers: { "Sec-Fetch-Site": "cross-site" },
+        })
+      ).status,
+    ).toBe(403);
+    expect(writes).toBe(0);
+    expect(
+      (await app.request("/api/probe", { method: "POST", headers: { Origin: "http://localhost" } }))
+        .status,
+    ).toBe(200);
+    expect(writes).toBe(1);
+    const response = await app.request("/api/meta");
+    expect(response.headers.get("Content-Security-Policy")).toContain("img-src 'self' data:");
+    expect(response.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
+    expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect((await app.request("http://evil.example/api/meta")).status).toBe(403);
+    expect(
+      (await app.request("/api/probe", { method: "POST", body: "x".repeat(2 * 1024 * 1024 + 1) }))
+        .status,
+    ).toBe(413);
+  } finally {
+    index.close();
+    await vault.cleanup();
+  }
+});
+
+it("requires authentication for a non-loopback bind", () => {
+  expect(() => loadConfig({ VAULT_PATH: "/tmp", HOST: "0.0.0.0" })).toThrow("ALLOWED_USER");
+  expect(
+    loadConfig({ VAULT_PATH: "/tmp", HOST: "0.0.0.0", ALLOWED_USER: "user@example.test" }).host,
+  ).toBe("0.0.0.0");
+});

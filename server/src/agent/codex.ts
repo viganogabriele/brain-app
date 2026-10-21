@@ -35,7 +35,7 @@ export function codexArgs(request: RunRequest, model: string | null): string[] {
     : ["exec", "--json", "-C", request.cwd, "-s", "workspace-write", "--skip-git-repo-check"];
 
   if (model) {
-    args.push("-m", model);
+    args.push(`--model=${model}`);
   }
 
   args.push("-c", "sandbox_workspace_write.network_access=false");

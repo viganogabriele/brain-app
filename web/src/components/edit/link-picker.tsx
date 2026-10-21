@@ -1,6 +1,6 @@
 import { useId, useState, type KeyboardEvent } from "react";
 
-import { useGraph } from "../../lib/queries.ts";
+import { useLinkTargets as useReadLinkTargets } from "../../lib/queries.ts";
 import { findTarget, wikilinkFor, type LinkTarget } from "./values.ts";
 
 const MAX_OPTIONS = 8;
@@ -26,7 +26,7 @@ function matching(targets: LinkTarget[], query: string): LinkTarget[] {
 }
 
 /**
- * A combobox over the graph's nodes. Choosing one calls `onPick` with `[[slug]]`. With `allowFree`, Enter on
+ * A combobox over vault link targets. Choosing one calls `onPick` with `[[slug]]`. With `allowFree`, Enter on
  * text that matches no highlighted option calls `onPick` with the text as typed.
  */
 export function LinkPicker({
@@ -48,11 +48,10 @@ export function LinkPicker({
   allowFree: boolean;
   placeholder?: string;
 }) {
-  const graph = useGraph();
+  const targets = useReadLinkTargets().data ?? [];
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(allowFree ? -1 : 0);
-  const targets = graph.data?.nodes ?? [];
   const options = open ? matching(targets, text) : [];
   const current = Math.min(active, options.length - 1);
 
@@ -147,7 +146,7 @@ export function LinkPicker({
 }
 
 export function useLinkTargets(): LinkTarget[] {
-  return useGraph().data?.nodes ?? [];
+  return useReadLinkTargets().data ?? [];
 }
 
 export function linkLabel(text: string, targets: LinkTarget[]): string {

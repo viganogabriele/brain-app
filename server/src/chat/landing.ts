@@ -165,7 +165,14 @@ function reasonsFor(
   for (const file of files) {
     const touched = [file.path, file.oldPath].filter((path) => path !== null);
 
-    if (touched.some((path) => rules.isReadonly(path) || path.startsWith(".brain/")))
+    if (
+      touched.some(
+        (path) =>
+          rules.isReadonly(path) ||
+          !path.endsWith(".md") ||
+          path.split("/").some((part) => part.startsWith(".")),
+      )
+    )
       reasons.push(`touches ${file.path}`);
   }
 
@@ -176,8 +183,14 @@ function reasonsFor(
   return reasons;
 }
 
-async function newProblemsOf(deps: LandingDeps, worktree: string): Promise<Problem[]> {
-  await deps.index.reload();
+async function newProblemsOf(
+  deps: LandingDeps,
+  worktree: string,
+  files: FileChange[],
+): Promise<Problem[]> {
+  await deps.index.reload(
+    files.flatMap((file) => (file.oldPath ? [file.path, file.oldPath] : [file.path])),
+  );
   await deps.index.settled();
   const known = new Set(deps.index.problems({ includePrivate: true }).map((entry) => entry.id));
   const checked = await deps.openWorktreeIndex(worktree);
@@ -225,8 +238,25 @@ export async function land(deps: LandingDeps, request: LandRequest): Promise<Lan
       if (!files.length) return { kind: "no_changes" };
 
       const conflicts = rebase.ok ? null : rebase.conflictFiles;
-      const newProblems = rebase.ok ? await newProblemsOf(deps, request.worktree) : [];
-      const reasons = reasonsFor(deps, files, conflicts, newProblems);
+      const reasons = reasonsFor(deps, files, conflicts, []);
+
+      const modes = await output(request.worktree, [
+        "diff",
+        "--raw",
+        "--no-abbrev",
+        await mergeBase(root, request.worktree),
+        "HEAD",
+      ]);
+
+      if (/^:(?:100755|120000) |^:\d+ (?:100755|120000) /m.test(modes))
+        reasons.push("touches an executable or symlink");
+
+      if (conflicts || (reasons.length && !request.approved))
+        return { kind: "needs_review", change: summary(files, [], reasons, null) };
+      const newProblems = rebase.ok ? await newProblemsOf(deps, request.worktree, files) : [];
+
+      if (newProblems.length)
+        reasons.push(`check found ${plural(newProblems.length, "new problem")}`);
 
       if (conflicts || (reasons.length && !request.approved))
         return { kind: "needs_review", change: summary(files, newProblems, reasons, null) };

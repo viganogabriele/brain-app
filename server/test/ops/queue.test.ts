@@ -339,7 +339,7 @@ describe("with a remote", () => {
     );
   });
 
-  it("refuses the write when pulling from the configured remote fails", async () => {
+  it("commits locally when the configured remote is unreachable", async () => {
     await command(repo.root, ["remote", "set-url", "origin", join(repo.dir, "gone.git")]);
     const before = await readFile(join(repo.root, PATH), "utf8");
     const head = (await command(repo.root, ["rev-parse", "HEAD"])).trim();
@@ -349,9 +349,9 @@ describe("with a remote", () => {
       PUBLIC,
     );
 
-    expect(result).toMatchObject({ ok: false, status: 423, error: { code: "sync-blocked" } });
-    expect(await readFile(join(repo.root, PATH), "utf8")).toBe(before);
-    expect((await command(repo.root, ["rev-parse", "HEAD"])).trim()).toBe(head);
+    expect(result).toMatchObject({ ok: true });
+    expect(await readFile(join(repo.root, PATH), "utf8")).not.toBe(before);
+    expect((await command(repo.root, ["rev-parse", "HEAD"])).trim()).not.toBe(head);
     expect(await command(repo.root, ["status", "--porcelain=v1", "--untracked-files=all"])).toBe(
       "",
     );

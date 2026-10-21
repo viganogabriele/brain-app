@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { registerGithubRoutes } from "./http/routes/github.ts";
 import { chatModels } from "./agent/models.ts";
 import { Server } from "node:http";
@@ -55,17 +56,21 @@ await mkdir(config.dataPath, { recursive: true });
 const store = openStore(join(config.dataPath, "app.db"));
 const tasks = openTaskStore(join(config.dataPath, "app.db"));
 
-for (const collection of index.collections({ includePrivate: false })) {
-  if (collection.doneField)
-    tasks.importLegacy(
-      (index.items(collection.name, { includePrivate: false }) ?? []).flatMap((item) => {
-        const detail = index.item(item.path, { includePrivate: false });
+if (!store.getPreference("legacyTasksImported", z.boolean())) {
+  for (const collection of index.collections({ includePrivate: false })) {
+    if (collection.doneField)
+      tasks.importLegacy(
+        (index.items(collection.name, { includePrivate: false }) ?? []).flatMap((item) => {
+          const detail = index.item(item.path, { includePrivate: false });
 
-        return detail ? [detail] : [];
-      }),
-      collection.doneField,
-      collection.fields.find((field) => field.type === "date" && field.agenda)?.name ?? null,
-    );
+          return detail ? [detail] : [];
+        }),
+        collection.doneField,
+        collection.fields.find((field) => field.type === "date" && field.agenda)?.name ?? null,
+      );
+  }
+
+  store.setPreference("legacyTasksImported", z.boolean(), true);
 }
 
 const providers = new Map<ProviderName, AgentProvider>();
@@ -115,6 +120,13 @@ let closing = false;
 async function close() {
   if (closing) return;
   closing = true;
+
+  const deadline = setTimeout(() => {
+    console.error("Shutdown timed out");
+    process.exit(1);
+  }, 15_000);
+
+  deadline.unref();
   server.close();
 
   if (server instanceof Server) server.closeAllConnections();
@@ -127,12 +139,27 @@ async function close() {
   tasks.close();
   store.close();
   index.close();
+  clearTimeout(deadline);
 }
 
 process.once("SIGINT", () => {
-  void close();
+  void close().catch((error) => {
+    console.error("Shutdown failed", error);
+    process.exitCode = 1;
+  });
 });
 
 process.once("SIGTERM", () => {
-  void close();
+  void close().catch((error) => {
+    console.error("Shutdown failed", error);
+    process.exitCode = 1;
+  });
+});
+
+process.on("unhandledRejection", (error) => {
+  console.error("Unhandled rejection", error);
+  process.exitCode = 1;
+  void close().catch((cause) => {
+    console.error("Shutdown failed", cause);
+  });
 });

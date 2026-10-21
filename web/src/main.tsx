@@ -1,3 +1,4 @@
+import { ApiRequestError } from "./lib/api.ts";
 import "./index.css";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -9,7 +10,17 @@ import { registerServiceWorker } from "./lib/pwa.ts";
 import { routeTree } from "./routeTree.gen.ts";
 
 const queryClient = new QueryClient({
-  defaultOptions: { queries: { staleTime: Number.POSITIVE_INFINITY, retry: 1 } },
+  defaultOptions: {
+    queries: {
+      staleTime: Number.POSITIVE_INFINITY,
+      retry: (failures, error) =>
+        failures < 1 &&
+        !(
+          error instanceof ApiRequestError &&
+          (error.status < 500 || error.code === "invalid_response")
+        ),
+    },
+  },
 });
 
 const router = createRouter({ routeTree, context: { queryClient } });

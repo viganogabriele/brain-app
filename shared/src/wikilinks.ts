@@ -77,3 +77,28 @@ export function slugOf(path: string): string {
 
   return name.replace(/\.md$/i, "");
 }
+
+/** Ambiguous slugs resolve to the first vault path, identically on server and client. */
+export function createLinkResolver<T>(
+  items: readonly T[],
+  pathOf: (item: T) => string,
+): (target: string) => T | null {
+  const paths = new Map<string, T>();
+  const slugs = new Map<string, T>();
+
+  for (const item of items.toSorted((a, b) =>
+    pathOf(a) < pathOf(b) ? -1 : pathOf(a) > pathOf(b) ? 1 : 0,
+  )) {
+    const path = pathOf(item);
+    paths.set(linkKey(path), item);
+    const slug = linkKey(slugOf(path));
+
+    if (!slugs.has(slug)) slugs.set(slug, item);
+  }
+
+  return (target) => {
+    const key = linkKey(target);
+
+    return (key.includes("/") ? paths : slugs).get(key) ?? null;
+  };
+}

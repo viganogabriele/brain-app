@@ -214,7 +214,7 @@ it("lets a follow-up during review continue the same worktree and session", asyn
   expect(await cleanClone(h)).toEqual(CLEAN);
   // One change, one commit: Undo reverts both notes.
   expect(await command(h.root, ["log", "--format=%s", "-2"])).toBe(
-    "agent: Add the first note\ninitial\n",
+    "agent: update vault\ninitial\n",
   );
   expect(approved.change?.commit).toBe((await command(h.root, ["rev-parse", "HEAD"])).trim());
   expect(await commitCount(h)).toBe(2);

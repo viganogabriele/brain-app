@@ -9,12 +9,12 @@ import {
   SearchResultSchema,
   TodaySchema,
 } from "@brain/shared";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
 import type { z } from "zod";
 
 import { createApiClient, itemApiPath } from "./api.ts";
-import { usePrivateMode } from "./private-mode.tsx";
+import { VisibilityKeySchema, usePrivateMode } from "./private-mode.tsx";
 
 export const queryKeys = {
   meta: (isPrivate = false) => ["meta", { private: isPrivate }] as const,
@@ -25,6 +25,7 @@ export const queryKeys = {
   today: (isPrivate = false) => ["today", { private: isPrivate }] as const,
   agenda: (from: string, to: string, isPrivate = false) =>
     ["agenda", from, to, { private: isPrivate }] as const,
+  linkTargets: (isPrivate = false) => ["link-targets", { private: isPrivate }] as const,
   graph: (isPrivate = false) => ["graph", { private: isPrivate }] as const,
   search: (q: string, isPrivate = false) => ["search", q, { private: isPrivate }] as const,
   problems: (isPrivate = false) => ["problems", { private: isPrivate }] as const,
@@ -43,6 +44,10 @@ export function ApiProvider({
   return createElement(FetchContext.Provider, { value: fetcher }, children);
 }
 
+export function useTransport() {
+  return useContext(FetchContext);
+}
+
 export function useApiClient() {
   const { isPrivate } = usePrivateMode();
   const fetcher = useContext(FetchContext);
@@ -59,11 +64,20 @@ function useRead<T>(
   schema: z.ZodType<T>,
   query?: Record<string, string>,
 ) {
-  const api = useApiClient();
+  const fetcher = useTransport();
 
   return useQuery({
     queryKey: key,
-    queryFn: () => api.get(path, schema, query),
+    queryFn: ({ queryKey }) => {
+      const visibility = VisibilityKeySchema.parse(queryKey.at(-1));
+
+      return createApiClient({ fetch: fetcher, isPrivate: () => visibility.private }).get(
+        path,
+        schema,
+        query,
+      );
+    },
+    placeholderData: path === "meta" ? keepPreviousData : undefined,
     // Server-sent events invalidate queries when the vault changes, so data stays fresh until then.
     staleTime: Number.POSITIVE_INFINITY,
   });
@@ -139,4 +153,10 @@ export function useChanges(path?: string) {
     CommitSchema.array(),
     path === undefined ? undefined : { path },
   );
+}
+
+export function useLinkTargets() {
+  const { isPrivate } = usePrivateMode();
+
+  return useRead(queryKeys.linkTargets(isPrivate), "link-targets", GraphSchema.shape.nodes);
 }

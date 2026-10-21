@@ -12,21 +12,26 @@ export async function scanVault(root: string, rules: CompiledRules): Promise<Sca
   async function walk(directory: string): Promise<void> {
     const entries = await readdir(join(root, directory), { withFileTypes: true });
 
+    const files: string[] = [];
+
     for (const entry of entries) {
       const path = directory === "" ? entry.name : `${directory}/${entry.name}`;
 
-      if (entry.name.startsWith(".") || entry.name === "node_modules" || rules.isIgnored(path)) {
+      if (entry.name.startsWith(".") || entry.name === "node_modules" || rules.isIgnored(path))
         continue;
-      }
 
-      if (entry.isDirectory()) {
-        await walk(path);
-      } else if (entry.isFile()) {
-        const file = await readVaultFile(root, path, rules);
+      if (entry.isDirectory()) await walk(path);
+      else if (entry.isFile()) files.push(path);
+    }
 
-        if (file) {
-          (file.isTemplate ? result.templates : result.items).push(file);
-        }
+    // Bound open descriptors while overlapping the filesystem containment checks for each file.
+    for (let at = 0; at < files.length; at += 16) {
+      const batch = await Promise.all(
+        files.slice(at, at + 16).map((path) => readVaultFile(root, path, rules)),
+      );
+
+      for (const file of batch) {
+        if (file) (file.isTemplate ? result.templates : result.items).push(file);
       }
     }
   }

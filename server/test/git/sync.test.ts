@@ -315,3 +315,47 @@ describe("sync loop", () => {
     expect(calls).toEqual(["stray", "pull"]);
   });
 });
+
+it.each([
+  ["merge", "origin"],
+  ["rebase", "origin"],
+  ["merge", null],
+  ["rebase", null],
+])(
+  "preserves an in-progress manual %s and resumes after resolution (remote: %s)",
+  async (operation, remote) => {
+    const activeQueue = new GitQueue({ root: repo.root, author: null, remote });
+    await save(repo.root, "entry.md", "server\n", "app: server");
+    await save(repo.laptop, "entry.md", "laptop\n");
+    await command(repo.laptop, ["push"]);
+    await command(repo.root, ["fetch"]);
+    await expect(
+      command(
+        repo.root,
+        operation === "merge" ? ["merge", "origin/main"] : ["rebase", "origin/main"],
+      ),
+    ).rejects.toThrow();
+    await writeFile(join(repo.root, "entry.md"), "manual resolution in progress\n");
+    await command(repo.root, ["add", "entry.md"]);
+    const before = await command(repo.root, ["status", "--porcelain=v1"]);
+    await syncTick(activeQueue);
+    expect(await readFile(join(repo.root, "entry.md"), "utf8")).toBe(
+      "manual resolution in progress\n",
+    );
+    expect(await command(repo.root, ["status", "--porcelain=v1"])).toBe(before);
+    expect(
+      await access(
+        join(repo.root, operation === "merge" ? ".git/MERGE_HEAD" : ".git/rebase-merge"),
+      ),
+    ).toBeUndefined();
+    expect(activeQueue.blocked).toBe(true);
+    await command(
+      repo.root,
+      operation === "merge"
+        ? ["commit", "--no-edit"]
+        : ["-c", "core.editor=true", "rebase", "--continue"],
+    );
+    expect(await activeQueue.pull()).toEqual({ ok: true });
+    expect(activeQueue.blocked).toBe(false);
+  },
+);

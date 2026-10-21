@@ -57,23 +57,59 @@ export function claudeArgs(request: RunRequest, defaultModel: string): string[] 
     args.push("--resume", request.sessionId);
   }
 
-  const rules = request.allowedTools.filter(
-    (rule) => /^(?:Read|Edit|MultiEdit|Write|Glob|Grep)$/.test(rule) || /^Bash\(.+\)$/.test(rule),
-  );
+  const rules = request.allowedTools.filter((rule) => /^(?:Read|Edit|Write|Glob|Grep)$/.test(rule));
 
   const tools = [...new Set(rules.map((rule) => rule.replace(/\(.*\)$/, "")))];
   args.push("--append-system-prompt", request.appendSystemPrompt, "--tools", tools.join(","));
 
   if (rules.length) {
-    args.push("--allowedTools", ...rules);
+    args.push(
+      "--allowedTools",
+      ...rules.filter((rule) => rule !== "Write").map((rule) => `${rule}(./**)`),
+    );
   }
 
   args.push(
     "--permission-mode",
     "dontAsk",
     "--strict-mcp-config",
+    "--mcp-config",
+    '{"mcpServers":{}}',
+    "--setting-sources",
+    "",
     "--settings",
-    JSON.stringify({ attribution: { commit: "", pr: "" }, includeCoAuthoredBy: false }),
+    JSON.stringify({
+      attribution: { commit: "", pr: "" },
+      includeCoAuthoredBy: false,
+      disableAllHooks: true,
+      permissions: {
+        blockReadsOutsideWorkingDirectories: true,
+        deny: [
+          "Bash",
+          "Read(~/.ssh/**)",
+          "Read(~/.claude/**)",
+          "Read(~/.codex/**)",
+          "Read(./.git)",
+          "Read(./.git/**)",
+          "Read(./.claude/**)",
+          "Edit(./.git)",
+          "Edit(./.git/**)",
+          "Edit(./.claude/**)",
+          "Edit(./.codex/**)",
+          "Edit(~/.ssh/**)",
+          "Edit(~/.claude/**)",
+          "Edit(~/.codex/**)",
+        ],
+      },
+      sandbox: {
+        enabled: true,
+        allowUnsandboxedCommands: false,
+        filesystem: {
+          denyRead: ["~/.ssh", "~/.claude", "~/.codex"],
+          denyWrite: ["~/.ssh", "~/.claude", "~/.codex"],
+        },
+      },
+    }),
     "--",
     request.prompt,
   );

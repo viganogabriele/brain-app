@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
 import { usePrivateMode } from "./private-mode.tsx";
+import { readKeys } from "./ops.ts";
 import { queryKeys } from "./queries.ts";
 
 export interface EventStream {
@@ -77,11 +78,16 @@ export function useSSE(factory: EventSourceFactory = createEventSource) {
         lastVersion.current = data.version;
 
         if (previous !== data.version) {
-          void client.invalidateQueries();
+          void client.invalidateQueries({
+            predicate: (query) => readKeys.has(String(query.queryKey[0])),
+          });
         }
       } else if (data.type === "index") {
         lastVersion.current = data.version;
-        void client.invalidateQueries();
+        void client.invalidateQueries({
+          // Linked titles, inferred fields and privacy redaction can change even for untouched items.
+          predicate: (query) => readKeys.has(String(query.queryKey[0])),
+        });
       } else if (data.type === "sync") {
         client.setQueryData<Meta>(queryKeys.meta(isPrivate), (meta) =>
           meta ? { ...meta, sync: data.sync } : undefined,

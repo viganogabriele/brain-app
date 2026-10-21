@@ -18,8 +18,7 @@ import { skipToken, useMutation, useQuery, useQueryClient } from "@tanstack/reac
 import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
 
 import { ApiRequestError, createApiClient } from "./api.ts";
-import { usePrivateMode } from "./private-mode.tsx";
-import { useApiClient } from "./queries.ts";
+import { useTransport } from "./queries.ts";
 import { useServerEvents } from "./sse.ts";
 
 const emptyRuns: Run[] = [];
@@ -38,24 +37,20 @@ export function ChatApiProvider({
 }
 
 function useChatApi() {
-  const standard = useApiClient();
+  const standardFetch = useTransport();
   const fetcher = useContext(ChatFetchContext);
-  const { isPrivate } = usePrivateMode();
 
   const api = useMemo(
-    () => (fetcher ? createApiClient({ fetch: fetcher, isPrivate: () => isPrivate }) : standard),
-    [fetcher, isPrivate, standard],
+    () => createApiClient({ fetch: fetcher ?? standardFetch, isPrivate: () => false }),
+    [fetcher, standardFetch],
   );
 
   async function patchThread(id: string, body: UpdateThreadRequest) {
-    const response = await (fetcher ?? globalThis.fetch)(
-      `/api/threads/${encodeURIComponent(id)}${isPrivate ? "?private=1" : ""}`,
-      {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      },
-    );
+    const response = await (fetcher ?? globalThis.fetch)(`/api/threads/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
 
     if (!response.ok) {
       const error = ApiErrorSchema.safeParse(await response.json().catch(() => null));
@@ -73,9 +68,9 @@ function useChatApi() {
 }
 
 export const chatKeys = {
-  threads: (privateMode: boolean) => ["threads", privateMode] as const,
-  thread: (id: string | null, privateMode: boolean) => ["thread", id, privateMode] as const,
-  runs: (privateMode: boolean) => ["chat-runs", privateMode] as const,
+  threads: (_privateMode?: boolean) => ["threads"] as const,
+  thread: (id: string | null, _privateMode?: boolean) => ["thread", id] as const,
+  runs: (_privateMode?: boolean) => ["chat-runs"] as const,
   selection: ["chat-selection"] as const,
 };
 
@@ -96,23 +91,18 @@ function replaceRun(detail: ThreadDetail, run: Run): ThreadDetail {
 
 export function useChatEvents() {
   const client = useQueryClient();
-  const { isPrivate } = usePrivateMode();
 
   useServerEvents((event) => {
-    if (event.type === "threads") {
+    if (event.type === "hello") void client.invalidateQueries({ queryKey: ["chat-runs"] });
+
+    if (event.type === "threads" || event.type === "hello") {
       void client.invalidateQueries({ queryKey: ["threads"] });
       void client.invalidateQueries({ queryKey: ["thread"] });
 
       return;
     }
 
-    if (
-      event.type === "tasks" ||
-      event.type === "hello" ||
-      event.type === "index" ||
-      event.type === "sync"
-    )
-      return;
+    if (event.type === "tasks" || event.type === "index" || event.type === "sync") return;
 
     const threadId =
       event.type === "message"
@@ -121,10 +111,10 @@ export function useChatEvents() {
           ? event.run.threadId
           : event.threadId;
 
-    const key = chatKeys.thread(threadId, isPrivate);
+    const key = chatKeys.thread(threadId);
 
     if (event.type === "run") {
-      client.setQueryData<Run[]>(chatKeys.runs(isPrivate), (runs = []) => [
+      client.setQueryData<Run[]>(chatKeys.runs(), (runs = []) => [
         ...runs.filter((run) => run.id !== event.run.id),
         event.run,
       ]);
@@ -134,7 +124,7 @@ export function useChatEvents() {
 
       if (!isRunActive(event.run)) {
         void client.invalidateQueries({ queryKey: key });
-        void client.invalidateQueries({ queryKey: chatKeys.threads(isPrivate) });
+        void client.invalidateQueries({ queryKey: chatKeys.threads() });
       }
 
       return;
@@ -199,10 +189,9 @@ export function useChatEvents() {
 
 export function useThreads() {
   const api = useChatApi();
-  const { isPrivate } = usePrivateMode();
 
   return useQuery({
-    queryKey: chatKeys.threads(isPrivate),
+    queryKey: chatKeys.threads(),
     queryFn: () => api.get("threads", ThreadSchema.array()),
   });
 }
@@ -210,14 +199,13 @@ export function useThreads() {
 export function useThread(id: string | null) {
   const api = useChatApi();
   const client = useQueryClient();
-  const { isPrivate } = usePrivateMode();
 
   return useQuery({
-    queryKey: chatKeys.thread(id, isPrivate),
+    queryKey: chatKeys.thread(id),
     enabled: id !== null,
     queryFn: async () => {
       const detail = await api.get(`threads/${encodeURIComponent(id ?? "")}`, ThreadDetailSchema);
-      const cached = client.getQueryData<ThreadDetail>(chatKeys.thread(id, isPrivate));
+      const cached = client.getQueryData<ThreadDetail>(chatKeys.thread(id));
 
       const streams =
         cached?.messages.filter(
@@ -235,11 +223,9 @@ export function useThread(id: string | null) {
 }
 
 export function useLiveRuns() {
-  const { isPrivate } = usePrivateMode();
-
   return (
     useQuery<Run[]>({
-      queryKey: chatKeys.runs(isPrivate),
+      queryKey: chatKeys.runs(),
       initialData: [],
       queryFn: skipToken,
       enabled: false,
@@ -250,20 +236,16 @@ export function useLiveRuns() {
 export function useCreateThread() {
   const api = useChatApi();
   const client = useQueryClient();
-  const { isPrivate } = usePrivateMode();
 
   return useMutation({
     mutationFn: () => api.post("threads", {}, ThreadSchema),
     onSuccess: (thread) => {
-      client.setQueryData(chatKeys.thread(thread.id, isPrivate), {
+      client.setQueryData(chatKeys.thread(thread.id), {
         thread,
         messages: [],
         runs: [],
       });
-      client.setQueryData<Thread[]>(chatKeys.threads(isPrivate), (threads = []) => [
-        thread,
-        ...threads,
-      ]);
+      client.setQueryData<Thread[]>(chatKeys.threads(), (threads = []) => [thread, ...threads]);
     },
   });
 }
@@ -271,16 +253,15 @@ export function useCreateThread() {
 export function useUpdateThread() {
   const api = useChatApi();
   const client = useQueryClient();
-  const { isPrivate } = usePrivateMode();
 
   return useMutation({
     mutationFn: ({ id, ...body }: UpdateThreadRequest & { id: string }) =>
       api.patchThread(id, body),
     onSuccess: (thread) => {
-      client.setQueryData<ThreadDetail>(chatKeys.thread(thread.id, isPrivate), (detail) =>
+      client.setQueryData<ThreadDetail>(chatKeys.thread(thread.id), (detail) =>
         detail ? { ...detail, thread } : detail,
       );
-      client.setQueryData<Thread[]>(chatKeys.threads(isPrivate), (threads) =>
+      client.setQueryData<Thread[]>(chatKeys.threads(), (threads) =>
         threads?.map((entry) => (entry.id === thread.id ? thread : entry)),
       );
     },
@@ -290,13 +271,12 @@ export function useUpdateThread() {
 export function useSendMessage() {
   const api = useChatApi();
   const client = useQueryClient();
-  const { isPrivate } = usePrivateMode();
 
   return useMutation({
     mutationFn: ({ threadId, ...body }: SendMessageRequest & { threadId: string }) =>
       api.post(`threads/${encodeURIComponent(threadId)}/messages`, body, SendMessageResultSchema),
     onSuccess: ({ message, run }) => {
-      client.setQueryData<ThreadDetail>(chatKeys.thread(run.threadId, isPrivate), (detail) => {
+      client.setQueryData<ThreadDetail>(chatKeys.thread(run.threadId), (detail) => {
         if (!detail) return detail;
         const existing = detail.runs.find((entry) => entry.id === run.id);
 
@@ -310,10 +290,10 @@ export function useSendMessage() {
           existing ?? run,
         );
       });
-      client.setQueryData<Run[]>(chatKeys.runs(isPrivate), (runs = []) =>
+      client.setQueryData<Run[]>(chatKeys.runs(), (runs = []) =>
         runs.some((entry) => entry.id === run.id) ? runs : [...runs, run],
       );
-      void client.invalidateQueries({ queryKey: chatKeys.threads(isPrivate) });
+      void client.invalidateQueries({ queryKey: chatKeys.threads() });
     },
   });
 }
@@ -321,21 +301,20 @@ export function useSendMessage() {
 export function useRunAction() {
   const api = useChatApi();
   const client = useQueryClient();
-  const { isPrivate } = usePrivateMode();
 
   return useMutation({
     mutationFn: ({ id, action }: { id: string; action: "stop" | "approve" | "reject" }) =>
       api.post(`runs/${encodeURIComponent(id)}/${action}`, {}, RunSchema),
     onSuccess: (run) => {
-      client.setQueryData<ThreadDetail>(chatKeys.thread(run.threadId, isPrivate), (detail) =>
+      client.setQueryData<ThreadDetail>(chatKeys.thread(run.threadId), (detail) =>
         detail ? replaceRun(detail, run) : detail,
       );
-      client.setQueryData<Run[]>(chatKeys.runs(isPrivate), (runs = []) => [
+      client.setQueryData<Run[]>(chatKeys.runs(), (runs = []) => [
         ...runs.filter((entry) => entry.id !== run.id),
         run,
       ]);
-      void client.invalidateQueries({ queryKey: chatKeys.thread(run.threadId, isPrivate) });
-      void client.invalidateQueries({ queryKey: chatKeys.threads(isPrivate) });
+      void client.invalidateQueries({ queryKey: chatKeys.thread(run.threadId) });
+      void client.invalidateQueries({ queryKey: chatKeys.threads() });
     },
   });
 }
@@ -343,7 +322,6 @@ export function useRunAction() {
 export function useUndo() {
   const api = useChatApi();
   const client = useQueryClient();
-  const { isPrivate } = usePrivateMode();
 
   return useMutation({
     mutationFn: (run: Run) => {
@@ -352,7 +330,7 @@ export function useUndo() {
       return api.post("ops/undo", { commit: run.change.commit }, WriteResultSchema);
     },
     onSuccess: (result, run) => {
-      client.setQueryData<ThreadDetail>(chatKeys.thread(run.threadId, isPrivate), (detail) => {
+      client.setQueryData<ThreadDetail>(chatKeys.thread(run.threadId), (detail) => {
         if (!detail) return detail;
 
         return {
@@ -371,10 +349,9 @@ export function useUndo() {
 
 export function useRunDiff(id: string, enabled: boolean) {
   const api = useChatApi();
-  const { isPrivate } = usePrivateMode();
 
   return useQuery({
-    queryKey: ["run-diff", id, isPrivate],
+    queryKey: ["run-diff", id],
     enabled,
     queryFn: () => api.get(`runs/${encodeURIComponent(id)}/diff`, FileDiffSchema.array()),
   });

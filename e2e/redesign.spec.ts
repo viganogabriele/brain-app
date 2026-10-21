@@ -294,3 +294,26 @@ test("opens note folders from the real vault hierarchy and remembers the selecte
       .getByRole("heading", { name: "Garden plan", exact: true }),
   ).toBeVisible();
 });
+
+test("keeps a source draft across both visibility switches", async ({ page }) => {
+  await page.goto("/items/notes/garden-plan.md");
+  await page.getByRole("button", { name: "Edit source", exact: true }).click();
+  const editor = page.locator(".cm-content");
+  await editor.fill("Unsaved privacy toggle draft");
+  await page.route("**/api/items/**", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await route.continue();
+  });
+
+  for (const expected of ["true", "false"]) {
+    await page.getByRole("switch", { name: "Show private files" }).click();
+    await expect(page.getByRole("switch", { name: "Show private files" })).toHaveAttribute(
+      "aria-checked",
+      expected,
+    );
+    await expect(editor).toContainText("Unsaved privacy toggle draft");
+    await expect(page.getByRole("button", { name: "Save", exact: true })).toBeVisible();
+  }
+
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+});

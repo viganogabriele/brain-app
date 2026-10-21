@@ -48,6 +48,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const name = emptyToNull(parsed.GIT_AUTHOR_NAME);
   const email = emptyToNull(parsed.GIT_AUTHOR_EMAIL);
 
+  if (!emptyToNull(parsed.ALLOWED_USER) && !["127.0.0.1", "localhost", "::1"].includes(parsed.HOST))
+    throw new Error("ALLOWED_USER is required when HOST is not loopback");
+
   return {
     vaultPath: resolve(parsed.VAULT_PATH),
     dataPath: resolve(parsed.DATA_PATH),

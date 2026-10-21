@@ -21,6 +21,7 @@ import {
 } from "@tanstack/react-router";
 import { act, render } from "@testing-library/react";
 
+import { useChatEvents } from "../../src/lib/chat.ts";
 import { ChatPanel } from "../../src/components/chat/chat-panel.tsx";
 import { ChatDockProvider, useChatDock } from "../../src/lib/chat-dock.tsx";
 import { ChatApiProvider } from "../../src/lib/chat.ts";
@@ -117,6 +118,7 @@ function Dock({ children }: { children: ReactNode }) {
 
 function Stream({ factory }: { factory: EventSourceFactory }) {
   useSSE(factory);
+  useChatEvents();
 
   return null;
 }

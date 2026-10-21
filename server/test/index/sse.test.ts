@@ -272,3 +272,33 @@ it("sends comment heartbeats every 25 seconds and unsubscribes on abort", async 
     await cleanup();
   }
 });
+
+it("disconnects a client when its event backlog exceeds the bound", async () => {
+  const vault = await copyExampleVault();
+
+  const index = await VaultIndex.open(vault.root, {
+    timezone: "UTC",
+    checkRunner: { run: async () => [] },
+  });
+
+  const hub = new TrackingHub();
+  const app = new Hono();
+  app.get("/api/events", eventsHandler({ hub, index }));
+  const controller = new AbortController();
+  const response = await app.request("/api/events", { signal: controller.signal });
+  const reader = response.body?.getReader();
+
+  try {
+    await reader?.read();
+    expect(hub.subscribers.size).toBe(1);
+
+    for (let count = 0; count < 300; count++)
+      hub.publish({ type: "run-text", threadId: "thread", runId: "run", text: "stream" });
+    await expect.poll(() => hub.subscribers.size).toBe(0);
+  } finally {
+    controller.abort();
+    await reader?.cancel();
+    index.close();
+    await vault.cleanup();
+  }
+});

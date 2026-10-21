@@ -2,16 +2,15 @@ import { ScrollArea } from "../ui/scroll-area.tsx";
 import { X } from "lucide-react";
 import { Input } from "../ui/input.tsx";
 import { ConversationActions } from "./conversation-actions.tsx";
-import { linkKey, type Message, type Run, type ModelChoice } from "@brain/shared";
+import { createLinkResolver, type Message, type Run, type ModelChoice } from "@brain/shared";
 import { skipToken, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocation, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useChatDock } from "../../lib/chat-dock.tsx";
 import {
   chatKeys,
   isRunActive,
-  useChatEvents,
   useChatModels,
   useCreateThread,
   useLiveRuns,
@@ -50,8 +49,41 @@ function RunDetails({ run }: { run: Run }) {
   );
 }
 
+const MessageRow = memo(function MessageRow({
+  message,
+  run,
+  resolve,
+}: {
+  message: Message;
+  run?: Run;
+  resolve: (target: string) => { path: string; title: string } | null;
+}) {
+  return message.role === "user" ? (
+    <article
+      aria-label="Your message"
+      className="ml-auto w-fit max-w-lg space-y-2 rounded-lg border bg-muted p-3"
+    >
+      <p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>
+      {message.attachments.length > 0 && (
+        <p className="break-all font-mono text-xs text-subtle-foreground">
+          {message.attachments.join(", ")}
+        </p>
+      )}
+    </article>
+  ) : (
+    <article
+      aria-label="Assistant message"
+      className="mr-auto max-w-full space-y-2 text-sm leading-relaxed"
+      aria-live={message.id.startsWith("stream-") ? "polite" : "off"}
+    >
+      <Markdown text={message.text} resolve={resolve} links="chip" />
+      <ToolTrace steps={message.tools} />
+      {run && <RunDetails run={run} />}
+    </article>
+  );
+});
+
 export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
-  useChatEvents();
   const client = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
@@ -87,6 +119,7 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
   );
 
   const end = useRef<HTMLDivElement>(null);
+  const atBottom = useRef(true);
 
   const runs = detail.data?.runs ?? emptyRuns;
   const messages = detail.data?.messages ?? emptyMessages;
@@ -127,7 +160,7 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
   }, [itemPath]);
 
   useEffect(() => {
-    end.current?.scrollIntoView?.({ block: "nearest" });
+    if (atBottom.current) end.current?.scrollIntoView?.({ block: "nearest" });
   }, [messages, runs]);
 
   async function select(id: string | null) {
@@ -161,7 +194,7 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
       await send.mutateAsync({ threadId: id, text, attachments, model });
       const current = dockRef.current;
 
-      if (current.draft === text) current.prefill("", current.attachments);
+      if (current.draft === text) current.setDraft("");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not send message");
     }
@@ -180,25 +213,19 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
     }
   }
 
-  const links = useMemo(() => {
-    const paths = new Map<string, { path: string; title: string }>();
-    const slugs = new Map<string, { path: string; title: string }>();
+  const resolveNode = useMemo(
+    () => createLinkResolver(graph.data?.nodes ?? [], (node) => node.id),
+    [graph.data],
+  );
 
-    for (const node of graph.data?.nodes.toSorted((a, b) => a.id.localeCompare(b.id)) ?? []) {
-      const item = { path: node.id, title: node.title };
-      paths.set(linkKey(node.id), item);
+  const resolve = useCallback(
+    (target: string) => {
+      const node = resolveNode(target);
 
-      if (!slugs.has(linkKey(node.slug))) slugs.set(linkKey(node.slug), item);
-    }
-
-    return { paths, slugs };
-  }, [graph.data]);
-
-  function resolve(target: string) {
-    const key = linkKey(target);
-
-    return (key.includes("/") ? links.paths : links.slugs).get(key) ?? null;
-  }
+      return node ? { path: node.id, title: node.title } : null;
+    },
+    [resolveNode],
+  );
 
   async function newThread() {
     setError(null);
@@ -306,6 +333,9 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
           {headerActions}
         </div>
       </header>
+      <p className="text-xs text-muted-foreground">
+        Private chat · messages and diffs may include all vault content.
+      </p>
       {phone ? (
         <Sheet open={listOpen} onOpenChange={setListOpen}>
           <SheetContent side="bottom" showCloseButton={false}>
@@ -324,7 +354,15 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
       ) : (
         listOpen && threadList
       )}
-      <div className="min-h-0 flex-1">
+      <div
+        className="min-h-0 flex-1"
+        onScrollCapture={(event) => {
+          const target = event.target;
+
+          if (target instanceof HTMLElement && target.dataset.slot === "scroll-area-viewport")
+            atBottom.current = target.scrollHeight - target.clientHeight - target.scrollTop < 80;
+        }}
+      >
         <ScrollArea>
           <div className="space-y-4 py-1">
             {selectedId && detail.isPending && <p role="status">Loading conversation…</p>}
@@ -340,35 +378,14 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
                 </ChatButton>
               </p>
             )}
-            {messages.map((message) =>
-              message.role === "user" ? (
-                <article
-                  key={message.id}
-                  aria-label="Your message"
-                  className="ml-auto w-fit max-w-lg space-y-2 rounded-lg border bg-muted p-3"
-                >
-                  <p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>
-                  {message.attachments.length > 0 && (
-                    <p className="break-all font-mono text-xs text-subtle-foreground">
-                      {message.attachments.join(", ")}
-                    </p>
-                  )}
-                </article>
-              ) : (
-                <article
-                  key={message.id}
-                  aria-label="Assistant message"
-                  className="mr-auto max-w-full space-y-2 text-sm leading-relaxed"
-                  aria-live={message.id.startsWith("stream-") ? "polite" : "off"}
-                >
-                  <Markdown text={message.text} resolve={resolve} links="chip" />
-                  <ToolTrace steps={message.tools} />
-                  {runs.flatMap((run) =>
-                    run.id === message.runId ? [<RunDetails key={run.id} run={run} />] : [],
-                  )}
-                </article>
-              ),
-            )}
+            {messages.map((message) => (
+              <MessageRow
+                key={message.id}
+                message={message}
+                run={runs.find((run) => run.id === message.runId)}
+                resolve={resolve}
+              />
+            ))}
             {runs.flatMap((run) =>
               messages.some((message) => message.role === "assistant" && message.runId === run.id)
                 ? []

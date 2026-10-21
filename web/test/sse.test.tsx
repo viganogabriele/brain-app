@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { PrivateModeProvider, usePrivateMode } from "../src/lib/private-mode.tsx";
@@ -90,14 +90,14 @@ describe("SSE", () => {
     expect(invalidate).not.toHaveBeenCalled();
   });
 
-  it("reconnects on private mode changes and closes on unmount", () => {
+  it("reconnects on private mode changes and closes on unmount", async () => {
     const { source, sources, unmount } = setup();
     expect(source.url).toBe("/api/events");
     fireEvent.click(screen.getByRole("button", { name: "Private" }));
-    expect(source.closed).toBe(true);
+    await waitFor(() => expect(source.closed).toBe(true));
     expect(sources[1]?.url).toBe("/api/events?private=1");
     fireEvent.click(screen.getByRole("button", { name: "Private" }));
-    expect(sources[1]?.closed).toBe(true);
+    await waitFor(() => expect(sources[1]?.closed).toBe(true));
     expect(sources[2]?.url).toBe("/api/events");
     unmount();
     expect(sources[2]?.closed).toBe(true);

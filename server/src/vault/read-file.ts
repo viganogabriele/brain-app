@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { readFile, stat } from "node:fs/promises";
-import { join, posix } from "node:path";
+import { lstat, open, realpath } from "node:fs/promises";
+import { constants } from "node:fs";
+import { join, posix, relative, resolve, isAbsolute } from "node:path";
 
 import { slugOf } from "@brain/shared";
 import { z } from "zod";
@@ -54,7 +55,7 @@ export function toVaultFile(
   };
 }
 
-const MissingFileSchema = z.object({ code: z.enum(["ENOENT", "ENOTDIR"]) });
+const MissingFileSchema = z.object({ code: z.enum(["ENOENT", "ENOTDIR", "ELOOP"]) });
 
 export async function readVaultFile(
   root: string,
@@ -68,9 +69,31 @@ export async function readVaultFile(
   const full = join(root, path);
 
   try {
-    const [bytes, info] = await Promise.all([readFile(full), stat(full)]);
+    const parts = path.split("/");
 
-    return toVaultFile(path, bytes, info.mtimeMs, rules);
+    for (let at = root, index = 0; index < parts.length; index++) {
+      at = join(at, parts[index] ?? "");
+
+      if ((await lstat(at)).isSymbolicLink()) return null;
+    }
+
+    const [boundary, actual] = await Promise.all([realpath(root), realpath(full)]);
+    const local = relative(boundary, actual);
+
+    if (isAbsolute(local) || local === ".." || local.startsWith("../")) return null;
+
+    if (resolve(root, path) !== full) return null;
+    const handle = await open(full, constants.O_RDONLY | constants.O_NOFOLLOW);
+
+    try {
+      const info = await handle.stat();
+
+      if (!info.isFile()) return null;
+
+      return toVaultFile(path, await handle.readFile(), info.mtimeMs, rules);
+    } finally {
+      await handle.close();
+    }
   } catch (error) {
     if (MissingFileSchema.safeParse(error).success) {
       return null;

@@ -37,6 +37,20 @@ export function watchVault(index: VaultIndex, options: { debounceMs?: number } =
     },
   });
 
+  let fallback: ReturnType<typeof setInterval> | undefined;
+  watcher.on("error", (error) => {
+    console.error("Vault watcher failed; using periodic reload", error);
+    fallback ??= setInterval(() => {
+      pending = pending
+        .then(() => index.reload())
+        .then(() => {})
+        .catch((cause) => {
+          console.error("Vault watcher fallback failed", cause);
+        });
+    }, 30_000);
+    fallback.unref();
+  });
+
   watcher.on("all", (event, path) => {
     if (!["add", "change", "unlink"].includes(event)) return;
     const local = relative(index.root, resolve(path)).split("\\").join("/");
@@ -61,6 +75,7 @@ export function watchVault(index: VaultIndex, options: { debounceMs?: number } =
   return {
     async close() {
       clearTimeout(timer);
+      clearInterval(fallback);
       await watcher.close();
       await pending;
     },

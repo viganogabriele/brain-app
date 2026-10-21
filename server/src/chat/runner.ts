@@ -20,6 +20,7 @@ import type { Config } from "../config.ts";
 import type { EventHub } from "../events/hub.ts";
 import type { GitQueue } from "../git/queue.ts";
 import { git } from "../git/run.ts";
+import { createWorktreeCheckRunner } from "../index/check-runner.ts";
 import { VaultIndex } from "../index/vault-index.ts";
 import { BLOCKED_REASON, isSyncBlocked, land, runDiff } from "./landing.ts";
 import type { LandRequest, LandingResult } from "./landing.ts";
@@ -448,7 +449,12 @@ export class RunManager {
   private kick(): void {
     if (this.draining) return;
     this.draining = true;
-    this.loop = Promise.resolve().then(() => this.drain());
+    this.loop = Promise.resolve()
+      .then(() => this.drain())
+      .catch((error) => {
+        console.error("Run queue failed", error);
+        this.draining = false;
+      });
   }
 
   private async drain(): Promise<void> {
@@ -587,7 +593,7 @@ export class RunManager {
         readonly: index.model.rules.readonly,
         check,
       }),
-      allowedTools: check ? [...BASE_TOOLS, `Bash(${check})`] : BASE_TOOLS,
+      allowedTools: BASE_TOOLS,
       signal: controller.signal,
     };
 
@@ -665,24 +671,10 @@ export class RunManager {
   }
 
   private landing(run: Run, worktree: string, approved: boolean): Promise<LandingResult> {
-    // A follow-up lands together with the run it refines, as one commit named after the first request.
-    let origin = run;
-
-    for (let parent = run.continues; parent !== null;) {
-      const previous = this.deps.store.getRun(parent);
-
-      if (!previous) break;
-      origin = previous;
-      parent = previous.continues;
-    }
-
-    const message = this.deps.store.getMessage(origin.messageId)?.text ?? "";
-    const subject = firstLine(message);
-
     const request: LandRequest = {
       worktree,
       branch: branchOf(worktree),
-      message: `agent: ${subject === "" ? "change" : subject}`,
+      message: "agent: update vault",
       approved,
       approvedReasons: run.change?.reviewReasons ?? [],
     };
@@ -693,7 +685,8 @@ export class RunManager {
         queue: this.deps.queue,
         index: this.deps.index,
         openWorktreeIndex:
-          this.deps.openWorktreeIndex ?? openWithChecks(this.deps.config, this.deps.now),
+          this.deps.openWorktreeIndex ??
+          openWithChecks(this.deps.config, this.deps.index, this.deps.now),
       },
       request,
     );
@@ -819,7 +812,12 @@ export class RunManager {
         error: "interrupted by a restart",
         finishedAt: this.iso(),
       });
-      await this.discard(run.id);
+      const worktree = store.worktreeOf(run.id);
+
+      if (worktree && run.continues) await this.release(run, worktree);
+      else if (worktree && run.change) {
+        this.patchRun(run.id, { status: "needs_review", error: null });
+      } else await this.discard(run.id);
     }
 
     for (const run of store.runsWithStatus(["needs_review"])) {
@@ -877,10 +875,12 @@ async function listDirectory(path: string): Promise<string[]> {
   }
 }
 
-function openWithChecks(config: Config, now: (() => Date) | undefined) {
+function openWithChecks(config: Config, index: VaultIndex, now: (() => Date) | undefined) {
   return (root: string) =>
     VaultIndex.open(root, {
       timezone: config.timezone,
+      trustedSchema: index.schemaSource,
+      checkRunner: createWorktreeCheckRunner(config.vaultPath),
       checkDebounceMs: 0,
       now,
     });

@@ -1,10 +1,5 @@
-import {
-  linkKey,
-  parseWikilinks,
-  type FieldDef,
-  type FieldValue,
-  type GraphNode,
-} from "@brain/shared";
+import { findTarget, isRaw } from "../edit/values.ts";
+import { parseWikilinks, type FieldDef, type FieldValue, type GraphNode } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
 
 import { relativeAge } from "../../lib/format.ts";
@@ -18,10 +13,6 @@ export function isNumber(value: FieldValue | undefined): value is number {
 
 export function isText(value: FieldValue | undefined): value is string {
   return typeof value === "string";
-}
-
-function isRaw(value: FieldValue | undefined): value is { raw: string } {
-  return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
 export function fieldText(value: FieldValue | undefined): string {
@@ -61,11 +52,7 @@ function LinkedText({
       {links.map((link) => {
         const plain = text.slice(end, link.index);
         end = link.index + link.raw.length;
-        const key = linkKey(link.target);
-
-        const resolved = targets.find(
-          (entry) => linkKey(key.includes("/") ? entry.id : entry.slug) === key,
-        );
+        const resolved = findTarget(link.target, targets);
 
         return (
           <span key={link.index}>
@@ -131,11 +118,7 @@ export function FieldValueView({
     const match = /^\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]+))?\]\]$/.exec(text);
     const target = match?.[1] ?? text;
 
-    const resolved = targets.find(
-      (entry) =>
-        entry.id.replace(/\.md$/, "").toLowerCase() === target.toLowerCase() ||
-        entry.slug.toLowerCase() === target.toLowerCase(),
-    );
+    const resolved = findTarget(target, targets);
 
     if (!resolved) return <Badge variant="outline">{match?.[2] ?? target}</Badge>;
 

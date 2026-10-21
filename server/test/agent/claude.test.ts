@@ -8,24 +8,31 @@ import { collect, drain, fixtureEnv, replay, request, synthetic, tempDir } from 
 
 const base = ["-p", "--output-format", "stream-json", "--verbose"];
 
+const policy = [
+  "--permission-mode",
+  "dontAsk",
+  "--strict-mcp-config",
+  "--mcp-config",
+  '{"mcpServers":{}}',
+  "--setting-sources",
+  "",
+  "--settings",
+  expect.any(String),
+  "--",
+  "Read a.md",
+];
+
 const tail = [
   "--append-system-prompt",
   "Follow the rules.",
   "--tools",
   "Read,Edit,Write,Glob,Grep",
   "--allowedTools",
-  "Read",
-  "Edit",
-  "Write",
-  "Glob",
-  "Grep",
-  "--permission-mode",
-  "dontAsk",
-  "--strict-mcp-config",
-  "--settings",
-  '{"attribution":{"commit":"","pr":""},"includeCoAuthoredBy":false}',
-  "--",
-  "Read a.md",
+  "Read(./**)",
+  "Edit(./**)",
+  "Glob(./**)",
+  "Grep(./**)",
+  ...policy,
 ];
 
 function provider(file?: string, extra: NodeJS.ProcessEnv = {}) {
@@ -70,26 +77,29 @@ describe("claudeArgs", () => {
     ]);
   });
 
-  it("exposes Bash only with an exact allowed rule", () => {
-    expect(
-      claudeArgs(request({ allowedTools: ["Read", "Bash(python3 tools/check.py)"] }), "sonnet"),
-    ).toEqual([
+  it("never exposes Bash even when a check rule is requested", () => {
+    const args = claudeArgs(
+      request({ allowedTools: ["Read", "Bash(python3 tools/check.py)"] }),
+      "sonnet",
+    );
+
+    expect(args).toEqual([
       ...base,
       "--append-system-prompt",
       "Follow the rules.",
       "--tools",
-      "Read,Bash",
-      "--allowedTools",
       "Read",
-      "Bash(python3 tools/check.py)",
-      "--permission-mode",
-      "dontAsk",
-      "--strict-mcp-config",
-      "--settings",
-      '{"attribution":{"commit":"","pr":""},"includeCoAuthoredBy":false}',
-      "--",
-      "Read a.md",
+      "--allowedTools",
+      "Read(./**)",
+      ...policy,
     ]);
+    const settings = JSON.parse(args[args.indexOf("--settings") + 1] ?? "{}");
+    expect(settings).toMatchObject({
+      disableAllHooks: true,
+      permissions: { blockReadsOutsideWorkingDirectories: true },
+    });
+    expect(settings.permissions.deny).toContain("Bash");
+    expect(settings.permissions.deny).toContain("Edit(./.git)");
   });
 
   it("disables all tools when none are allowed", () => {

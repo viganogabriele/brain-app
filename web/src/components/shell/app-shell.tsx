@@ -1,3 +1,4 @@
+import { useChatEvents } from "../../lib/chat.ts";
 import { ScrollArea } from "../ui/scroll-area.tsx";
 import "./shell.css";
 
@@ -117,6 +118,7 @@ function ChatPane() {
 
 export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSourceFactory }) {
   useSSE(eventSourceFactory);
+  useChatEvents();
   const meta = useMeta();
   const chat = useChatDock();
   const search = useSearchDialog();

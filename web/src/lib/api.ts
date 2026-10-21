@@ -56,7 +56,12 @@ export function createApiClient(options: {
       );
     }
 
-    return schema.parse(await response.json());
+    const parsed = schema.safeParse(await response.json());
+
+    if (!parsed.success)
+      throw new ApiRequestError(502, "invalid_response", "The server returned an invalid response");
+
+    return parsed.data;
   }
 
   return {

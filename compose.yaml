@@ -10,6 +10,8 @@ services:
         BRAIN_UID: ${BRAIN_UID:-1000}
         BRAIN_GID: ${BRAIN_GID:-1000}
     restart: always
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
     # Localhost only: Tailscale Serve publishes it on the tailnet.
     ports: ["127.0.0.1:3000:3000"]
     env_file: .env
@@ -24,9 +26,12 @@ services:
       - ${VAULT_DIR:-./vault}:/data/vault
       # app.db and the agent worktrees.
       - ${DATA_DIR:-./data}:/data/app
-      # Agent CLI login state, read-write: the CLIs refresh their tokens.
-      - ${HOME}/.claude:/home/brain/.claude
-      - ${HOME}/.claude.json:/home/brain/.claude.json
-      - ${HOME}/.codex:/home/brain/.codex
+      # Use dedicated container credentials, never the host CLI configuration.
+      # Initialize these directories with a login inside the container (see docs/deploy.md).
+      - ${AGENT_AUTH_DIR:-./agent-auth}/claude:/home/brain/.claude
+      - ${AGENT_AUTH_DIR:-./agent-auth}/claude.json:/home/brain/.claude.json
+      - ${AGENT_AUTH_DIR:-./agent-auth}/codex:/home/brain/.codex
       # Deploy key for the vault repository.
       - ${DEPLOY_KEY:-./deploy_key}:/home/brain/.ssh/deploy_key:ro
+      # Pin the remote host key after verifying it out of band.
+      - ${KNOWN_HOSTS:-./known_hosts}:/data/app/known_hosts:ro

@@ -49,9 +49,7 @@ it("undoes an applied run with a revert commit and records it on the run", async
   expect(vault.queue.pushes).toBe(pushes + 1);
   expect(result.commit).toBe(await head(vault));
   expect(await commitCount(vault)).toBe(before + 1);
-  expect(await lastMessage(vault)).toBe(
-    `app: undo ${commit.slice(0, 7)} agent: Edit the scratch note\n`,
-  );
+  expect(await lastMessage(vault)).toBe(`app: undo ${commit.slice(0, 7)} agent: update vault\n`);
 
   expect((await command(vault.root, ["log", "-1", "--format=%an <%ae>"])).trim()).toBe(
     `${MACHINE.name} <${MACHINE.email}>`,
@@ -111,7 +109,7 @@ it("commits stray edits first so the revert can run", async () => {
   const result = await vault.manager.undo(run.change?.commit ?? "");
   expect(result.commit).toBe(await head(vault));
   expect(await command(vault.root, ["log", "--format=%s", "-3"])).toMatch(
-    /^app: undo [0-9a-f]+ agent: Edit the scratch note\nexternal: notes\/stray\.md\nagent: /,
+    /^app: undo [0-9a-f]+ agent: update vault\nexternal: notes\/stray\.md\nagent: /,
   );
 
   expect(await command(vault.root, ["status", "--porcelain=v1"])).toBe("");

@@ -1,4 +1,4 @@
-import { parseVaultDate, type Collection, type Graph, type ItemSummary } from "@brain/shared";
+import { parseVaultDate, type Collection, type GraphNode, type ItemSummary } from "@brain/shared";
 import { useState } from "react";
 
 import { fieldText } from "../fields/field-value-view.tsx";
@@ -10,12 +10,12 @@ export function CollectionOverview({
   collection,
   items,
   today,
-  graph,
+  targets,
 }: {
   collection: Collection;
   items: ItemSummary[];
   today: string;
-  graph?: Graph;
+  targets?: GraphNode[];
 }) {
   const [limit, setLimit] = useState(24);
   const events = isEventCollection(collection);
@@ -61,7 +61,7 @@ export function CollectionOverview({
                       : collection
                   }
                   today={today}
-                  targets={graph?.nodes}
+                  targets={targets}
                 />
               </div>
             </div>

@@ -58,3 +58,44 @@ it("reads ordered commits, literal file paths, origins, limits and undoability",
     await rm(root, { recursive: true, force: true });
   }
 });
+
+it("batches merge paths, empty commits, unusual filenames and skip pagination", async () => {
+  const root = await mkdtemp(join(tmpdir(), "brain-log-merge-"));
+  const git = (args: string[]) => run("git", args, { cwd: root });
+
+  try {
+    await git(["init", "-b", "main"]);
+    await writeFile(join(root, "base.md"), "base");
+    await git(["add", "--", "base.md"]);
+    await git(["commit", "-m", "initial"]);
+    await git(["checkout", "-b", "topic"]);
+    const unusual = "topic space\nü.md";
+    await writeFile(join(root, unusual), "topic");
+    await git(["add", "--", unusual]);
+    await git(["commit", "-m", "app: topic"]);
+    await git(["checkout", "main"]);
+    await writeFile(join(root, "main.md"), "main");
+    await git(["add", "--", "main.md"]);
+    await git(["commit", "-m", "app: main"]);
+    await git(["merge", "--no-ff", "topic", "-m", "sync: merged"]);
+    await git(["commit", "--allow-empty", "-m", "empty"]);
+    const commits = await readLog(root, { limit: 20 });
+    expect(commits.map((commit) => commit.subject)).toEqual([
+      "empty",
+      "sync: merged",
+      "app: main",
+      "app: topic",
+      "initial",
+    ]);
+    expect(commits[0]?.files).toEqual([]);
+    expect(commits[1]?.files.toSorted()).toEqual(["main.md", unusual].toSorted());
+    expect(await readLog(root, { limit: 2, skip: 2 })).toEqual(commits.slice(2, 4));
+    expect(
+      (await readLog(root, { path: unusual, limit: 20 })).some(
+        (commit) => commit.subject === "app: topic",
+      ),
+    ).toBe(true);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});

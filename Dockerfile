@@ -55,19 +55,18 @@ RUN (userdel -r node 2>/dev/null || true) \
  && groupadd --gid "${BRAIN_GID}" brain \
  && useradd --uid "${BRAIN_UID}" --gid "${BRAIN_GID}" --create-home --shell /bin/bash brain \
  && mkdir -p /data/vault /data/app /home/brain/.claude /home/brain/.codex /home/brain/.ssh \
- && chown -R brain:brain /data /home/brain \
- && git config --system --add safe.directory '*'
+ && chown -R brain:brain /data /home/brain
 
 WORKDIR /app
-COPY --from=deps --chown=brain:brain /app/node_modules node_modules
-COPY --from=deps --chown=brain:brain /app/server/node_modules server/node_modules
-COPY --from=deps --chown=brain:brain /app/shared/node_modules shared/node_modules
-COPY --chown=brain:brain package.json pnpm-workspace.yaml ./
-COPY --chown=brain:brain shared/package.json shared/
-COPY --chown=brain:brain shared/src shared/src
-COPY --chown=brain:brain server/package.json server/
-COPY --chown=brain:brain server/src server/src
-COPY --from=build --chown=brain:brain /app/web/dist web/dist
+COPY --from=deps /app/node_modules node_modules
+COPY --from=deps /app/server/node_modules server/node_modules
+COPY --from=deps /app/shared/node_modules shared/node_modules
+COPY package.json pnpm-workspace.yaml ./
+COPY shared/package.json shared/
+COPY shared/src shared/src
+COPY server/package.json server/
+COPY server/src server/src
+COPY --from=build /app/web/dist web/dist
 
 ENV NODE_ENV=production \
     HOME=/home/brain \
@@ -76,7 +75,7 @@ ENV NODE_ENV=production \
     PORT=3000 \
     VAULT_PATH=/data/vault \
     DATA_PATH=/data/app \
-    GIT_SSH_COMMAND="ssh -i /home/brain/.ssh/deploy_key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/data/app/known_hosts"
+    GIT_SSH_COMMAND="ssh -i /home/brain/.ssh/deploy_key -o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/data/app/known_hosts"
 
 USER brain
 EXPOSE 3000

@@ -8,13 +8,8 @@ import {
 import {
   DndContext,
   DragOverlay,
-  KeyboardSensor,
-  MouseSensor,
-  TouchSensor,
   useDraggable,
   useDroppable,
-  useSensor,
-  useSensors,
   type Announcements,
   type DragEndEvent,
 } from "@dnd-kit/core";
@@ -24,13 +19,7 @@ import { useState, type ReactNode } from "react";
 import { DatePicker } from "../ui/date-picker.tsx";
 import { Button } from "../ui/button.tsx";
 import { collectionTextClass } from "../../lib/collections.ts";
-import {
-  calendarSteps,
-  detectCollision,
-  keyboardCodes,
-  useFieldMove,
-  zoneKeyboardGetter,
-} from "../edit/dnd.ts";
+import { calendarSteps, detectCollision, useFieldMove, useDragSensors } from "../edit/dnd.ts";
 import { isText } from "../fields/field-value-view.tsx";
 
 function formatDayForWeek(day: string) {
@@ -170,14 +159,7 @@ export function MonthCalendar({
   const { move, isPending } = useFieldMove();
   const [dragging, setDragging] = useState<AgendaEntry | null>(null);
 
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
-    useSensor(KeyboardSensor, {
-      keyboardCodes,
-      coordinateGetter: zoneKeyboardGetter(calendarSteps),
-    }),
-  );
+  const sensors = useDragSensors(calendarSteps);
 
   const { first, last } = monthBounds(month);
   const offset = (new Date(`${first}T00:00:00Z`).getUTCDay() + 6) % 7;

@@ -2,13 +2,14 @@ import { GithubActivity } from "../projects/github-activity.tsx";
 import { Disclosure } from "../ui/disclosure.tsx";
 import "./item-page.css";
 
-import { ItemDetailSchema, linkKey, type Collection, type ItemSummary } from "@brain/shared";
+import { ItemDetailSchema, type Collection, type ItemSummary } from "@brain/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Copy, MoreHorizontal, Waypoints } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { itemLinkResolver } from "../../lib/item-links.ts";
 import { ApiRequestError, itemApiPath } from "../../lib/api.ts";
 import { useChatDock } from "../../lib/chat-dock.tsx";
 import { relativeAge } from "../../lib/format.ts";
@@ -142,22 +143,7 @@ export function ItemPage({ path }: { path: string }) {
         )
       : [];
 
-  const resolve: MarkdownProps["resolve"] = (target) => {
-    const ref = item.links.find(
-      (link) => link.raw === target || linkKey(link.target) === linkKey(target),
-    );
-
-    if (!ref?.resolved) {
-      return null;
-    }
-
-    const linked = item.linked.find((entry) => entry.item.path === ref.resolved);
-
-    return {
-      path: ref.resolved,
-      title: linked?.item.title ?? (ref.resolved === item.path ? item.title : ref.target),
-    };
-  };
+  const resolve: MarkdownProps["resolve"] = itemLinkResolver(item);
 
   const groups = [
     ...collections.map((entry) => ({ collection: entry, name: entry.name })),

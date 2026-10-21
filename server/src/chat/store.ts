@@ -1,4 +1,4 @@
-import Database from "better-sqlite3";
+import { openAppDatabase } from "../database.ts";
 import { z } from "zod";
 import {
   ChangeSummarySchema,
@@ -8,56 +8,6 @@ import {
   ToolStepSchema,
 } from "@brain/shared";
 import type { Message, ProviderName, Run, RunStatus, Thread } from "@brain/shared";
-
-/** Each entry is applied once, in order; `PRAGMA user_version` records how many have run. */
-const MIGRATIONS = [
-  `CREATE TABLE threads (
-    id TEXT PRIMARY KEY,
-    title TEXT NOT NULL,
-    model TEXT NOT NULL,
-    pinned_provider TEXT,
-    pinned_until TEXT,
-    created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL
-  );
-  CREATE TABLE messages (
-    seq INTEGER PRIMARY KEY AUTOINCREMENT,
-    id TEXT NOT NULL UNIQUE,
-    thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-    role TEXT NOT NULL,
-    text TEXT NOT NULL,
-    attachments TEXT NOT NULL,
-    run_id TEXT,
-    tools TEXT NOT NULL,
-    created_at TEXT NOT NULL
-  );
-  CREATE INDEX messages_thread ON messages(thread_id, seq);
-  CREATE TABLE runs (
-    seq INTEGER PRIMARY KEY AUTOINCREMENT,
-    id TEXT NOT NULL UNIQUE,
-    thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-    message_id TEXT NOT NULL,
-    status TEXT NOT NULL,
-    provider TEXT NOT NULL,
-    model TEXT NOT NULL,
-    continues TEXT,
-    fallback_reason TEXT,
-    created_at TEXT NOT NULL,
-    started_at TEXT,
-    finished_at TEXT,
-    change TEXT,
-    error TEXT,
-    worktree TEXT
-  );
-  CREATE INDEX runs_thread ON runs(thread_id, seq);
-  CREATE TABLE thread_sessions (
-    thread_id TEXT NOT NULL REFERENCES threads(id) ON DELETE CASCADE,
-    provider TEXT NOT NULL,
-    session_id TEXT NOT NULL,
-    PRIMARY KEY (thread_id, provider)
-  );
-  CREATE TABLE preferences (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
-];
 
 const ThreadRow = z.object({
   id: z.string(),
@@ -174,17 +124,6 @@ function runOf(row: z.infer<typeof RunRow>): Run {
   };
 }
 
-function migrate(db: Database.Database): void {
-  const applied = z.number().parse(db.pragma("user_version", { simple: true }));
-
-  for (const [offset, sql] of MIGRATIONS.slice(applied).entries()) {
-    db.transaction(() => {
-      db.exec(sql);
-      db.pragma(`user_version = ${applied + offset + 1}`);
-    })();
-  }
-}
-
 const THREAD_SQL = `INSERT INTO threads (id, title, model, pinned_provider, pinned_until, created_at, updated_at)
   VALUES (@id, @title, @model, @pinned_provider, @pinned_until, @created_at, @updated_at)
   ON CONFLICT(id) DO UPDATE SET title = @title, model = @model, pinned_provider = @pinned_provider,
@@ -230,11 +169,7 @@ function runParams(run: Run, worktree: string | null) {
 }
 
 export function openStore(file: string): ChatStore {
-  const db = new Database(file);
-  db.pragma("foreign_keys = ON");
-
-  if (file !== ":memory:") db.pragma("journal_mode = WAL");
-  migrate(db);
+  const db = openAppDatabase(file);
 
   const store: ChatStore = {
     createThread(thread) {

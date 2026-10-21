@@ -91,7 +91,7 @@ it("applies a one-file edit as exactly one agent commit and cleans up", async ()
 
   expect(await commitCount(h)).toBe(before + 1);
   expect(h.queue.pulls).toBe(1);
-  expect(await lastMessage(h)).toBe("agent: Fix the scratch note\n");
+  expect(await lastMessage(h)).toBe("agent: update vault\n");
 
   expect((await command(h.root, ["log", "-1", "--format=%an <%ae>|%cn <%ce>"])).trim()).toBe(
     `${MACHINE.name} <${MACHINE.email}>|${MACHINE.name} <${MACHINE.email}>`,
@@ -135,14 +135,7 @@ it("applies a one-file edit as exactly one agent commit and cleans up", async ()
   expect(request?.model).toBe("sonnet");
   expect(request?.sessionId).toBeUndefined();
 
-  expect(request?.allowedTools).toEqual([
-    "Read",
-    "Edit",
-    "Write",
-    "Glob",
-    "Grep",
-    "Bash(python3 tools/check.py)",
-  ]);
+  expect(request?.allowedTools).toEqual(["Read", "Edit", "Write", "Glob", "Grep"]);
 
   expect(request?.appendSystemPrompt).toContain("Today is 2026-10-20");
   expect(request?.appendSystemPrompt).toContain("notes/scratch.md");
@@ -150,12 +143,12 @@ it("applies a one-file edit as exactly one agent commit and cleans up", async ()
   expect(request?.appendSystemPrompt).toContain("python3 tools/check.py");
 });
 
-it("uses the first line of the message, at most 60 characters, as the commit subject", async () => {
+it("keeps private message text out of commits while using a truncated thread title", async () => {
   h = await createHarness({ providers: [claude(() => [write("notes/a.md", "a\n"), done])] });
   const thread = newThread(h);
   const long = "x".repeat(90);
   await ask(h, thread.id, `${long}\nsecond line`);
-  expect(await lastMessage(h)).toBe(`agent: ${"x".repeat(60)}\n`);
+  expect(await lastMessage(h)).toBe("agent: update vault\n");
   expect(h.store.getThread(thread.id)?.title).toBe("x".repeat(60));
 });
 
@@ -206,6 +199,6 @@ it("commits stray edits in the clone before fast-forwarding instead of failing",
   expect(run.status).toBe("applied");
   expect(await readClone(h, "notes/stray.md")).toBe("stray\n");
   expect(await command(h.root, ["log", "--format=%s", "-3"])).toBe(
-    "agent: Add a note\nexternal: notes/stray.md\ninitial\n",
+    "agent: update vault\nexternal: notes/stray.md\ninitial\n",
   );
 });

@@ -20,6 +20,8 @@ import { publicFile, publicRedactor } from "./visibility.ts";
 
 export interface IndexOptions {
   timezone: string;
+  /** Fixed trusted schema for an agent worktree; null means no schema. */
+  trustedSchema?: string | null;
   now?: () => Date;
   checkRunner?: CheckRunner;
   checkDebounceMs?: number;
@@ -134,6 +136,9 @@ export class VaultIndex {
   get version() {
     return this.revision;
   }
+  get schemaSource(): string | null {
+    return this.schemaText;
+  }
   get model() {
     return this.full.model;
   }
@@ -204,6 +209,18 @@ export class VaultIndex {
       problems: this.problems(v).filter((entry) => entry.path === path),
     };
   }
+  graphNodes(v: Visibility) {
+    const view = this.view(v);
+
+    return [...view.items.values()].map((item) => ({
+      id: item.path,
+      slug: item.slug,
+      title: item.title,
+      collection: item.collection,
+      linkCount: item.linkCount,
+      tags: z.array(z.string()).safeParse(item.fields.tags).data ?? [],
+    }));
+  }
   graph(v: Visibility): Graph {
     const view = this.view(v);
     const edges = new Map<string, { source: string; target: string }>();
@@ -217,14 +234,7 @@ export class VaultIndex {
       }
 
     return {
-      nodes: [...view.items.values()].map((item) => ({
-        id: item.path,
-        slug: item.slug,
-        title: item.title,
-        collection: item.collection,
-        linkCount: item.linkCount,
-        tags: z.array(z.string()).safeParse(item.fields.tags).data ?? [],
-      })),
+      nodes: this.graphNodes(v),
       edges: [...edges.values()],
     };
   }
@@ -284,6 +294,17 @@ export class VaultIndex {
       (this.deletedPrivate.has(path) || compileRules(this.model.rules).isPrivatePath(path))
     );
   }
+  async refresh(paths: string[]): Promise<IndexChange | null> {
+    let text: string | null = null;
+
+    try {
+      text = await readFile(join(this.root, ".brain/schema.json"), "utf8");
+    } catch (error) {
+      if (!z.object({ code: z.literal("ENOENT") }).safeParse(error).success) throw error;
+    }
+
+    return this.reload(text === this.schemaText ? paths : undefined);
+  }
   reload(paths?: string[]): Promise<IndexChange | null> {
     const next = this.pending.then(() => this.performReload(paths));
     this.pending = next.catch(() => null);
@@ -320,7 +341,10 @@ export class VaultIndex {
     let readError: string | null = null;
 
     try {
-      this.schemaText = await readFile(join(this.root, ".brain/schema.json"), "utf8");
+      this.schemaText =
+        this.options.trustedSchema !== undefined
+          ? this.options.trustedSchema
+          : await readFile(join(this.root, ".brain/schema.json"), "utf8");
     } catch (error) {
       this.schemaText = null;
 

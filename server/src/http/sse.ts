@@ -15,12 +15,44 @@ export function eventsHandler(deps: { hub: EventHub; index: VaultIndex }): Handl
         finish = resolve;
       });
 
-      let pending = stream
-        .writeSSE({
-          event: "hello",
-          data: JSON.stringify({ type: "hello", version: deps.index.version }),
-        })
-        .catch(() => finish?.());
+      let pending = Promise.resolve();
+      let buffered = 0;
+      let frames = 0;
+      let closed = false;
+
+      function enqueue(data: string, event?: string) {
+        if (closed) return;
+        const bytes = Buffer.byteLength(data);
+
+        if (frames >= 256 || buffered + bytes > 1024 * 1024) {
+          closed = true;
+          stream.abort();
+          finish?.();
+
+          return;
+        }
+
+        buffered += bytes;
+        frames++;
+        pending = pending
+          .then(async () => {
+            if (!closed) {
+              if (event) await stream.writeSSE({ event, data });
+              else await stream.write(data);
+            }
+          })
+          .catch(() => {
+            closed = true;
+            stream.abort();
+            finish?.();
+          })
+          .finally(() => {
+            buffered -= bytes;
+            frames--;
+          });
+      }
+
+      enqueue(JSON.stringify({ type: "hello", version: deps.index.version }), "hello");
 
       const unsubscribe = deps.hub.subscribe((event) => {
         let visible: ServerEvent = event;
@@ -34,20 +66,13 @@ export function eventsHandler(deps: { hub: EventHub; index: VaultIndex }): Handl
           };
         }
 
-        pending = pending
-          .then(() => stream.writeSSE({ event: visible.type, data: JSON.stringify(visible) }))
-          .catch(() => finish?.());
+        enqueue(JSON.stringify(visible), visible.type);
       });
 
-      const heartbeat = setInterval(() => {
-        pending = pending
-          .then(async () => {
-            await stream.write(": heartbeat\n\n");
-          })
-          .catch(() => finish?.());
-      }, 25_000);
+      const heartbeat = setInterval(() => enqueue(": heartbeat\n\n"), 25_000);
 
       const abort = () => {
+        closed = true;
         unsubscribe();
         clearInterval(heartbeat);
         finish?.();

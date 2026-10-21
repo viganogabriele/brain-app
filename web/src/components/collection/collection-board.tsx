@@ -1,13 +1,8 @@
 import {
   DndContext,
   DragOverlay,
-  KeyboardSensor,
-  MouseSensor,
-  TouchSensor,
   useDraggable,
   useDroppable,
-  useSensor,
-  useSensors,
   type Announcements,
   type DragEndEvent,
 } from "@dnd-kit/core";
@@ -15,13 +10,7 @@ import type { Collection, GraphNode, ItemSummary, WritableValue } from "@brain/s
 import { GripVertical, Lock } from "lucide-react";
 import { useState } from "react";
 
-import {
-  boardSteps,
-  detectCollision,
-  keyboardCodes,
-  useFieldMove,
-  zoneKeyboardGetter,
-} from "../edit/dnd.ts";
+import { boardSteps, detectCollision, useFieldMove, useDragSensors } from "../edit/dnd.ts";
 import { fieldText } from "../fields/field-value-view.tsx";
 import { ItemCard } from "./item-card.tsx";
 
@@ -146,14 +135,7 @@ export function CollectionBoard({
   const { move, isPending } = useFieldMove();
   const [dragging, setDragging] = useState<ItemSummary | null>(null);
 
-  const sensors = useSensors(
-    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
-    useSensor(KeyboardSensor, {
-      keyboardCodes,
-      coordinateGetter: zoneKeyboardGetter(boardSteps),
-    }),
-  );
+  const sensors = useDragSensors(boardSteps);
 
   const present = [
     ...new Set(

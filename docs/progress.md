@@ -129,3 +129,57 @@ appears in any response, and the private files return 404.
 - Validation after integration: formatting, lint and type checks passed; all 781 unit tests across
   65 files passed; production build passed; all six Playwright cases passed on desktop and phone,
   including explicit property activation, cancellation without a write, single-commit save and exact Undo.
+
+## Technical audit hardening — 2026-10-21
+
+- Agent landing evaluates review policy before starting external checks. Non-Markdown files, hidden
+  paths, executable modes and symlinks require review. Worktree indexes use the main vault's schema;
+  external checks execute in a temporary copy of trusted main-vault files with candidate Markdown
+  overlaid. Candidate scripts and configuration are not executed by this validation path.
+- Claude exposes scoped file tools, disables Bash, hooks, project settings and MCP, and denies git and
+  credential paths. Agents and checks receive a small environment allowlist. The existing Codex
+  workspace-write/network-off policy remains, with an unambiguous `--model=...` argument. Agent
+  processes have a 20-minute deadline and their process groups are killed on stop/close.
+- Markdown images must be same-origin. HTTP responses set CSP and security headers; API writes reject
+  cross-origin requests and oversized bodies. Unauthenticated mode requires a loopback bind and accepts
+  only local Host names. HTTPS origin checks support authenticated Tailscale Serve termination.
+- Chat is explicitly a private workspace independent of the dashboard toggle, documented in SPEC §4.5
+  and labeled in the UI. Chat caches and requests no longer depend on dashboard visibility; commit
+  subjects never contain message text. Dashboard read filtering remains in place.
+- Sync preserves in-progress manual merges/rebases, limits git execution time and avoids retrying
+  non-fast-forward pushes. Resolved operations unblock both local and remote vaults; a stale
+  `REBASE_HEAD` left by Git after a successful continuation is not treated as an active rebase.
+  Dashboard edits can commit offline. Watcher errors enable periodic reload.
+  Interrupted review continuations/approvals retain their worktrees and return to review. SSE clients
+  disconnect when their event backlog exceeds its bounds; reconnecting refreshes chat state.
+- Composer typing no longer navigates on mobile. Visibility changes prefetch active reads before
+  switching, keeping forms mounted; source drafts also survive a temporary unmount. Browser tests cover
+  both visibility directions on desktop and phone. CodeMirror loads only when editing starts.
+- Dashboard writes refresh touched files and rescan only when schema changes. Full scans use bounded
+  concurrent reads with symlink containment checks. History uses batched NUL-delimited logs with skip
+  pagination and a 10,000-commit request budget. SSE invalidates vault reads rather than all queries;
+  collections and link pickers fetch link targets without graph edges. Chat message rows are memoized,
+  and streaming scroll follows only when already near the bottom.
+- Chat and tasks share one ordered SQLite migration system. Legacy task import runs once, with a
+  persistent receipt for each imported path; existing task databases are treated as already imported
+  during upgrade so previously deleted tasks do not return. Task updates fetch only their own row.
+- Added GitHub CI for check, unit tests and desktop/phone Playwright. Consolidated link resolution,
+  raw-value checks and drag sensors; removed the unused graph canvas and force-graph dependency.
+  Frontmatter closing fences accept trailing whitespace. Service-worker caches rotate per build and
+  bound retained assets; client errors no longer expose raw schema errors or retry ordinary 4xx.
+- Deployment uses root-owned application files, dedicated container CLI credentials, dropped
+  capabilities, no-new-privileges and pinned read-only SSH known_hosts. Host CLI settings are no longer
+  mounted; dedicated credential state remains writable for token refresh. See docs/deploy.md before
+  upgrading an existing deployment.
+- Validation: `pnpm check`, 819 unit tests in 73 files, production build and `pnpm audit` passed.
+  Playwright: 23 passed, one intentionally skipped, across desktop and phone. Compose configuration
+  validated. A complete Docker image build and a container smoke test passed, covering authenticated
+  static/API responses, CSP, HTTPS proxy origins, cross-origin write rejection, task creation/deletion,
+  the healthcheck and non-root execution with root-owned application files. Real provider sessions and
+  container credential login were not exercised. CLI permissions and the Codex sandbox do not constitute
+  complete isolation from every readable container file; abrupt SIGKILL cleanup still depends on
+  process/container supervision.
+
+Permission behavior follows the installed CLI contract and the official
+[Claude file permission documentation](https://code.claude.com/docs/en/permissions) and
+[hook disabling documentation](https://code.claude.com/docs/en/hooks#disable-or-remove-hooks).

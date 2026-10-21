@@ -104,6 +104,17 @@ export function fetchFixture(path: RequestInfo | URL) {
       return Response.json([]);
     case "/api/agenda":
       return Response.json([]);
+    case "/api/link-targets":
+      return Response.json(
+        items.map((entry) => ({
+          id: entry.path,
+          slug: entry.slug,
+          title: entry.title,
+          collection: entry.collection,
+          linkCount: entry.linkCount,
+          tags: [],
+        })),
+      );
     case "/api/graph":
       return Response.json({
         nodes: items.map((entry) => ({

@@ -4,6 +4,7 @@ interface ChatDock {
   draft: string;
   attachments: string[];
   isOpen: boolean;
+  setDraft: (text: string) => void;
   prefill: (text: string, attachments?: string[]) => void;
   setAttachments: (paths: string[]) => void;
   open: () => void;
@@ -32,6 +33,7 @@ export function ChatDockProvider({
         attachments,
         isOpen,
         setAttachments,
+        setDraft,
         prefill(text, paths = []) {
           setDraft(text);
           setAttachments(paths);

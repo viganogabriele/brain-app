@@ -9,15 +9,33 @@ export interface GitResult {
 export function git(
   cwd: string,
   args: string[],
-  options: { env?: NodeJS.ProcessEnv; input?: string } = {},
+  options: { env?: NodeJS.ProcessEnv; input?: string; timeoutMs?: number } = {},
 ): Promise<GitResult> {
   return new Promise((resolve, reject) => {
     const child = spawn("git", args, {
       cwd,
-      env: { ...process.env, ...options.env, GIT_TERMINAL_PROMPT: "0", LC_ALL: "C" },
+      env: {
+        ...process.env,
+        ...options.env,
+        GIT_TERMINAL_PROMPT: "0",
+        LC_ALL: "C",
+        GIT_SSH_COMMAND: `${options.env?.GIT_SSH_COMMAND ?? process.env.GIT_SSH_COMMAND ?? "ssh"} -o BatchMode=yes -o ConnectTimeout=15`,
+      },
       stdio: "pipe",
+      detached: true,
     });
 
+    const timer = setTimeout(() => {
+      if (child.pid) {
+        try {
+          process.kill(-child.pid, "SIGKILL");
+        } catch {
+          child.kill("SIGKILL");
+        }
+      }
+    }, options.timeoutMs ?? 60_000);
+
+    timer.unref();
     let stdout = "";
     let stderr = "";
     child.stdout.setEncoding("utf8");
@@ -28,11 +46,15 @@ export function git(
     child.stderr.on("data", (chunk: string) => {
       stderr += chunk;
     });
-    child.on("error", reject);
+    child.on("error", (error) => {
+      clearTimeout(timer);
+      reject(error);
+    });
     child.stdin.on("error", (error: NodeJS.ErrnoException) => {
       if (error.code !== "EPIPE") reject(error);
     });
     child.on("close", (code, signal) => {
+      clearTimeout(timer);
       resolve({
         code: code ?? 1,
         stdout,

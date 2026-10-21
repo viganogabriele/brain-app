@@ -1,3 +1,4 @@
+import { toolEnvironment } from "./environment.ts";
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 
@@ -20,10 +21,11 @@ export function spawnAgent(options: {
   env?: NodeJS.ProcessEnv;
   signal: AbortSignal;
   input?: string;
+  timeoutMs?: number;
 }): SpawnedAgent {
   const child = spawn(options.bin, options.args, {
     cwd: options.cwd,
-    env: options.env ?? process.env,
+    env: options.env ?? toolEnvironment(),
     shell: false,
     detached: true,
     stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
@@ -71,6 +73,10 @@ export function spawnAgent(options: {
   const result = new Promise<SpawnResult>((resolve) => {
     child.once("close", (code) => {
       closed = true;
+      clearTimeout(deadline);
+      clearTimeout(killTimer);
+      // A CLI may exit while children remain alive in its process group.
+      kill("SIGKILL");
       options.signal.removeEventListener("abort", stop);
       resolve({ code, stderr: stderr.toString("utf8"), error });
     });
@@ -81,6 +87,16 @@ export function spawnAgent(options: {
       yield* createInterface({ input: child.stdout, crlfDelay: Infinity });
     }
   }
+
+  const deadline = setTimeout(
+    () => {
+      error = new Error("Agent run timed out");
+      stop();
+    },
+    options.timeoutMs ?? 20 * 60_000,
+  );
+
+  deadline.unref();
 
   options.signal.addEventListener("abort", stop, { once: true });
 

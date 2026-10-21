@@ -1,4 +1,10 @@
-import { parseWikilinks, type FieldType, type FieldValue, type GraphNode } from "@brain/shared";
+import {
+  createLinkResolver,
+  parseWikilinks,
+  type FieldType,
+  type FieldValue,
+  type GraphNode,
+} from "@brain/shared";
 
 export type LinkTarget = Pick<GraphNode, "id" | "slug" | "title">;
 
@@ -54,11 +60,8 @@ export function isWikilink(value: unknown): value is string {
 }
 
 export function findTarget(text: string, targets: LinkTarget[]): LinkTarget | undefined {
-  const target = (wikilinkTarget(text) ?? text).toLowerCase();
-
-  return targets.find(
-    (entry) =>
-      entry.id.replace(/\.md$/, "").toLowerCase() === target || entry.slug.toLowerCase() === target,
+  return (
+    createLinkResolver(targets, (entry) => entry.id)(wikilinkTarget(text) ?? text) ?? undefined
   );
 }
 

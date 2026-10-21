@@ -19,7 +19,9 @@ export function agentInstructions(input: {
   }
 
   if (input.check) {
-    rules.push(`After editing, run this check command: ${input.check}`);
+    rules.push(
+      `The server runs this trusted check after reviewing file safety; do not execute it: ${input.check}`,
+    );
   }
 
   return rules.join("\n");

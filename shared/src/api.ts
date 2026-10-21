@@ -4,8 +4,10 @@ import { MessageSchema, ModelChoiceSchema, ProviderNameSchema, RunSchema } from 
 import { ScalarSchema } from "./vault.ts";
 
 /**
- * HTTP API. Every read route accepts `?private=1`; without it, private items, files and lines are not in
+ * HTTP API. Dashboard reads accept `?private=1`; without it, private items, files and lines are not in
  * the response at all (SPEC §5.1). Paths inside URLs are vault paths with each segment URI-encoded.
+ *
+ * Chat and its SSE events are always private and independent of this toggle (SPEC §4.5).
  *
  * Read (Phase 1)
  *   GET  /api/meta                         → Meta
@@ -25,6 +27,17 @@ import { ScalarSchema } from "./vault.ts";
  *   POST /api/ops/create-item              CreateItemRequest
  *   POST /api/ops/write-source             WriteSourceRequest
  *   POST /api/ops/undo                     UndoRequest
+ *
+ * Tasks (application-owned, not vault Markdown)
+ *   GET/POST /api/tasks                   → AppTask[] / AppTask
+ *   POST /api/tasks/:id                 → AppTask (revision checked)
+ *   GET/POST /api/task-lists               → TaskList[] / TaskList
+ *   POST /api/task-lists/:id            → TaskList
+ *   POST /api/tasks/:id/remove             → deletion result (revision checked)
+ *   POST /api/task-lists/:id/remove        → deletion result
+ *   GET /api/link-targets                  → GraphNode[] (without edges)
+ *   GET /api/github/activity?path=         → GitHub activity (visibility-filtered)
+ *   GET /api/chat/models                   → ChatModel[]
  *
  * Chat (Phase 2)
  *   GET   /api/threads                     → Thread[]  (most recent first)

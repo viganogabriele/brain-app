@@ -1,4 +1,9 @@
 import {
+  KeyboardSensor,
+  MouseSensor,
+  TouchSensor,
+  useSensor,
+  useSensors,
   closestCenter,
   pointerWithin,
   type CollisionDetection,
@@ -98,4 +103,12 @@ export function useFieldMove() {
   }
 
   return { move, isPending: (path: string) => pending.includes(path) };
+}
+
+export function useDragSensors(steps: Record<string, number>) {
+  return useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
+    useSensor(KeyboardSensor, { keyboardCodes, coordinateGetter: zoneKeyboardGetter(steps) }),
+  );
 }

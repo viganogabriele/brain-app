@@ -1,5 +1,7 @@
 import { basename, isAbsolute, resolve } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
+import { bodyLimit } from "hono/body-limit";
+import { secureHeaders } from "hono/secure-headers";
 import { Hono } from "hono";
 import {
   AgendaQuerySchema,
@@ -56,7 +58,60 @@ export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
   const { index, config } = deps;
   app.onError((_, c) => c.json(apiError("internal", "Internal server error"), 500));
+  app.use(
+    "*",
+    secureHeaders({
+      contentSecurityPolicy: {
+        defaultSrc: ["'self'"],
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", "'unsafe-inline'"],
+        imgSrc: ["'self'", "data:"],
+        connectSrc: ["'self'"],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        frameAncestors: ["'none'"],
+        formAction: ["'self'"],
+      },
+    }),
+  );
   app.use("*", access(config.allowedUser));
+  app.use("*", async (c, next) => {
+    if (
+      !config.allowedUser &&
+      !["localhost", "127.0.0.1", "[::1]"].includes(new URL(c.req.url).hostname)
+    )
+      return c.json(apiError("bad-request", "Untrusted Host"), 403);
+    await next();
+
+    return c.res;
+  });
+  app.use(
+    "/api/*",
+    bodyLimit({
+      maxSize: 2 * 1024 * 1024,
+      onError: (c) => c.json(apiError("bad-request", "Request body too large"), 413),
+    }),
+  );
+  app.use("/api/*", async (c, next) => {
+    if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
+      const origin = c.req.header("Origin");
+      const site = c.req.header("Sec-Fetch-Site");
+      const expected = new URL(c.req.url);
+
+      if (config.allowedUser && c.req.header("X-Forwarded-Proto") === "https")
+        expected.protocol = "https:";
+
+      if (
+        (origin && origin !== expected.origin) ||
+        (site && !["same-origin", "none"].includes(site))
+      )
+        return c.json(apiError("bad-request", "Cross-origin request refused"), 403);
+    }
+
+    await next();
+
+    return c.res;
+  });
   app.get(
     "/api/health",
     health(() => index.version),
@@ -121,6 +176,9 @@ export function createApp(deps: AppDeps): Hono {
       index.agenda(query.data.from, query.data.to, { includePrivate: query.data.private === "1" }),
     );
   });
+  app.get("/api/link-targets", (c) =>
+    c.json(index.graphNodes({ includePrivate: c.req.query("private") === "1" })),
+  );
   app.get("/api/graph", (c) =>
     c.json(index.graph({ includePrivate: c.req.query("private") === "1" })),
   );

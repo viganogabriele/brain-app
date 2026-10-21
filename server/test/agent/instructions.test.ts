@@ -20,7 +20,7 @@ describe("agentInstructions", () => {
       "In replies, refer to items as [[slug]] so the chat can link them.",
       "Do not modify readonly paths: locked/**, archive/*.md.",
       "Attached item paths: notes/a.md, notes/b.md",
-      "After editing, run this check command: python3 tools/check.py",
+      "The server runs this trusted check after reviewing file safety; do not execute it: python3 tools/check.py",
     ]);
   });
 

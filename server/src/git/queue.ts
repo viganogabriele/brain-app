@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { SyncStatus } from "@brain/shared";
@@ -128,6 +129,8 @@ export class GitQueue implements SyncStatusSource {
   commitStray(): Promise<string | null> {
     return this.run("commit stray", async () => {
       this.assertWritable();
+
+      if (await this.operationInProgress()) return null;
 
       const paths = changedPaths(
         await this.checked(this.root, ["status", "--porcelain=v1", "-z", "--untracked-files=all"]),
@@ -323,7 +326,24 @@ export class GitQueue implements SyncStatusSource {
     return this.run("pull", async () => {
       const remote = this.options.remote;
 
-      if (remote === null) return { ok: true };
+      if (await this.operationInProgress()) {
+        this.conflicted = true;
+        this.update({
+          state: "conflict",
+          message: "Manual merge or rebase in progress",
+          conflictFiles: await this.conflicts(this.root),
+        });
+
+        return { ok: false };
+      }
+
+      if (remote === null) {
+        this.conflicted = false;
+        this.update({ state: "local", conflictFiles: [], message: null });
+
+        return { ok: true };
+      }
+
       this.update({ state: "syncing" });
 
       try {
@@ -338,7 +358,19 @@ export class GitQueue implements SyncStatusSource {
   }
 
   private async pullFrom(remote: string): Promise<{ ok: boolean }> {
+    if (await this.operationInProgress()) {
+      this.conflicted = true;
+      this.update({
+        state: "conflict",
+        message: "Manual merge or rebase in progress",
+        conflictFiles: await this.conflicts(this.root),
+      });
+
+      return { ok: false };
+    }
+
     const branch = await this.branch();
+    let startedRebase = false;
 
     const fetched = await this.execute(this.root, ["fetch", "--no-tags", "--", remote, branch]);
     let result = fetched;
@@ -354,6 +386,7 @@ export class GitQueue implements SyncStatusSource {
       ]);
 
       if (contained.code !== 0) {
+        startedRebase = true;
         result = await this.execute(this.root, [
           "-c",
           "rebase.autoStash=false",
@@ -367,13 +400,10 @@ export class GitQueue implements SyncStatusSource {
 
     if (result.code !== 0 && !result.stderr.includes("couldn't find remote ref")) {
       const conflictFiles = await this.conflicts(this.root);
-      const abort = await this.execute(this.root, ["rebase", "--abort"]);
-      const merge = await this.execute(this.root, ["rev-parse", "--verify", "MERGE_HEAD"]);
-
-      if (merge.code === 0) await this.checked(this.root, ["merge", "--abort"]);
+      const abort = startedRebase ? await this.execute(this.root, ["rebase", "--abort"]) : null;
 
       // Only a real merge conflict blocks writes; an unreachable remote must not lock the vault.
-      if (conflictFiles.length > 0 || abort.code === 0 || merge.code === 0) this.conflicted = true;
+      if (conflictFiles.length > 0 || abort?.code === 0) this.conflicted = true;
       await this.rememberFetch();
       await this.refreshAhead();
       this.update({
@@ -433,12 +463,25 @@ export class GitQueue implements SyncStatusSource {
 
         return { ok: true };
       }
+
+      if (/non-fast-forward|fetch first|\[rejected\]/i.test(result.stderr)) break;
     }
 
     await this.refreshAhead();
     this.update({ state: "error", message: result ? failure(result).message : "Push failed" });
 
     return { ok: false };
+  }
+
+  private async operationInProgress(): Promise<boolean> {
+    // REBASE_HEAD can remain after a successful rebase; the state directories track active rebases.
+    for (const name of ["MERGE_HEAD", "rebase-merge", "rebase-apply"]) {
+      const path = (await this.checked(this.root, ["rev-parse", "--git-path", name])).trim();
+
+      if (existsSync(resolve(this.root, path))) return true;
+    }
+
+    return false;
   }
 
   private execute(root: string, args: string[]): Promise<GitResult> {

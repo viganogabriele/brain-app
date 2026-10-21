@@ -163,7 +163,7 @@ export function Composer({
         value={dock.draft}
         rows={1}
         placeholder="Ask about your vault…"
-        onChange={(event) => dock.prefill(event.target.value, dock.attachments)}
+        onChange={(event) => dock.setDraft(event.target.value)}
         onKeyDown={(event) => {
           if (
             event.key === "Enter" &&

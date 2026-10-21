@@ -63,7 +63,21 @@ export function personConnections(
   path: string,
   contactCollections: ReadonlySet<string>,
 ) {
-  const adjacent = neighbours(graph, path);
+  const adjacency = new Map<string, Set<string>>();
+
+  for (const edge of graph.edges) {
+    for (const [from, to] of [
+      [edge.source, edge.target],
+      [edge.target, edge.source],
+    ]) {
+      if (!from || !to) continue;
+      const set = adjacency.get(from) ?? new Set<string>();
+      set.add(to);
+      adjacency.set(from, set);
+    }
+  }
+
+  const adjacent = adjacency.get(path) ?? new Set<string>();
   const byId = new Map(graph.nodes.map((node) => [node.id, node]));
   const result: { person: GraphNode; direct: boolean; contexts: GraphNode[] }[] = [];
 
@@ -71,7 +85,7 @@ export function personConnections(
     if (person.id === path || !isPerson(person, contactCollections)) continue;
     const contexts: GraphNode[] = [];
 
-    for (const id of neighbours(graph, person.id)) {
+    for (const id of adjacency.get(person.id) ?? []) {
       const context = byId.get(id);
 
       if (adjacent.has(id) && context && !isPerson(context, contactCollections))

@@ -1,4 +1,5 @@
 import Database from "better-sqlite3";
+import { z } from "zod";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -267,4 +268,43 @@ it("upgrades the pre-list task database without changing existing task data", as
     }),
   ]);
   expect(store.lists()).toEqual([]);
+});
+
+it("does not resurrect deleted imports after reopening the database", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "brain-import-restart-"));
+  directories.push(directory);
+  const file = join(directory, "app.db");
+  const first = openTaskStore(file);
+  const items = [{ path: "tasks/old.md", title: "Imported", fields: { done: false }, body: "" }];
+  first.importLegacy(items, "done", null);
+  const task = first.list()[0];
+
+  if (!task) throw new Error("Missing imported task");
+  expect(first.remove(task.id, task.version)).toBe(true);
+  first.close();
+  const second = openTaskStore(file);
+  opened.push(second);
+  second.importLegacy(items, "done", null);
+  expect(second.list()).toEqual([]);
+});
+
+it("marks existing task databases as already imported during migration", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "brain-import-migration-"));
+  directories.push(directory);
+  const file = join(directory, "app.db");
+  const old = new Database(file);
+  old.exec(`CREATE TABLE app_tasks (
+    id TEXT PRIMARY KEY, title TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', due TEXT,
+    priority TEXT NOT NULL DEFAULT 'normal', done INTEGER NOT NULL DEFAULT 0,
+    version INTEGER NOT NULL DEFAULT 1, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL,
+    sourcePath TEXT UNIQUE
+  )`);
+  old.close();
+  const chat = openStore(file);
+
+  try {
+    expect(chat.getPreference("legacyTasksImported", z.boolean())).toBe(true);
+  } finally {
+    chat.close();
+  }
 });

@@ -266,7 +266,7 @@ it("selects the declared control for each field type and keeps partial dates as 
   };
 
   const fetcher: typeof fetch = async (input) =>
-    requestPath(input) === "/api/graph" ? Response.json(graph) : Response.json([]);
+    requestPath(input) === "/api/link-targets" ? Response.json(graph.nodes) : Response.json([]);
 
   setup(
     <div>

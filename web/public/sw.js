@@ -1,5 +1,6 @@
 // Service worker for the app shell only (SPEC §7): data under /api is always live and never touched here.
-const CACHE = "brain-shell-v1";
+const CACHE = "brain-shell-__BUILD_ID__";
+const MAX_ASSETS = 128;
 const SHELL = "/index.html";
 
 function isShellAsset(url) {
@@ -68,7 +69,14 @@ async function cacheFirst(request) {
 
   const response = await fetch(request);
 
-  if (response.ok) await cache.put(request, response.clone());
+  if (response.ok) {
+    await cache.put(request, response.clone());
+    const entries = await cache.keys();
+
+    for (const entry of entries.slice(0, Math.max(0, entries.length - MAX_ASSETS))) {
+      if (new URL(entry.url).pathname !== SHELL) await cache.delete(entry);
+    }
+  }
 
   return response;
 }

@@ -42,6 +42,14 @@ class FakeCache {
     this.entries.set(key(request), response);
   }
 
+  async keys() {
+    return [...this.entries.keys()].map((url) => new FakeRequest(url));
+  }
+
+  async delete(request: string | FakeRequest) {
+    return this.entries.delete(key(request));
+  }
+
   async match(request: string | FakeRequest) {
     return this.entries.get(key(request))?.clone();
   }
@@ -129,7 +137,7 @@ it("caches the shell, scripts, styles and fonts on install", async () => {
   const worker = setup(shell);
   await worker.dispatch("install", {});
 
-  const cache = worker.stores.get("brain-shell-v1");
+  const cache = worker.stores.get("brain-shell-__BUILD_ID__");
   expect(
     [...(cache?.entries.keys() ?? [])].map((href) => new URL(href).pathname).toSorted(),
   ).toEqual([
@@ -174,7 +182,7 @@ it("serves navigations network-first and refreshes the cached shell", async () =
   const response = await worker.request("/chat", { mode: "navigate" });
   expect(await response?.text()).toBe("fresh");
 
-  const cached = await worker.stores.get("brain-shell-v1")?.match("/index.html");
+  const cached = await worker.stores.get("brain-shell-__BUILD_ID__")?.match("/index.html");
   expect(await cached?.text()).toBe("fresh");
 });
 
@@ -183,7 +191,10 @@ it("falls back to the cached index.html when offline", async () => {
   await online.dispatch("install", {});
 
   const offline = setup(shell, false);
-  offline.stores.set("brain-shell-v1", online.stores.get("brain-shell-v1") ?? new FakeCache());
+  offline.stores.set(
+    "brain-shell-__BUILD_ID__",
+    online.stores.get("brain-shell-__BUILD_ID__") ?? new FakeCache(),
+  );
 
   const response = await offline.request("/c/contacts", { mode: "navigate" });
   expect(await response?.text()).toContain('<div id="root">');
@@ -208,5 +219,5 @@ it("deletes old caches on activate", async () => {
   await worker.dispatch("install", {});
   await worker.dispatch("activate", {});
 
-  expect([...worker.stores.keys()]).toEqual(["brain-shell-v1"]);
+  expect([...worker.stores.keys()]).toEqual(["brain-shell-__BUILD_ID__"]);
 });

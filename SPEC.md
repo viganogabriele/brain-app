@@ -67,7 +67,7 @@ git repository already works; the optional parts make it better.
 - **Links**: `[[slug]]`, `[[slug|alias]]`, `[[slug#heading]]` and `[[path/to/file]]`, in frontmatter values
   or in the body. Edges are undirected for display; the item page shows both directions.
 - **Private**: an item with `private: true` in its frontmatter, any file matched by the schema's `private`
-  globs, and any line containing `[private]` (case-insensitive). Private content is hidden unless "Show
+  globs, and any line containing `[private]` (case-insensitive). Except for the explicitly private chat workspace (§4.5), private content is hidden unless "Show
   private" is on (§5.1).
 
 ### 2.3 `.brain/schema.json` (optional)
@@ -199,7 +199,7 @@ providers (free API tiers may train on inputs; the vault holds private data).
 | Run | `claude -p --output-format stream-json --verbose` | `codex exec --json -C <worktree> -s workspace-write` |
 | Model | `--model sonnet` by default; `--model opus --fallback-model sonnet` when the user picks Opus. Aliases always resolve to the latest models, so no version is hard-coded | Codex's configured default; `CODEX_MODEL` overrides |
 | Continue a thread | `--resume <session_id>` | `codex exec resume <session_id>` |
-| Tools | `--allowedTools Read,Edit,Write,Glob,Grep` plus `Bash(<check command>)` when the schema defines one; everything else denied; no MCP servers | sandbox `workspace-write`, network off |
+| Tools | Scoped `Read(./**)` and `Edit(./**)`, with Glob/Grep; shell, hooks, project settings and MCP disabled; credential and git paths denied | sandbox `workspace-write`, network off |
 | Extra instructions | `--append-system-prompt` (§4.3) | prepended to the prompt |
 
 - **Model choice** is a chip in the composer: Sonnet (default, fast, light on limits) or Opus (long
@@ -224,17 +224,17 @@ and skills natively. The app appends only:
 - keep frontmatter flat and in the vault's style; link with `[[slug]]`;
 - in replies, refer to vault items as `[[slug]]` so the chat can link them;
 - the `readonly` paths, which must not be modified;
-- the check command, if any, to run after editing.
+- the check command, if any, which the server runs using trusted code; the agent must not execute it.
 
 ### 4.4 How changes land
 1. Each run gets a worktree `DATA_PATH/worktrees/<run-id>` on branch `agent/<run-id>`, from the current
    `HEAD`.
 2. Output streams into the chat: text, a collapsed tool trace ("› 5 steps · read 3, edit 2, check").
 3. When the run ends, the app commits the worktree, rebases it onto the current `HEAD` (other changes may
-   have landed meanwhile), and runs the problem checks (§5.7) on the result.
+   have landed meanwhile), and evaluates review policy before executing any external check. The worktree index uses the main vault's schema. External checks run in a temporary copy of trusted main-vault code with candidate regular Markdown files overlaid; candidate scripts, symlinks and configuration never run.
 4. **No changes** (a question): only the answer is shown.
 5. **Applied automatically** when all of these hold: the rebase is clean, no new problems were introduced,
-   no file was deleted or renamed, no `readonly` file was touched, and at most 5 files changed. The branch
+   no file was deleted or renamed, no `readonly` file was touched, all touched files are ordinary non-hidden `.md` files (not symlinks or executable files), and at most 5 files changed. The branch
    is fast-forwarded into the clone and the chat shows a change card: "Applied · 2 files +3 −1 · ✓ checks",
    with **View diff** and **Undo**.
 6. **Needs review** otherwise: the same card with the reason ("deletes a file", "check found 1 new
@@ -242,7 +242,15 @@ and skills natively. The app appends only:
    `AGENT_REVIEW=always` makes every change need review.
 7. The worktree is removed once the change is applied or rejected.
 
-### 4.5 The chat surface
+### 4.5 Chat privacy boundary
+Chat is a private workspace, independent of the dashboard's Show private toggle. Threads, messages,
+attachments, tool traces, runs and diffs, including SSE updates, may contain any vault content. The chat
+shows this policy explicitly. Do not open it while sharing a public dashboard screen. Its query cache
+and transport do not depend on dashboard visibility. Agent commit subjects contain only `agent: update
+vault`, never message text. Existing history is not rewritten. Dashboard read endpoints and history
+retain their visibility filtering (§5.1); chat endpoints and chat events are explicitly exempt.
+
+### 4.6 The chat surface
 - **Threads**: a list of recent threads, a "new thread" action. Each thread keeps its provider session.
 - **Messages** render markdown; `[[slug]]` becomes a chip that opens the item in the dashboard (§5.4).
 - **Composer**: multi-line input, context chips (the current page is attached by default and removable),
@@ -373,8 +381,8 @@ Writer rules:
 - **Other machines** (laptop with Obsidian, terminal agents) sync through the git remote. For a near-live
   feel they should pull and push often (an Obsidian git plugin on a short interval, or agents pushing at the
   end of each session); the vault's `AGENTS.md` says so.
-- **Security**: private repo, server disk, tailnet only. The agents run only in worktrees, without shell
-  beyond the check command. No telemetry, no analytics, no runtime CDNs. A deploy key that can write only to
+- **Security**: private repo, server disk, tailnet only. Claude file tools are scoped to worktrees, with no shell or hooks. Codex uses its workspace-write
+  sandbox with network access disabled. External checks execute trusted main-vault code only. No telemetry, no analytics, no runtime CDNs. A deploy key that can write only to
   the vault repository.
 
 ### Configuration (environment)

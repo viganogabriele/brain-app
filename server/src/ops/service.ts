@@ -142,6 +142,7 @@ export function createOpsService(deps: OpsDeps): OpsService {
   const { root, index, queue } = deps;
 
   async function attempt(
+    paths: string[],
     job: (transaction: GitQueueTransaction) => Promise<WriteResult>,
   ): Promise<OpsResult> {
     try {
@@ -150,7 +151,7 @@ export function createOpsService(deps: OpsDeps): OpsService {
       return {
         ok: true,
         result: await queue.runAtomic("dashboard operation", async (transaction) => {
-          await index.reload();
+          await index.refresh(paths);
 
           return job(transaction);
         }),
@@ -180,11 +181,9 @@ export function createOpsService(deps: OpsDeps): OpsService {
     if (queue.blocked) throw syncBlocked();
 
     try {
-      const pulled = await queue.pull();
-
-      if (!pulled.ok) throw syncBlocked();
-    } catch {
-      throw syncBlocked();
+      await queue.pull();
+    } catch (error) {
+      console.error("Pull before write failed; continuing offline", error);
     }
 
     if (queue.blocked) throw syncBlocked();
@@ -325,14 +324,14 @@ export function createOpsService(deps: OpsDeps): OpsService {
 
   return {
     setField: (request, visibility) =>
-      attempt((transaction) =>
+      attempt([request.path], (transaction) =>
         edit(transaction, request.path, request.baseHash, visibility, "setField", (content) =>
           fromOutcome(setField(content, request.key, request.value)),
         ),
       ),
 
     setFields: (request, visibility) =>
-      attempt((transaction) =>
+      attempt([request.path], (transaction) =>
         edit(transaction, request.path, request.baseHash, visibility, "setFields", (content) => {
           let next = content;
 
@@ -343,7 +342,7 @@ export function createOpsService(deps: OpsDeps): OpsService {
         }),
       ),
     writeSource: (request, visibility) =>
-      attempt((transaction) =>
+      attempt([request.path], (transaction) =>
         edit(transaction, request.path, request.baseHash, visibility, "writeSource", (content) => {
           if (!visibility.includePrivate && /\[private\]/i.test(content)) {
             throw new Refused(422, "This file has private lines: turn on Show private to edit it");
@@ -354,7 +353,7 @@ export function createOpsService(deps: OpsDeps): OpsService {
       ),
 
     createItem: (request) =>
-      attempt(async (transaction) => {
+      attempt([], async (transaction) => {
         const collection = index.model.collections.find((item) => item.name === request.collection);
 
         if (!collection) throw new Refused(404, "Collection not found");

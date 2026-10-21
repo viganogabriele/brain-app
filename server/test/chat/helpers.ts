@@ -10,6 +10,7 @@ import { loadConfig } from "../../src/config.ts";
 import type { Config } from "../../src/config.ts";
 import { EventHub } from "../../src/events/hub.ts";
 import { GitQueue } from "../../src/git/queue.ts";
+import { createWorktreeCheckRunner } from "../../src/index/check-runner.ts";
 import { VaultIndex } from "../../src/index/vault-index.ts";
 import { createFakeProvider } from "../../src/agent/fake.ts";
 import type { FakeStep } from "../../src/agent/fake.ts";
@@ -124,7 +125,13 @@ export async function createHarness(options: HarnessOptions): Promise<Harness> {
     worktreesDir,
     now,
     openWorktreeIndex: (root) =>
-      VaultIndex.open(root, { timezone: "UTC", checkDebounceMs: 0, now }),
+      VaultIndex.open(root, {
+        timezone: "UTC",
+        checkDebounceMs: 0,
+        now,
+        trustedSchema: index.schemaSource,
+        checkRunner: createWorktreeCheckRunner(vault.root),
+      }),
   });
 
   await manager.start();

@@ -28,19 +28,36 @@ GIT_SSH_COMMAND='ssh -i ~/brain/deploy_key -o IdentitiesOnly=yes' \
   git clone git@<host>:<owner>/<vault-repo>.git ~/brain/vault
 ```
 
-## 2. Log the agent CLIs in on the host
+## 2. Initialize dedicated container credentials and SSH trust
 
-Log in as the same user that will run compose (the container runs as that uid, see `BRAIN_UID` below), so
-the files are owned correctly:
+The application no longer mounts your host's `~/.claude` or `~/.codex`. Create `.env` as described in
+step 3 before running the commands below.
+
+Create `known_hosts` containing your remote's public SSH host key and verify its fingerprint through a
+trusted independent channel before running Compose, including the login commands below. For example,
+compare with your Git hosting provider's published fingerprints. The file must already exist so Docker
+does not create a directory in its place. It is mounted read-only and SSH uses `StrictHostKeyChecking=yes`,
+`BatchMode=yes` and a 15 second connect timeout. No wildcard `safe.directory` is configured: ensure the
+vault and worktrees have the configured ownership. Existing deployments must migrate these mounts and
+pin the host key before restarting.
+
+Then initialize dedicated login state:
 
 ```sh
-claude    # complete the login, then exit
-codex login
+mkdir -p agent-auth/claude agent-auth/codex
+printf '{}' > agent-auth/claude.json
+docker compose build
+docker compose run --rm --no-deps brain-app claude auth login
+docker compose run --rm --no-deps brain-app codex login --device-auth
 ```
 
-This creates `~/.claude`, `~/.claude.json` and `~/.codex`. Compose mounts them read-write: the CLIs refresh
-their tokens in place. They must exist before the first start (Docker would create directories in their
-place). Credentials stay on this machine and never enter the vault.
+The mounted files must be owned by `BRAIN_UID` /
+`BRAIN_GID`. Only container-specific credentials live under `agent-auth/`; do not point `AGENT_AUTH_DIR`
+at your home directory. They remain writable for token refresh, without exposing host CLI hooks or settings.
+The application code under `/app` is owned by root. Compose drops capabilities and enables
+`no-new-privileges`. Claude's file permissions are scoped to the worktree; Bash, hooks, project settings,
+and MCP are disabled. Codex retains its workspace-write sandbox and disabled network access. The
+sandbox restricts writes; do not assume that it hides every readable host/container file.
 
 ## 3. Configure
 
@@ -116,14 +133,14 @@ The vault is untouched; `DATA_DIR` survives. Old images can be removed with `doc
   `sqlite3 app.db ".backup ..."` while running), then start it again. The agent worktrees inside can be
   skipped; they are disposable.
 - The vault is backed up by its git remote.
-- `~/.claude`, `~/.claude.json` and `~/.codex` hold logins; if lost, log in again.
+- `agent-auth/` holds dedicated CLI logins; if lost, repeat the container login commands.
 
 ## Troubleshooting
 
 - **Sync conflict banner.** A pull produced a merge conflict; the app stops writing. Resolve it in the
   clone (`git -C "$VAULT_DIR" status`, fix the files, commit) or abort with `git merge --abort`, then
   reload. The banner clears on the next successful sync.
-- **Chat says the CLI is logged out.** Log in again on the host (`claude`, `codex login`) as the same user;
+- **Chat says the CLI is logged out.** Repeat the container login commands above;
   the mounted directories update in place, no restart needed. If it persists, check that `BRAIN_UID`
   matches that user (`docker compose exec brain-app id`).
 - **`Permission denied (publickey)` on sync.** The key is not a deploy key with write access, or its mode is

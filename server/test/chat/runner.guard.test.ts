@@ -170,7 +170,7 @@ it("approves a change in review and applies it with the agent commit message", a
   expect(approved.change?.commit).toBe(await head(vault));
   expect(approved.change?.reviewReasons).toEqual(["deletes contacts/lena-okafor.md"]);
   expect(await commitCount(vault)).toBe(before + 1);
-  expect(await lastMessage(vault)).toBe("agent: Remove Lena\n");
+  expect(await lastMessage(vault)).toBe("agent: update vault\n");
   expect(await exists(join(vault.root, "contacts/lena-okafor.md"))).toBe(false);
   expect(await cleanClone(vault)).toEqual({ status: "", worktrees: [], branches: [] });
   expect(vault.index.file("contacts/lena-okafor.md")).toBeUndefined();
@@ -282,7 +282,7 @@ it("retries when the clone moves between the rebase and the fast-forward", async
   expect(await readClone(vault, "notes/fine.md")).toBe("fine\n");
   expect(await readClone(vault, "notes/other.md")).toBe("other\n");
   expect(await command(vault.root, ["log", "--format=%s", "-3"])).toBe(
-    "agent: A note\nexternal: other\ninitial\n",
+    "agent: update vault\nexternal: other\ninitial\n",
   );
 
   expect(await cleanClone(vault)).toEqual({ status: "", worktrees: [], branches: [] });

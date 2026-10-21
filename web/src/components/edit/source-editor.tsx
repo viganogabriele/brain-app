@@ -1,41 +1,20 @@
-import { keymap } from "@codemirror/view";
-import { HighlightStyle, syntaxHighlighting } from "@codemirror/language";
-import { tags } from "@lezer/highlight";
+import { useQueryClient } from "@tanstack/react-query";
 import { ApiRequestError } from "../../lib/api.ts";
 import { Hint } from "../ui/hint.tsx";
-import { markdown } from "@codemirror/lang-markdown";
-import { basicSetup, EditorView } from "codemirror";
-import { useCallback, useRef, useState, type ReactNode } from "react";
+import { lazy, Suspense, useRef, useState, type ReactNode } from "react";
 
 import { useWriteSource } from "../../lib/ops.ts";
 import { Markdown, type MarkdownProps } from "../markdown/markdown.tsx";
 import { Button } from "../ui/button.tsx";
 
-const markdownStyle = HighlightStyle.define([
-  { tag: tags.heading1, fontSize: "1.4em", fontWeight: "600", color: "var(--foreground)" },
-  { tag: tags.heading2, fontSize: "1.2em", fontWeight: "600", color: "var(--foreground)" },
-  { tag: tags.strong, fontWeight: "600", color: "var(--foreground)" },
-  { tag: tags.emphasis, fontStyle: "italic" },
-  { tag: [tags.url, tags.link], color: "var(--primary)" },
-  { tag: [tags.meta, tags.processingInstruction], color: "var(--muted-foreground)" },
-]);
+interface SourceDraft {
+  content: string;
+  initial: string;
+  hash: string;
+  path: string;
+}
 
-const editorTheme = EditorView.theme(
-  {
-    "&": { color: "var(--foreground)", backgroundColor: "var(--card)" },
-    ".cm-content": { caretColor: "var(--primary)", minHeight: "320px", padding: "16px 0" },
-    ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--primary)" },
-    ".cm-gutters": {
-      color: "var(--muted-foreground)",
-      backgroundColor: "var(--card)",
-      border: "none",
-    },
-    ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--muted)" },
-    ".cm-selectionBackground, ::selection": { backgroundColor: "var(--accent)" },
-    ".cm-scroller": { overflow: "auto", fontFamily: "var(--font-mono)", lineHeight: "1.7" },
-  },
-  { dark: true },
-);
+const CodeEditor = lazy(() => import("./code-editor.tsx"));
 
 export function SourceEditor({
   item,
@@ -46,59 +25,24 @@ export function SourceEditor({
   children?: ReactNode;
   resolve?: MarkdownProps["resolve"];
 }) {
-  const [open, setOpen] = useState(false);
+  const client = useQueryClient();
+  const draftKey = ["source-draft", item.path];
+  const saved = client.getQueryData<SourceDraft>(draftKey);
+  const [open, setOpen] = useState(Boolean(saved));
   const [preview, setPreview] = useState(false);
-  const [content, setContent] = useState("");
+  const [content, setContent] = useState(saved?.content ?? "");
 
-  const draft = useRef<{ content: string; initial: string; hash: string; path: string } | null>(
-    null,
-  );
+  const draft = useRef<SourceDraft | null>(saved ?? null);
 
   const saveRef = useRef<() => void>(() => {});
-  const view = useRef<EditorView | null>(null);
   const write = useWriteSource();
   const button = useRef<HTMLButtonElement>(null);
-
-  const setHost = useCallback((host: HTMLDivElement | null) => {
-    view.current?.destroy();
-    view.current = null;
-
-    if (!host || !draft.current) return;
-    view.current = new EditorView({
-      doc: draft.current.content,
-      extensions: [
-        basicSetup,
-        markdown(),
-        syntaxHighlighting(markdownStyle),
-        keymap.of([
-          {
-            key: "Mod-s",
-            run: () => {
-              saveRef.current();
-
-              return true;
-            },
-          },
-        ]),
-        EditorView.lineWrapping,
-        editorTheme,
-        EditorView.contentAttributes.of({ "aria-label": "Markdown source" }),
-        EditorView.updateListener.of((update) => {
-          if (update.docChanged && draft.current) {
-            draft.current.content = update.state.doc.toString();
-            setContent(draft.current.content);
-          }
-        }),
-      ],
-      parent: host,
-    });
-    view.current.focus();
-  }, []);
 
   function close() {
     setOpen(false);
     setPreview(false);
     draft.current = null;
+    client.removeQueries({ queryKey: draftKey, exact: true });
     button.current?.focus();
   }
 
@@ -150,6 +94,7 @@ export function SourceEditor({
                   content: item.source,
                   initial: item.source,
                 };
+                client.setQueryData(draftKey, draft.current);
                 write.reset();
                 setContent(item.source);
                 setPreview(false);
@@ -194,7 +139,20 @@ export function SourceEditor({
               />
             </div>
           ) : (
-            <div ref={setHost} className="min-w-0 overflow-hidden rounded-lg border" />
+            <Suspense fallback={<p role="status">Loading editor…</p>}>
+              <CodeEditor
+                content={content}
+                onSave={() => saveRef.current()}
+                onChange={(value) => {
+                  if (draft.current) {
+                    draft.current = { ...draft.current, content: value };
+                    client.setQueryData(draftKey, draft.current);
+                  }
+
+                  setContent(value);
+                }}
+              />
+            </Suspense>
           )}
           <p role="status" className="text-sm text-muted-foreground empty:hidden">
             {write.isError

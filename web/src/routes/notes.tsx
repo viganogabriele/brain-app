@@ -4,13 +4,14 @@ import "../components/collection/collection.css";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowUpRight, ChevronRight, FileText, Folder, FolderOpen } from "lucide-react";
 import { useState } from "react";
-import { linkKey, type ItemSummary } from "@brain/shared";
+import { type ItemSummary } from "@brain/shared";
 import { PageHeader } from "../components/ui/page-header.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { ReadState } from "../components/collection/read-state.tsx";
 import { Markdown, displayBody } from "../components/markdown/markdown.tsx";
 import { SourceEditor } from "../components/edit/source-editor.tsx";
+import { itemLinkResolver } from "../lib/item-links.ts";
 import { useItem, useNotes } from "../lib/queries.ts";
 
 export const Route = createFileRoute("/notes")({
@@ -202,37 +203,8 @@ function NoteReader({ path }: { path: string }) {
               </Link>
             </Button>
           </div>
-          <SourceEditor
-            key={item.path}
-            item={item}
-            resolve={(target) => {
-              const link = item.links.find((entry) => linkKey(entry.target) === linkKey(target));
-
-              if (!link?.resolved) return null;
-
-              return {
-                path: link.resolved,
-                title:
-                  item.linked.find((entry) => entry.item.path === link.resolved)?.item.title ??
-                  link.target,
-              };
-            }}
-          >
-            <Markdown
-              text={displayBody(item.body, item.title)}
-              resolve={(target) => {
-                const link = item.links.find((entry) => linkKey(entry.target) === linkKey(target));
-
-                if (!link?.resolved) return null;
-
-                return {
-                  path: link.resolved,
-                  title:
-                    item.linked.find((entry) => entry.item.path === link.resolved)?.item.title ??
-                    link.target,
-                };
-              }}
-            />
+          <SourceEditor key={item.path} item={item} resolve={itemLinkResolver(item)}>
+            <Markdown text={displayBody(item.body, item.title)} resolve={itemLinkResolver(item)} />
           </SourceEditor>
         </>
       )}

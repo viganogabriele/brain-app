@@ -1,3 +1,7 @@
+import { cp, copyFile, lstat, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+import { toolEnvironment } from "../agent/environment.ts";
 import { spawn } from "node:child_process";
 
 export interface CheckRunner {
@@ -10,6 +14,7 @@ export function createShellCheckRunner(options: { timeoutMs?: number } = {}): Ch
       new Promise((resolve, reject) => {
         const child = spawn("sh", ["-c", command], {
           cwd,
+          env: toolEnvironment(),
           detached: true,
           stdio: ["ignore", "pipe", "ignore"],
         });
@@ -17,7 +22,7 @@ export function createShellCheckRunner(options: { timeoutMs?: number } = {}): Ch
         let stdout = "";
         child.stdout.setEncoding("utf8");
         child.stdout.on("data", (chunk: string) => {
-          stdout += chunk;
+          if (stdout.length < 1024 * 1024) stdout += chunk.slice(0, 1024 * 1024 - stdout.length);
         });
 
         const timer = setTimeout(() => {
@@ -50,4 +55,50 @@ export function createShellCheckRunner(options: { timeoutMs?: number } = {}): Ch
         });
       }),
   };
+}
+
+/** Run trusted code against candidate Markdown without executing candidate scripts or configuration. */
+export function createWorktreeCheckRunner(trustedRoot: string): CheckRunner {
+  const shell = createShellCheckRunner();
+
+  return {
+    async run(command, candidateRoot) {
+      const directory = await mkdtemp(join(tmpdir(), "brain-check-"));
+      const snapshot = join(directory, "vault");
+
+      try {
+        await cp(trustedRoot, snapshot, {
+          recursive: true,
+          filter: async (path) =>
+            basename(path) !== ".git" && !(await lstat(path)).isSymbolicLink(),
+        });
+
+        for (const path of await markdownPaths(snapshot)) await rm(join(snapshot, path));
+
+        for (const path of await markdownPaths(candidateRoot)) {
+          const destination = join(snapshot, path);
+          await mkdir(dirname(destination), { recursive: true });
+          await copyFile(join(candidateRoot, path), destination);
+        }
+
+        return await shell.run(command, snapshot);
+      } finally {
+        await rm(directory, { recursive: true, force: true });
+      }
+    },
+  };
+}
+
+async function markdownPaths(root: string, folder = ""): Promise<string[]> {
+  const paths: string[] = [];
+
+  for (const entry of await readdir(join(root, folder), { withFileTypes: true })) {
+    if (entry.name === ".git" || entry.name === "node_modules") continue;
+    const path = join(folder, entry.name);
+
+    if (entry.isDirectory()) paths.push(...(await markdownPaths(root, path)));
+    else if (entry.isFile() && entry.name.endsWith(".md")) paths.push(path);
+  }
+
+  return paths;
 }

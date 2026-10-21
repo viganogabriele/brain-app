@@ -1,3 +1,5 @@
+import { readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import tailwindcss from "@tailwindcss/vite";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react from "@vitejs/plugin-react";
@@ -7,6 +9,16 @@ const apiTarget = `http://127.0.0.1:${process.env.PORT ?? "3000"}`;
 
 export default defineConfig(({ mode }) => ({
   plugins: [
+    {
+      name: "stamp-service-worker",
+      apply: "build",
+      closeBundle() {
+        const path = `${import.meta.dirname}/dist/sw.js`;
+
+        if (mode !== "test")
+          writeFileSync(path, readFileSync(path, "utf8").replace("__BUILD_ID__", randomUUID()));
+      },
+    },
     mode !== "test" && tanstackRouter({ target: "react", autoCodeSplitting: true }),
     react(),
     tailwindcss(),

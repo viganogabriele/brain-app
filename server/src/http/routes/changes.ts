@@ -22,20 +22,23 @@ export async function changes(
   path?: string,
 ): Promise<Commit[]> {
   if (!includePrivate && path !== undefined && deps.index.isPrivatePath(path)) return [];
-  let count = limit;
+  const visible: Commit[] = [];
+  const pageSize = Math.max(limit, 100);
 
-  while (true) {
-    const commits = await deps.readLog(deps.config.vaultPath, { path, limit: count });
+  // A request has a fixed work budget even when almost all history is private.
+  for (let skip = 0; skip < 10_000; skip += pageSize) {
+    const commits = await deps.readLog(deps.config.vaultPath, { path, limit: pageSize, skip });
 
-    const visible = includePrivate
-      ? commits
-      : commits.flatMap((commit) => {
-          const entry = visibleCommit(commit, deps);
+    for (const commit of commits) {
+      const entry = includePrivate ? commit : visibleCommit(commit, deps);
 
-          return entry ? [entry] : [];
-        });
+      if (entry) visible.push(entry);
 
-    if (visible.length >= limit || commits.length < count) return visible.slice(0, limit);
-    count *= 2;
+      if (visible.length === limit) return visible;
+    }
+
+    if (commits.length < pageSize) break;
   }
+
+  return visible;
 }

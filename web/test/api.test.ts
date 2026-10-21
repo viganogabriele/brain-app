@@ -36,7 +36,7 @@ describe("API client", () => {
     });
 
     await expect(api.get("meta", z.object({ value: z.number() }))).rejects.toBeInstanceOf(
-      z.ZodError,
+      ApiRequestError,
     );
   });
 

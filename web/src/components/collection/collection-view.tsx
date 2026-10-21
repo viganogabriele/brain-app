@@ -3,7 +3,7 @@ import { daysBetween, lastDay, parseVaultDate, type Collection } from "@brain/sh
 import { SlidersHorizontal } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
-import { useCollectionItems, useGraph } from "../../lib/queries.ts";
+import { useCollectionItems, useLinkTargets } from "../../lib/queries.ts";
 import { Button } from "../ui/button.tsx";
 import { Input } from "../ui/input.tsx";
 import { SelectField } from "../ui/select-field.tsx";
@@ -38,7 +38,7 @@ export function CollectionView({
 }) {
   const query = useCollectionItems(collection.name);
   const navigate = useNavigate();
-  const graph = useGraph();
+  const targets = useLinkTargets();
   const [text, setText] = useState("");
   const [controlsOpen, setControlsOpen] = useState(Boolean(search.filter));
   const [contactScope, setContactScope] = useState("all");
@@ -282,7 +282,7 @@ export function CollectionView({
             collection={collection}
             items={filtered}
             today={today}
-            graph={graph.data}
+            targets={targets.data}
           />
         ) : selected?.type === "board" ? (
           <CollectionBoard
@@ -290,7 +290,7 @@ export function CollectionView({
             items={filtered}
             field={selected.groupBy}
             today={today}
-            targets={graph.data?.nodes}
+            targets={targets.data}
           />
         ) : selected?.type === "calendar" ? (
           <CollectionCalendar
@@ -306,7 +306,7 @@ export function CollectionView({
             today={today}
             sort={sort}
             onSort={(next) => onSearch({ ...search, sort: next })}
-            targets={graph.data?.nodes}
+            targets={targets.data}
           />
         ))}
     </div>

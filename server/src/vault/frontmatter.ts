@@ -81,7 +81,7 @@ export function parseFrontmatter(content: string): ParsedFrontmatter {
 
   result.present = true;
 
-  const close = lines.findIndex((line, index) => index > 0 && line.text === "---");
+  const close = lines.findIndex((line, index) => index > 0 && line.text.trimEnd() === "---");
   const closing = lines[close];
 
   if (!closing) {

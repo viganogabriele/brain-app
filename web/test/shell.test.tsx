@@ -78,6 +78,21 @@ describe("application shell", () => {
 
   it("changes the meta query key and fetch URL when Show private is toggled", async () => {
     const { client, fetchSpy } = setup("/", async (input) => {
+      const target =
+        input instanceof Request ? input.url : input instanceof URL ? input.href : input;
+
+      if (target.startsWith("/api/today"))
+        return Response.json({
+          today: "2026-10-20",
+          agenda: [],
+          stale: [],
+          problemCount: 2,
+          recent: [],
+          quickAddCollection: null,
+        });
+
+      if (target.startsWith("/api/agenda") || target.startsWith("/api/tasks"))
+        return Response.json([]);
       const enabled = input === "/api/meta?private=1";
 
       return Response.json({ ...metaFixture, notesCount: enabled ? 9 : 6 });

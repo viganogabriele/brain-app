@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import Database from "better-sqlite3";
+import { openAppDatabase } from "../database.ts";
 import { z } from "zod";
 import {
   AppTaskSchema,
@@ -12,24 +12,7 @@ import {
 } from "@brain/shared";
 
 export function openTaskStore(path: string) {
-  const db = new Database(path);
-  db.pragma("journal_mode = WAL");
-  db.pragma("busy_timeout = 5000");
-  db.exec(`CREATE TABLE IF NOT EXISTS app_tasks (
-    id TEXT PRIMARY KEY, title TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', due TEXT,
-    priority TEXT NOT NULL DEFAULT 'normal', done INTEGER NOT NULL DEFAULT 0,
-    version INTEGER NOT NULL DEFAULT 1, createdAt TEXT NOT NULL, updatedAt TEXT NOT NULL,
-    sourcePath TEXT UNIQUE
-  )`);
-
-  db.pragma("foreign_keys = ON");
-  db.exec(`CREATE TABLE IF NOT EXISTS task_lists (
-    id TEXT PRIMARY KEY, name TEXT NOT NULL COLLATE NOCASE UNIQUE, createdAt TEXT NOT NULL
-  )`);
-  const columns = z.array(z.object({ name: z.string() })).parse(db.pragma("table_info(app_tasks)"));
-
-  if (!columns.some((column) => column.name === "listId"))
-    db.exec("ALTER TABLE app_tasks ADD COLUMN listId TEXT REFERENCES task_lists(id)");
+  const db = openAppDatabase(path);
 
   function lists(): TaskList[] {
     return db
@@ -105,7 +88,13 @@ export function openTaskStore(path: string) {
   }
 
   function update(id: string, patch: TaskUpdate): AppTask | "conflict" | null {
-    const current = list().find((task) => task.id === id);
+    const row = db.prepare("SELECT * FROM app_tasks WHERE id = ?").get(id);
+
+    const current = row
+      ? AppTaskSchema.extend({
+          done: z.union([z.literal(0), z.literal(1)]).transform((value) => value === 1),
+        }).parse(row)
+      : null;
 
     if (!current) return null;
 
@@ -134,7 +123,10 @@ export function openTaskStore(path: string) {
   ) {
     db.transaction(() => {
       for (const item of items) {
-        if (db.prepare("SELECT id FROM app_tasks WHERE sourcePath = ?").get(item.path)) continue;
+        if (
+          !db.prepare("INSERT OR IGNORE INTO legacy_task_imports VALUES (?)").run(item.path).changes
+        )
+          continue;
         const due = z.iso.date().safeParse(dueField ? item.fields[dueField] : null);
         create(
           {

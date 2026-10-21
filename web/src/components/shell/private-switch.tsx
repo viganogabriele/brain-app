@@ -5,7 +5,7 @@ import { Button } from "../ui/button.tsx";
 import { Hint } from "../ui/hint.tsx";
 
 export function PrivateSwitch() {
-  const { isPrivate, setPrivate } = usePrivateMode();
+  const { isPrivate, setPrivate, pending } = usePrivateMode();
   const label = isPrivate ? "Hide private files" : "Show private files";
 
   return (
@@ -13,6 +13,8 @@ export function PrivateSwitch() {
       <Button
         variant={isPrivate ? "secondary" : "ghost"}
         size="icon"
+        disabled={pending}
+        aria-busy={pending}
         role="switch"
         aria-checked={isPrivate}
         aria-label="Show private files"

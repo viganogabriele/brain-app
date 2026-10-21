@@ -1,4 +1,5 @@
-import { readFile, rename, unlink, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { mkdtemp, mkdir, readFile, rename, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -174,4 +175,24 @@ describe("reload, watcher and check runner", () => {
       ),
     );
   });
+});
+
+it("does not index symlink files or symlink parent directories during incremental reload", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "brain-symlink-"));
+  const root = join(directory, "vault");
+  await mkdir(root);
+  await writeFile(join(directory, "secret.md"), "TOP SECRET");
+  const index = await VaultIndex.open(root, { timezone: "UTC" });
+
+  try {
+    await symlink(join(directory, "secret.md"), join(root, "leak.md"));
+    await symlink(directory, join(root, "outside"));
+    await index.reload(["leak.md", "outside/secret.md"]);
+    expect(index.item("leak.md", { includePrivate: true })).toBeNull();
+    expect(index.item("outside/secret.md", { includePrivate: true })).toBeNull();
+    expect(index.search("TOP SECRET", 10, { includePrivate: true })).toEqual([]);
+  } finally {
+    index.close();
+    await rm(directory, { recursive: true, force: true });
+  }
 });
