@@ -6,7 +6,7 @@ export function Hint({ text, children }: { text: string; children: ReactNode }) 
     <TooltipProvider delayDuration={250}>
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="inline-flex min-w-0">{children}</span>
+          <span className="inline-flex min-w-0 rounded-full">{children}</span>
         </TooltipTrigger>
         <TooltipContent>{text}</TooltipContent>
       </Tooltip>

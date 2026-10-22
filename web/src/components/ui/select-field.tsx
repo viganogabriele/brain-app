@@ -25,7 +25,7 @@ export function SelectField({
       onValueChange={(next) => onChange(next === empty ? "" : next)}
       disabled={disabled}
     >
-      <SelectTrigger aria-label={label} aria-invalid={invalid}>
+      <SelectTrigger data-field-control aria-label={label} aria-invalid={invalid}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper" align="start">

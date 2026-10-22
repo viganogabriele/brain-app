@@ -4,6 +4,8 @@ import { useState } from "react";
 
 import { FieldValueView } from "../fields/field-value-view.tsx";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "../ui/table.tsx";
+import { Avatar } from "../ui/avatar.tsx";
+import { isNumber } from "../fields/field-value-view.tsx";
 import { Button } from "../ui/button.tsx";
 import { EditItemDialog } from "../edit/edit-item-dialog.tsx";
 import { ItemCard, ItemTitle } from "./item-card.tsx";
@@ -47,7 +49,7 @@ export function CollectionTable({
   return (
     <div className="min-w-0 space-y-4">
       {all.length > overviewFields(collection).length && (
-        <div className="hidden justify-end md:flex">
+        <div data-collection-table-fields className="hidden justify-end md:flex">
           <Button
             variant="ghost"
             aria-expanded={allFields}
@@ -60,10 +62,10 @@ export function CollectionTable({
       <div
         data-ui="collection-table"
         data-expanded={allFields}
-        className="hidden min-w-0 overflow-x-auto rounded-lg border md:block"
+        className="surface-panel hidden min-w-0 overflow-x-auto p-2 md:block"
       >
         <Table aria-label={collection.label}>
-          <thead className="bg-card">
+          <thead>
             <TableRow>
               {columns.map((column) => (
                 <TableHead
@@ -112,16 +114,39 @@ export function CollectionTable({
                   </TableCell>
                 )}
                 <TableCell data-column-role="title">
-                  <ItemTitle item={item} />
+                  <div className="flex min-w-0 items-center gap-3">
+                    {people && (
+                      <Avatar
+                        name={item.title}
+                        tone={collection.color === "white" ? "neutral" : collection.color}
+                        aria-hidden="true"
+                      />
+                    )}
+                    <div className="min-w-0">
+                      <ItemTitle item={item} />
+                      <span data-collection-table-slug>{item.slug}</span>
+                    </div>
+                  </div>
                 </TableCell>
                 {fields.map((field) => (
-                  <TableCell key={field.name} data-column-role="field">
+                  <TableCell key={field.name} data-column-role="field" data-field-type={field.type}>
                     <FieldValueView
                       field={field}
                       value={item.fields[field.name]}
                       today={today}
                       targets={targets}
                     />
+                    {field.type === "number" && isNumber(item.fields[field.name]) && (
+                      <progress
+                        data-collection-number-track
+                        aria-hidden="true"
+                        value={Math.max(0, Number(item.fields[field.name]))}
+                        max={Math.max(
+                          1,
+                          ...items.map((row) => Number(row.fields[field.name]) || 0),
+                        )}
+                      />
+                    )}
                   </TableCell>
                 ))}
                 {people && (
@@ -134,7 +159,7 @@ export function CollectionTable({
           </TableBody>
         </Table>
       </div>
-      <div className="grid gap-4 md:hidden">
+      <div data-collection-phone-list className="grid gap-4 md:hidden">
         {shown.map((item) => (
           <ItemCard
             key={item.path}

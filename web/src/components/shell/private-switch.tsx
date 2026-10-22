@@ -11,7 +11,7 @@ export function PrivateSwitch() {
   return (
     <Hint text={label}>
       <Button
-        variant={isPrivate ? "secondary" : "ghost"}
+        variant={isPrivate ? "soft" : "ghost"}
         size="icon"
         disabled={pending}
         aria-busy={pending}

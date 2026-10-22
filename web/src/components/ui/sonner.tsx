@@ -11,6 +11,15 @@ const Toaster = ({ ...props }: ToasterProps) => {
   return (
     <Sonner
       theme="dark"
+      toastOptions={{
+        classNames: {
+          toast:
+            "rounded-2xl border-border bg-popover text-popover-foreground shadow-float font-sans",
+          description: "text-subtle-foreground",
+          actionButton: "rounded-full bg-primary text-primary-foreground font-semibold",
+          cancelButton: "rounded-full bg-raised text-foreground",
+        },
+      }}
       icons={{
         success: <CircleCheckIcon className="size-4" />,
         info: <InfoIcon className="size-4" />,

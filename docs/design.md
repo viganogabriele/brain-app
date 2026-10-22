@@ -1,97 +1,141 @@
 # Design notes for implementers
 
-The local reference is [`design-reference.html`](design-reference.html), an exported Claude
-Design canvas. Use its visual language, not its example data, domain screens, settings or export controls.
-`SPEC.md` §§5 and 11 define the supported interface and take precedence over the reference.
+The visual system follows the HubSpot CRM redesign (Urbanist, graphite, lime, circular icons), Quarn
+(floating controls, restrained glow and dotted grids), and ClauseOS (occasional deep green hero surfaces).
+The older `design-reference.html` is historical. `SPEC.md` §§5 and 11 still define **functionality**:
+routes, keyboard shortcuts, private filtering, metadata-driven navigation and responsive behaviour.
+The graphite system below replaces the old Inter / small-radius / bordered-box treatment.
 
-The shared UI uses the spec's dark palette and bundled Inter/JetBrains Mono. Desktop chrome uses inset
-bordered panels, quiet counts, compact controls and a restrained lime active state. Buttons and fields are
-36px on desktop and at least 44px on phones. `ui/button.tsx` owns button variants and sizes, `app-control`
-styles native fields, and `ui/page-header.tsx` owns browse-view heading hierarchy. Keep these shared rather
-than styling each action independently.
+## Tokens → Tailwind classes
 
-Collection search, view switching and New stay visible. Filter, sort and the board/calendar field selector
-are secondary controls: a disclosure on desktop and a bottom sheet on phones. URL filters survive closing
-these controls; active filters remain indicated and can be cleared. The dashboard and collection identities
-come from the vault's metadata, never from sample data in the reference.
+All colour values live in `web/src/index.css`. Existing semantic names remain compatible.
 
-Today adapts to the actual pane width, without stretched cards. Item pages use a reading column and a
-property inspector where space permits; property rows respond to the inspector's width. On phones the
-order is header, properties, body, linked items and history. Properties display typed values until
-explicitly activated for editing. Chat keeps one header containing thread and pane actions, with a single
-composer surface and no preset prompt library.
+| Role                     | CSS value / variable                                                                                               | Tailwind class                                                                           |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| Ground                   | `#0B0B0C`                                                                                                          | `bg-background`                                                                          |
+| Sidebar / chrome         | `#111113`                                                                                                          | `bg-chrome`                                                                              |
+| Card                     | `#161618`                                                                                                          | `bg-card`                                                                                |
+| Raised / inputs / chips  | `#1F1F22`                                                                                                          | `bg-raised`, `bg-muted`, `bg-secondary`                                                  |
+| Strong raised / hover    | `#2A2A2E`                                                                                                          | `bg-raised-strong`, `bg-accent`                                                          |
+| Secondary highlight tile | `#3A3A3E`                                                                                                          | `bg-highlight`                                                                           |
+| Popover                  | `#1B1B1E`                                                                                                          | `bg-popover`                                                                             |
+| Text                     | `#F4F4F5`                                                                                                          | `text-foreground`                                                                        |
+| Secondary text           | `#A1A1AA`                                                                                                          | `text-subtle-foreground`                                                                 |
+| Muted labels             | `#94949E`                                                                                                          | `text-muted-foreground`                                                                  |
+| Decorative dim only      | `#71717A` (`--dim`)                                                                                                | CSS only; never small readable text                                                      |
+| Lime                     | `#C5F35C`, dark foreground `#0B0B0C`                                                                               | `bg-primary`, `text-primary`, `text-primary-foreground`                                  |
+| Soft lime                | `rgb(197 243 92 / 12%)`                                                                                            | `bg-primary-soft`                                                                        |
+| Hairline / stronger line | white at 6% / 10%                                                                                                  | `border-border`, `border-border-strong`, `border-input`                                  |
+| Glass                    | white at 4%, inner highlight white at 6%                                                                           | `bg-glass`, `glass-panel`                                                                |
+| Warning / danger / info  | `#FBBF24` / `#FB7185` / `#7DD3FC`                                                                                  | `text-warning`, `text-destructive`, `text-info`                                          |
+| Success                  | lime                                                                                                               | `text-success`                                                                           |
+| Collection colours       | teal `#5DD6BF`, blue `#8AB4F8`, violet `#B5A1ED`, pink `#ED9BC7`, amber `#F0C16E`, lime `#C5F35C`, white `#E4E4E7` | `bg-collection-teal`, `text-collection-blue`, etc.                                       |
+| Hero gradient            | `#1F5B33` → `#2E7D4A`                                                                                              | `hero-gradient`                                                                          |
+| Radius                   | small 12px / nested 16px / panel 24px                                                                              | `rounded-sm`, `rounded-md` or `rounded-2xl`, `rounded-lg` / `rounded-xl` / `rounded-3xl` |
+| Card shadow              | `0 4px 24px rgb(0 0 0 / 12%)`                                                                                      | `shadow-card`                                                                            |
+| Floating shadow          | `0 20px 64px rgb(0 0 0 / 36%)` + top highlight                                                                     | `shadow-float`                                                                           |
 
-## Tokens (SPEC §5.9) → Tailwind classes
+Muted labels are deliberately lighter than the reference's `#71717A`: readable text must meet 4.5:1 on
+its surface, including raised controls. On `bg-highlight` or a hero, prefer `text-foreground` for small text.
+The radius names preserve existing page compatibility; use `rounded-2xl` for nested 16px blocks and
+`rounded-3xl` for 24px panels. Collection colour → class maps must stay static (`lib/collections.ts`). Never interpolate Tailwind names.
 
-| Role                          | Value                                              | Class                                           |
-| ----------------------------- | -------------------------------------------------- | ----------------------------------------------- |
-| Ground                        | `#060708`                                          | `bg-background`                                 |
-| Panel surface                 | `#0F1114`                                          | `bg-card`                                       |
-| Raised surface, hover, inputs | `#13161B`                                          | `bg-muted`, `bg-accent`, `bg-popover`           |
-| Borders                       | `#1E2128` / `#2C3038`                              | `border-border` / `border-input`                |
-| Text                          | `#E6E8EB`                                          | `text-foreground`                               |
-| Secondary text                | `#A7ADB6`                                          | `text-subtle-foreground`                        |
-| Muted text                    | `#8B919B`                                          | `text-muted-foreground`                         |
-| Accent (lime)                 | `#B6F25C`                                          | `text-primary`, `bg-primary`, `ring-ring`       |
-| Warning                       | `#FBBF24`                                          | `text-warning`                                  |
-| Error                         | `#FB7185`                                          | `text-destructive`                              |
-| Collection colours            | teal, blue, violet, pink, amber, lime; notes white | `bg-collection-teal`, `text-collection-blue`, … |
+## Type, shape and rhythm
 
-- Fonts: Inter (`font-sans`, default) for UI; JetBrains Mono (`font-mono`) for paths, slugs, counts, code.
-- Panels: `rounded-lg` (12px) with `border`; controls `rounded-md` (8px); gaps `gap-2.5` (10px).
-- Touch targets ≥ 44px on the phone: `min-h-11 min-w-11` on interactive elements below `md`.
-- A collection's colour comes from `Collection.color` (a palette name). Map name → class with a static
-  lookup object (shadcn lint requires static class names).
-- Text contrast ≥ 4.5:1: body text uses `text-foreground` or `text-subtle-foreground`; `text-muted-foreground`
-  only for secondary labels on `bg-background` / `bg-card`.
+- **Urbanist Variable** (`font-sans`) is bundled locally. **JetBrains Mono Variable** (`font-mono`) is for
+  paths, slugs and code. Counts and stats use Urbanist with `tabular-nums`.
+- Headlines: 32–56px, weight 400–500, tight tracking; `text-display` is fluid 32–56px with 1.08 line height.
+  Two-tone headings can combine `text-subtle-foreground` with a `text-foreground` span. `PageHeader.title`
+  accepts React content. Body: 14–15px, 400–500. `text-stat`: fluid 40–56px, weight 300, tabular figures.
+- Controls are pills (`rounded-full`); icon buttons are circles. Multi-line fields and nested blocks use
+  16px. Cards/dialogs use 24px. Avoid hard boxes inside boxes; distinguish surfaces with fills.
+- Desktop controls are 36–40px (compact 32px only where needed); phone controls are at least 44px.
+  Boolean primitives expand their phone hit areas to 44px using a transparent pseudo-element.
+- Desktop page padding 28–40px, card padding 20–28px, grid gaps 16–20px. `page-content` supplies shared
+  page rhythm and phone padding. Use narrow reading columns where appropriate.
+- Hover/press transitions run 180–200ms ease-out, buttons press to 0.98 scale. Global reduced-motion
+  rules disable transitions and animations. Focus uses lime at 40%, with a 2px offset.
+- Lime identifies the primary action or one highlight; avoid multiple competing lime tiles. Deep green
+  hero surfaces should appear at most once per screen. Preserve the real vault's labels and data.
+
+## Shared primitives and APIs
+
+Import directly from `web/src/components/ui/<name>.tsx`; all primitives retain their existing accessible
+roles, labels, keyboard interactions and native/Radix props. Their `className` is for layout only at call
+sites: shadcn lint rejects per-page restyling of shared primitive colours, shapes and type. Add a shared
+variant when the system needs one. Use static classes and `cn`; do not construct Tailwind strings.
+
+- **Button**: `variant="default" | "secondary" | "outline" | "ghost" | "soft" | "destructive" | "link"`.
+  Default = lime; secondary/outline = raised graphite; soft = lime tint; destructive = danger tint.
+  `size="default" | "xs" | "sm" | "lg" | "icon" | "icon-xs" | "icon-sm" | "icon-lg"`.
+  Default 40px desktop, sm 36px, xs 32px; icon sizes match (40/32/36/48px). All phone sizes ≥44px.
+  `layout="default" | "full" | "row"`, `asChild` supported. Icon-only actions always need `aria-label`.
+- **Input / SelectTrigger**: raised pills, transparent border until focus or invalid state. Inputs are
+  40px desktop / 44px phone; select `size="default" | "sm"` (40/36 desktop). **SelectField** keeps
+  `label`, `value`, `options`, `onChange`, `disabled`, `invalid`; it composes the same Select.
+- **Textarea**: 16px radius, `variant="default" | "composer"`; composer stays transparent inside its
+  containing surface. **DatePicker** preserves its existing label/value/onChange/editing API and circular
+  day buttons. Month/year selectors and navigation use the same controls.
+- **Badge**: existing `default`, `secondary`, `outline`, `destructive`, `ghost`, `link` variants, now pills;
+  outline is a quiet graphite fill. **TabsList**: `variant="default" | "primary" | "line"`; default has
+  a raised active pill, primary has a lime active pill, line retains the underline option.
+- **Card**: `variant="default" | "raised" | "glass" | "hero"`; default card, grey highlight, glass,
+  or deep green gradient. Keep CardHeader/Title/Description/Action/Content/Footer for consistent padding.
+- **Dialog / Sheet**: 24px radius, soft shadow, blurred scrim, circular close action. Sheet retains
+  `side="top" | "right" | "bottom" | "left"`; use bottom on phones. Popovers and menu surfaces use
+  16px radius and floating shadows; menu rows use 12px hover blocks with ≥44px phone targets.
+- **Checkbox**: circular 20px visual with lime checked state. **Switch**: `size="default" | "sm"`,
+  lime on / graphite off. Both preserve native Radix controlled and uncontrolled APIs.
+- **Table**: quiet headers, spaced rounded rows with hover fill; no dense dividing-line grid. ScrollArea,
+  Separator, Skeleton, Tooltip, Command, Disclosure, Hint, ConfirmAction, Resizable and Sonner inherit
+  the same palette, motion, focus and radius rules. Retain their current behaviour and APIs.
+- **PageHeader**: `title: ReactNode`, optional `icon`, numeric `count`, `description`, `children` (actions).
+  Large light title, pill count, quiet description, flexible action row. It no longer adds a divider.
+
+New page building blocks:
+
+| Component / file                                       | Props (in addition to native element props / `className`)                                                   |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `StatTile` / `stat-tile.tsx`                           | Required `eyebrow`, `value`, `label` (ReactNode); optional `icon` (LucideIcon), `children`; `tone="default" | "raised"                                            | "lime"               | "hero"`   |
+| `IconBadge` / `icon-badge.tsx`                         | Required `icon` (LucideIcon); `tone="lime"                                                                  | "muted"                                             | "white"`; `size="sm" | "default" | "lg"` (32/40/48px). Decorative icon; name its surrounding action. |
+| `SectionLabel` (alias `Eyebrow`) / `section-label.tsx` | `children`; optional `index: string                                                                         | number`, rendered as `(01)`; native paragraph props |
+| `Avatar` / `avatar.tsx`                                | Required `name`; optional `initials`; `tone="lime"                                                          | "teal"                                              | "blue"               | "violet"  | "pink"                                                            | "amber" | "neutral"`; `size="sm" | "default" | "lg"`(28/40/48px). Accessible image named by`name`. |
+| `AvatarStack` / `avatar.tsx`                           | Native div props, children Avatar elements; overlaps with a card-coloured ring                              |
+| `EmptyState` / `empty-state.tsx`                       | Required `icon` (LucideIcon), `title`; optional `description`, `action` (ReactNode); native div props       |
+
+StatTile labels support inline emphasis: `label={<>regular <strong>users</strong> use the system</>}`.
+Use real counts; never introduce reference/mock data. StatTile uses foreground labels on grey and hero tones to preserve contrast.
+
+## Shared utility classes
+
+- `surface-panel`: card fill, hairline, 24px radius, soft shadow. `glass-panel`: 4% white fill, 20px backdrop
+  blur, hairline and top inner highlight. `bg-glass` is fill only.
+- `dotted-grid`: subtle 20px radial-dot texture. `lime-glow`: radial lime wash. `hero-gradient`: deep green
+  gradient. Background-image utilities overwrite one another: use nested wrappers when combining them.
+- `text-display`, `text-stat`, `section-label`: shared type styles. `panel-heading`: quiet flex section row.
+- `app-control`: native single-line field pill; 40px desktop / 44px phone, raised fill and lime focus.
+- `list-row`: 52px minimum row, 16px radius and raised hover; `empty-state`: quiet centered surface.
+- `segmented-control`: pill track; existing `aria-pressed` buttons receive a raised active fill.
+- Existing page layout helpers remain available. New page implementations should compose the shared
+  surfaces and primitives rather than add global page-specific overrides.
 
 ## Shell (SPEC §5.1)
 
-**Desktop (≥ 1024px)**
+Desktop uses a 224px sidebar panel inset 12px from the viewport (196px on tablets), 24px corners, a lime
+brain glyph in a rounded square and the Urbanist wordmark. Small Workspace / Collections labels separate
+metadata-driven navigation groups. The active nav pill has a graphite fill and lime icon; counts are quiet
+Urbanist tabular numbers. Search and chat shortcut hints sit at the bottom.
 
-```
-┌──────────────────────────────────────────────────────────────────────────────┐
-│ ◆ brain   Today › …breadcrumb          [ ⌘K Search… ]        ● synced   [≡] │  top bar, 48px
-├────────────┬───────────────────────────────────────────┬─────────────────────┤
-│ Today      │                                           │ Chat pane           │
-│ Graph      │  main view                                │ (resizable,         │
-│ ─────────  │                                           │  ⌘J collapses,      │
-│ ● Tasks  4 │                                           │  expand to full     │
-│ ● Contacts │                                           │  width)             │
-│ …          │                                           │                     │
-│ Notes   12 │                                           │                     │
-│ Problems ③ │                                           │                     │
-│            │                                           │                     │
-│ ◻ Show     │                                           │                     │
-│   private  │                                           │                     │
-└────────────┴───────────────────────────────────────────┴─────────────────────┘
-```
+The light 64px top bar contains breadcrumbs, raised search pill with ⌘K, sync status when relevant, private
+mode and chat controls. Sync errors/conflicts retain their status pill and conflict-file banner. Idle/local
+status stays hidden as before. The resizable chat pane has its own rounded floating card; ⌘J, close and
+expand/restore retain their behaviour. Main content has a very faint lime glow and 28–40px page padding.
 
-- Left nav ~220px: Today · Graph · one entry per collection (icon in the collection colour, label, count in
-  mono, right-aligned) · Notes · Problems (count badge, warning colour when > 0). Bottom: "Show private"
-  switch. Active entry: `bg-muted` and `text-foreground`; others `text-subtle-foreground`.
-- Sync status in the top bar: a dot + word (synced / syncing / local only / conflict). Conflict = red banner
-  under the top bar listing the conflicting files.
-
-**Phone (< 768px, the 390px reference)**
-
-```
-┌──────────────────────────┐
-│ ◆ brain    [🔍] [🔒]     │  header: search + private toggle
-├──────────────────────────┤
-│                          │
-│  current tab             │
-│                          │
-├──────────────────────────┤
-│  Chat · Today · Browse   │  bottom tabs, 56px, safe-area padding
-└──────────────────────────┘
-```
-
-- Chat is the landing tab. Item pages open full screen with a back button. "Ask about this" switches to Chat
-  with the item attached.
-- **Browse** (canvas M18 "More"): a list of collections with icon, label and count, then Notes, Graph,
-  Problems (with count), and the Show private switch. Rows 52px tall.
-- Between 768 and 1024px: desktop layout with the chat pane collapsed by default.
+Phone: 72px header with brand, circular search and private control. Bottom tabs **Chat · Today · Tasks ·
+Browse** sit in a floating pill dock with safe-area spacing and 52px targets. The dock participates in layout
+so content/composer is never obscured. Search stays full-screen on phones, and item pages keep their back
+button. Between 768 and 1024px, the sidebar stays visible and chat starts collapsed. No routes, accessible
+names or interaction text change with this visual phase.
 
 ## Today (canvas D1 / M1 → SPEC §5.2)
 

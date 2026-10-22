@@ -12,6 +12,7 @@ import { useState } from "react";
 
 import { boardSteps, detectCollision, useFieldMove, useDragSensors } from "../edit/dnd.ts";
 import { fieldText } from "../fields/field-value-view.tsx";
+import { Badge } from "../ui/badge.tsx";
 import { ItemCard } from "./item-card.tsx";
 
 interface Column {
@@ -43,20 +44,16 @@ function BoardColumn({
     <section
       ref={setNodeRef}
       aria-label={column.label}
-      className={
-        isOver
-          ? "w-64 shrink-0 space-y-2 rounded-lg border border-border bg-muted/60 p-2 ring-2 ring-ring"
-          : "w-64 shrink-0 space-y-2 rounded-lg border border-border bg-muted/40 p-2"
-      }
+      data-board-lane
+      data-over={isOver}
+      className="w-72 shrink-0 space-y-3 rounded-3xl p-4"
     >
-      <h2 className="flex items-center justify-between gap-3 border-b border-border/70 px-2 pb-2 font-semibold">
+      <h2 className="flex items-center justify-between gap-3 px-1 pb-3 font-medium">
         <span className="flex min-w-0 items-center gap-2 truncate">
-          <span className="size-1.5 shrink-0 rounded-full bg-primary/70" aria-hidden="true" />
+          <span data-board-lane-dot className="size-2 shrink-0 rounded-full" aria-hidden="true" />
           {column.label}
         </span>
-        <span className="rounded-full bg-background px-2 py-0.5 font-mono text-xs text-muted-foreground">
-          {count}
-        </span>
+        <Badge variant="outline">{count}</Badge>
       </h2>
       {children}
     </section>
@@ -107,7 +104,7 @@ function BoardCard({
               {...attributes}
               {...listeners}
               aria-label={`Move ${item.title}`}
-              className="inline-flex min-h-11 min-w-11 shrink-0 cursor-grab items-center justify-center rounded-md hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring md:h-8 md:min-h-0 md:min-w-0 md:w-8"
+              className="inline-flex min-h-11 min-w-11 shrink-0 cursor-grab items-center justify-center rounded-full hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring md:h-8 md:min-h-0 md:min-w-0 md:w-8"
             >
               <GripVertical aria-hidden="true" className="size-4 text-muted-foreground" />
             </button>

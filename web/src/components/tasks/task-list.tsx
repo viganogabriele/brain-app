@@ -1,15 +1,19 @@
+import "./tasks.css";
 import type { AppTask } from "@brain/shared";
 import { CalendarDays, Flag } from "lucide-react";
 import { useUpdateTask } from "../../lib/tasks.ts";
 import { Checkbox } from "../ui/checkbox.tsx";
+import { SectionLabel } from "../ui/section-label.tsx";
 import { TaskDialog } from "./task-dialog.tsx";
 
 function TaskRow({ task, today }: { task: AppTask; today: string }) {
   const update = useUpdateTask();
+  const overdue = !task.done && !!task.due && task.due < today;
+  const dueToday = !task.done && task.due === today;
 
   return (
-    <li data-task-row className="flex min-w-0 items-center gap-4 p-4" aria-busy={update.isPending}>
-      <label className="flex min-h-11 min-w-6 cursor-pointer items-center">
+    <li data-task-row className="list-row" aria-busy={update.isPending}>
+      <label className="flex min-h-11 min-w-6 shrink-0 cursor-pointer items-center">
         <Checkbox
           aria-label={`Complete: ${task.title}`}
           checked={task.done}
@@ -21,24 +25,21 @@ function TaskRow({ task, today }: { task: AppTask; today: string }) {
       </label>
       <div className="min-w-0 flex-1">
         <p
-          className={
-            task.done
-              ? "break-words font-medium text-muted-foreground line-through"
-              : "break-words font-medium"
-          }
+          data-task-row-title
+          className={task.done ? "font-medium text-muted-foreground line-through" : "font-medium"}
+          title={task.title}
         >
           {task.title}
         </p>
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-muted-foreground">
+        <div data-task-row-details>
           {task.due && (
             <span
-              className={
-                !task.done && task.due < today
-                  ? "inline-flex items-center gap-1.5 text-warning"
-                  : "inline-flex items-center gap-1.5"
+              data-task-date-chip
+              data-state={
+                overdue ? "overdue" : dueToday ? "today" : task.done ? "done" : "upcoming"
               }
             >
-              <CalendarDays className="size-3.5" aria-hidden="true" />
+              <CalendarDays className="size-3.5 shrink-0" aria-hidden="true" />
               <time dateTime={task.due}>
                 {new Intl.DateTimeFormat("en-GB", {
                   day: "numeric",
@@ -47,16 +48,16 @@ function TaskRow({ task, today }: { task: AppTask; today: string }) {
                   timeZone: "UTC",
                 }).format(new Date(`${task.due}T12:00:00Z`))}
               </time>
-              {!task.done && task.due < today && " · Overdue"}
+              {overdue && " · Overdue"}
             </span>
           )}
           {task.priority !== "normal" && (
             <span className="inline-flex items-center gap-1.5">
-              <Flag className="size-3.5" aria-hidden="true" />
+              <Flag className="size-3.5 shrink-0" aria-hidden="true" />
               {task.priority === "high" ? "High priority" : "Low priority"}
             </span>
           )}
-          {task.notes && <span className="line-clamp-1 max-w-sm">{task.notes}</span>}
+          {task.notes && <span data-task-row-notes>{task.notes}</span>}
         </div>
       </div>
       <TaskDialog task={task} />
@@ -64,12 +65,53 @@ function TaskRow({ task, today }: { task: AppTask; today: string }) {
   );
 }
 
-export function TaskList({ tasks, today }: { tasks: AppTask[]; today: string }) {
+export function TaskList({
+  tasks,
+  today,
+  grouped = false,
+}: {
+  tasks: AppTask[];
+  today: string;
+  grouped?: boolean;
+}) {
+  if (!grouped)
+    return (
+      <ul data-task-rows>
+        {tasks.map((task) => (
+          <TaskRow key={task.id} task={task} today={today} />
+        ))}
+      </ul>
+    );
+
+  const groups = [
+    { label: "Overdue", tasks: tasks.filter((task) => !task.done && task.due && task.due < today) },
+    { label: "Today", tasks: tasks.filter((task) => !task.done && task.due === today) },
+    {
+      label: "Upcoming",
+      tasks: tasks.filter((task) => !task.done && task.due && task.due > today),
+    },
+    { label: "No due date", tasks: tasks.filter((task) => !task.done && !task.due) },
+    { label: "Completed", tasks: tasks.filter((task) => task.done) },
+  ].filter((group) => group.tasks.length);
+
   return (
-    <ul className="divide-y rounded-lg border bg-card">
-      {tasks.map((task) => (
-        <TaskRow key={task.id} task={task} today={today} />
+    <div data-task-groups>
+      {groups.map((group, index) => (
+        <div key={group.label} data-task-group data-overdue={group.label === "Overdue"}>
+          <div data-task-group-heading>
+            <SectionLabel index={index + 1}>
+              <span className="sr-only">Task group</span>
+            </SectionLabel>
+            <h3>{group.label}</h3>
+            <span data-task-group-count>{group.tasks.length}</span>
+          </div>
+          <ul data-task-rows>
+            {group.tasks.map((task) => (
+              <TaskRow key={task.id} task={task} today={today} />
+            ))}
+          </ul>
+        </div>
       ))}
-    </ul>
+    </div>
   );
 }

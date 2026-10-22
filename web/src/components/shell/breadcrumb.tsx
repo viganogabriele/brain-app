@@ -48,7 +48,7 @@ export function Breadcrumb() {
   return (
     <nav
       aria-label="Breadcrumb"
-      className="flex min-w-0 items-center gap-2 text-sm text-subtle-foreground"
+      className="flex min-w-0 items-center gap-3 text-sm text-subtle-foreground [&_a]:transition-colors [&_a:hover]:text-foreground [&_[aria-current=page]]:text-foreground"
     >
       <Link className="shrink-0" to="/" activeOptions={{ exact: true }}>
         Today

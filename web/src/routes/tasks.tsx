@@ -2,8 +2,12 @@ import { ScrollArea } from "../components/ui/scroll-area.tsx";
 import { z } from "zod";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { ListChecks, Inbox } from "lucide-react";
+import { ListChecks, Inbox, Search } from "lucide-react";
 import { PageHeader } from "../components/ui/page-header.tsx";
+import { Card, CardHeader, CardContent } from "../components/ui/card.tsx";
+import { SectionLabel } from "../components/ui/section-label.tsx";
+import { IconBadge } from "../components/ui/icon-badge.tsx";
+import { EmptyState } from "../components/ui/empty-state.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { ReadState } from "../components/collection/read-state.tsx";
@@ -45,18 +49,25 @@ function TasksPage() {
   );
 
   return (
-    <div className="page-content">
-      <PageHeader
-        title="Tasks"
-        icon={<ListChecks aria-hidden="true" className="size-5 text-primary" />}
-        count={all.filter((task) => !task.done).length}
-      >
-        <TaskDialog defaultListId={defaultListId} />
-      </PageHeader>
-      <div className="task-workspace">
+    <div data-tasks-page className="page-content">
+      <div data-tasks-intro>
+        <SectionLabel>Make room for what matters</SectionLabel>
+        <PageHeader
+          title="Tasks"
+          count={all.filter((task) => !task.done).length}
+          description={
+            <>
+              Your next actions, <span className="text-foreground">one at a time.</span>
+            </>
+          }
+        >
+          <TaskDialog defaultListId={defaultListId} />
+        </PageHeader>
+      </div>
+      <div className="flex min-w-0 flex-col gap-5">
         <div className="min-w-0">
           <ScrollArea horizontal variant="notes">
-            <nav className="task-lists" aria-label="Task lists">
+            <nav data-tasks-list-bar aria-label="Task lists">
               {[
                 { id: "all", name: "All tasks" },
                 { id: "inbox", name: "Inbox" },
@@ -66,7 +77,7 @@ function TasksPage() {
                   type="button"
                   key={list.id}
                   aria-current={scope === list.id ? "page" : undefined}
-                  className="task-list-choice"
+                  data-tasks-list-pill
                   onClick={() => select(list.id)}
                 >
                   {list.id === "inbox" ? (
@@ -75,7 +86,7 @@ function TasksPage() {
                     <ListChecks className="size-4 shrink-0" aria-hidden="true" />
                   )}
                   <span className="min-w-0 flex-1 truncate">{list.name}</span>
-                  <span className="text-xs tabular-nums text-muted-foreground">
+                  <span data-tasks-list-pill-count>
                     {
                       all.filter(
                         (task) =>
@@ -96,69 +107,82 @@ function TasksPage() {
             </nav>
           </ScrollArea>
         </div>
-        <section className="min-w-0 space-y-5" aria-label="Tasks in selected list">
-          <div className="section-heading">
-            <h2 className="text-lg font-semibold">
-              {selectedList?.name ?? (scope === "inbox" ? "Inbox" : "All tasks")}
-            </h2>
-            {selectedList && (
-              <div className="flex flex-wrap items-center gap-2">
-                <ListDialog list={selectedList} onSaved={select} />
-                <RemoveList list={selectedList} onRemoved={() => select("inbox")} />
+        <section className="min-w-0" aria-label="Tasks in selected list">
+          <Card>
+            <CardHeader>
+              <div data-tasks-board-heading>
+                <div data-tasks-board-title>
+                  <IconBadge icon={scope === "inbox" ? Inbox : ListChecks} tone="muted" />
+                  <h2>{selectedList?.name ?? (scope === "inbox" ? "Inbox" : "All tasks")}</h2>
+                </div>
+                {selectedList && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <ListDialog list={selectedList} onSaved={select} />
+                    <RemoveList list={selectedList} onRemoved={() => select("inbox")} />
+                  </div>
+                )}
               </div>
-            )}
-          </div>
-          <div className="section-toolbar">
-            <div className="segmented-control" aria-label="Task status">
-              {["open", "completed", "all"].map((value) => (
-                <Button
-                  key={value}
-                  variant="ghost"
-                  aria-pressed={status === value}
-                  onClick={() => setStatus(value)}
-                >
-                  {value.charAt(0).toUpperCase() + value.slice(1)}
-                </Button>
-              ))}
-            </div>
-            <div className="w-full max-w-sm">
-              <Input
-                type="search"
-                aria-label="Search tasks"
-                placeholder="Find a task…"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </div>
-          </div>
-          <ReadState
-            pending={query.isPending}
-            error={query.error}
-            retry={() => void query.refetch()}
-          />
-          {tasks.length ? (
-            <TaskList tasks={tasks} today={today} />
-          ) : (
-            !query.isPending &&
-            !query.isError && (
-              <div className="empty-state">
-                <ListChecks className="mx-auto mb-4 size-6" aria-hidden="true" />
-                <p>
-                  {search
-                    ? "No matching tasks."
-                    : status === "completed"
-                      ? "No completed tasks yet."
-                      : "You’re all caught up."}
-                </p>
-                <p className="mt-2 mb-5 text-sm">
-                  {!search &&
-                    status !== "completed" &&
-                    "Add a task whenever something needs your attention."}
-                </p>
-                {!search && status !== "completed" && <TaskDialog defaultListId={defaultListId} />}
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-6">
+                <div data-tasks-board-toolbar>
+                  <div data-task-status aria-label="Task status">
+                    {["open", "completed", "all"].map((value) => (
+                      <Button
+                        key={value}
+                        variant={status === value ? "secondary" : "ghost"}
+                        aria-pressed={status === value}
+                        onClick={() => setStatus(value)}
+                      >
+                        {value.charAt(0).toUpperCase() + value.slice(1)}
+                      </Button>
+                    ))}
+                  </div>
+                  <div data-tasks-search>
+                    <Input
+                      type="search"
+                      aria-label="Search tasks"
+                      placeholder="Find a task…"
+                      value={search}
+                      onChange={(event) => setSearch(event.target.value)}
+                    />
+                  </div>
+                </div>
+                <ReadState
+                  pending={query.isPending}
+                  error={query.error}
+                  retry={() => void query.refetch()}
+                />
+                {tasks.length ? (
+                  <TaskList tasks={tasks} today={today} grouped />
+                ) : (
+                  !query.isPending &&
+                  !query.isError && (
+                    <EmptyState
+                      icon={search ? Search : ListChecks}
+                      title={
+                        search
+                          ? "No matching tasks."
+                          : status === "completed"
+                            ? "No completed tasks yet."
+                            : "You’re all caught up."
+                      }
+                      description={
+                        !search && status !== "completed"
+                          ? "Add a task whenever something needs your attention."
+                          : undefined
+                      }
+                      action={
+                        !search && status !== "completed" ? (
+                          <TaskDialog defaultListId={defaultListId} />
+                        ) : undefined
+                      }
+                    />
+                  )
+                )}
               </div>
-            )
-          )}
+            </CardContent>
+          </Card>
         </section>
       </div>
     </div>

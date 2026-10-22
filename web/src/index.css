@@ -1,52 +1,83 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "@fontsource-variable/inter";
+@import "@fontsource-variable/urbanist";
 @import "@fontsource-variable/jetbrains-mono";
 
 @custom-variant dark (&:is(.dark *));
 
-/* Design tokens: SPEC §5.9. Dark theme; every colour is a variable so a light theme can follow. */
+/* Graphite + lime. Semantic names remain stable for page implementations. */
 :root {
-  --radius: 10px;
+  --radius: 24px;
   --control-height: 40px;
   --control-touch-height: 44px;
-  --background: #101113;
-  --foreground: #e6e8eb;
-  --card: #15171a;
-  --card-foreground: #e6e8eb;
-  --popover: #13161b;
-  --popover-foreground: #e6e8eb;
-  --primary: #c3df9a;
-  --primary-foreground: #060708;
-  --secondary: #1b1e22;
-  --secondary-foreground: #e6e8eb;
-  --muted: #1b1e22;
-  --muted-foreground: #8b919b;
-  --subtle-foreground: #a7adb6;
-  --accent: #22262b;
-  --accent-foreground: #e6e8eb;
+  --background: #0b0b0c;
+  --chrome: #111113;
+  --foreground: #f4f4f5;
+  --card: #161618;
+  --card-foreground: var(--foreground);
+  --raised: #1f1f22;
+  --raised-strong: #2a2a2e;
+  --highlight: #3a3a3e;
+  --popover: #1b1b1e;
+  --popover-foreground: var(--foreground);
+  --primary: #c5f35c;
+  --primary-foreground: #0b0b0c;
+  --primary-soft: rgb(197 243 92 / 12%);
+  --secondary: var(--raised);
+  --secondary-foreground: var(--foreground);
+  --muted: var(--raised);
+  /* Lifted from reference #71717a to meet 4.5:1 even on raised surfaces. */
+  --muted-foreground: #94949e;
+  --subtle-foreground: #a1a1aa;
+  --dim: #71717a;
+  --accent: var(--raised-strong);
+  --accent-foreground: var(--foreground);
   --destructive: #fb7185;
-  --destructive-foreground: #060708;
+  --destructive-foreground: #0b0b0c;
   --warning: #fbbf24;
-  --border: #2a2d32;
-  --input: #2c3038;
-  --ring: #c3df9a;
-  --collection-teal: #2dd4bf;
-  --collection-blue: #60a5fa;
-  --collection-violet: #a78bfa;
-  --collection-pink: #f472b6;
-  --collection-amber: #fbbf24;
-  --collection-lime: #b6f25c;
-  --collection-white: #e6e8eb;
+  --info: #7dd3fc;
+  --success: #c5f35c;
+  --border: rgb(255 255 255 / 6%);
+  --border-strong: rgb(255 255 255 / 10%);
+  --input: var(--border-strong);
+  --ring: #c5f35c;
+  --glass: rgb(255 255 255 / 4%);
+  --glass-highlight: rgb(255 255 255 / 6%);
+  --grid-dot: rgb(255 255 255 / 8%);
+  --glow: rgb(197 243 92 / 7%);
+  --hero-from: #1f5b33;
+  --hero-to: #2e7d4a;
+  --collection-teal: #5dd6bf;
+  --collection-blue: #8ab4f8;
+  --collection-violet: #b5a1ed;
+  --collection-pink: #ed9bc7;
+  --collection-amber: #f0c16e;
+  --collection-lime: #c5f35c;
+  --collection-white: #e4e4e7;
+  --surface-shadow: 0 4px 24px rgb(0 0 0 / 12%);
+  --floating-shadow: 0 20px 64px rgb(0 0 0 / 36%), inset 0 1px 0 var(--glass-highlight);
 }
 
 @theme inline {
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Urbanist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
-  --radius-sm: 6px;
-  --radius-md: 8px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
   --radius-lg: var(--radius);
-  --radius-xl: 16px;
+  --radius-xl: 24px;
+  --radius-2xl: 16px;
+  --radius-3xl: 24px;
+  --shadow-card: var(--surface-shadow);
+  --shadow-float: var(--floating-shadow);
+  --color-chrome: var(--chrome);
+  --color-raised: var(--raised);
+  --color-raised-strong: var(--raised-strong);
+  --color-highlight: var(--highlight);
+  --color-primary-soft: var(--primary-soft);
+  --color-glass: var(--glass);
+  --color-border-strong: var(--border-strong);
+  --color-info: var(--info);
+  --color-success: var(--success);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -97,6 +128,8 @@
   body {
     @apply bg-background text-foreground font-sans text-sm antialiased;
     margin: 0;
+    font-feature-settings: "ss01";
+    line-height: 1.6;
   }
 
   button,
@@ -107,7 +140,7 @@
   }
 
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-ring;
+    @apply outline-2 outline-offset-2 outline-ring/50;
   }
 }
 
@@ -115,14 +148,24 @@
 .app-control {
   height: var(--control-height);
   min-width: 0;
-  border: 1px solid var(--input);
-  border-radius: 8px;
+  border: 1px solid transparent;
+  border-radius: 999px;
   background: var(--muted);
-  padding-inline: 12px;
+  padding-inline: 16px;
+  transition:
+    background 180ms ease-out,
+    box-shadow 180ms ease-out;
   font-size: 14px;
   color: var(--foreground);
 }
 
+.app-control:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--ring) 40%, transparent);
+  outline-offset: 2px;
+}
+.app-control[aria-invalid="true"] {
+  border-color: var(--destructive);
+}
 .app-control::placeholder {
   color: var(--muted-foreground);
 }
@@ -137,7 +180,6 @@
   gap: 10px;
   padding-bottom: 12px;
   margin-bottom: 12px;
-  border-bottom: 1px solid var(--border);
   font-size: 12px;
   font-weight: 500;
   color: var(--subtle-foreground);
@@ -167,7 +209,7 @@
   align-items: center;
   gap: 0.5rem;
   cursor: pointer;
-  border-radius: 0.5rem;
+  border-radius: 999px;
   padding: 0.5rem 0.75rem;
   font-size: 13px;
   font-weight: 500;
@@ -197,7 +239,7 @@ details[open] > summary::after {
 .empty-state {
   padding: 3rem 1.5rem;
   text-align: center;
-  border: 1px dashed var(--border);
+  background: var(--card);
   border-radius: var(--radius);
   color: var(--muted-foreground);
   line-height: 1.7;
@@ -363,8 +405,10 @@ summary {
   overflow: hidden;
 }
 @utility app-sidebar {
-  background: var(--card);
-  border-right: 1px solid var(--border);
+  background: var(--chrome);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  box-shadow: var(--surface-shadow);
 }
 @utility app-main {
   scrollbar-gutter: stable;
@@ -375,8 +419,8 @@ summary {
   align-items: center;
   justify-content: center;
   width: 100%;
-  min-height: 32px;
-  border-radius: 6px;
+  min-height: 36px;
+  border-radius: 999px;
   border: 1px solid transparent;
   font-size: 12px;
   font-weight: 500;
@@ -410,8 +454,8 @@ summary {
   max-width: 100%;
   gap: 4px;
   padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
   background: var(--card);
   overflow-x: auto;
 }
@@ -924,4 +968,109 @@ summary {
 .note-directory {
   overflow: visible;
   max-height: none;
+}
+
+/* Shared atmosphere: apply sparingly, with readable content above the texture. */
+@utility glass-panel {
+  background: var(--glass);
+  border: 1px solid var(--border);
+  box-shadow: inset 0 1px 0 var(--glass-highlight);
+  backdrop-filter: blur(20px);
+}
+@utility dotted-grid {
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+@utility lime-glow {
+  background-image: radial-gradient(ellipse at 65% 0%, var(--glow), transparent 60%);
+}
+@utility hero-gradient {
+  background-image: linear-gradient(135deg, var(--hero-from), var(--hero-to));
+}
+@utility text-display {
+  font-size: clamp(2rem, 3.4vw, 3.5rem);
+  line-height: 1.08;
+  font-weight: 400;
+  letter-spacing: -0.035em;
+}
+@utility text-stat {
+  font-size: clamp(2.5rem, 4vw, 3.5rem);
+  line-height: 1;
+  font-weight: 300;
+  letter-spacing: -0.04em;
+  font-variant-numeric: tabular-nums;
+}
+@utility section-label {
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--subtle-foreground);
+}
+@utility surface-panel {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--card);
+  box-shadow: var(--surface-shadow);
+}
+@utility list-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 12px 16px;
+  border-radius: 16px;
+  transition: background 180ms ease-out;
+  &:hover {
+    background: var(--raised);
+  }
+}
+::selection {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+/* Expand small boolean controls without changing their visual dimensions. */
+[data-slot="checkbox"],
+[data-slot="switch"] {
+  position: relative;
+}
+@media (width < 768px) {
+  [data-slot="checkbox"]::before,
+  [data-slot="switch"]::before {
+    content: "";
+    position: absolute;
+    width: max(100%, 44px);
+    height: 44px;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+  }
+  .date-day {
+    min-height: 44px;
+  }
+}
+
+/* Registered shell utilities keep component class names analyzable by shadcn lint. */
+@utility shell-layout {
+  gap: 12px;
+  padding: 12px;
+}
+@utility shell-workspace {
+  min-height: 0;
+}
+@utility shell-content {
+  isolation: isolate;
+}
+@utility shell-topbar {
+  min-height: 64px;
+}
+@utility shell-search {
+  transition: background 180ms ease-out;
+}
+@utility shell-chat {
+  box-shadow:
+    var(--surface-shadow),
+    inset 0 1px 0 var(--glass-highlight);
+}
+@utility shell-dock {
+  position: relative;
 }

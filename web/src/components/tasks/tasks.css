@@ -1,0 +1,208 @@
+/* Page composition only; controls retain the shared primitive variants. */
+[data-tasks-page] {
+  container-type: inline-size;
+}
+[data-tasks-intro] {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+[data-tasks-list-bar] {
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 0 12px;
+}
+[data-tasks-list-pill] {
+  display: inline-flex;
+  min-height: 40px;
+  max-width: 240px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--subtle-foreground);
+  transition:
+    background 180ms ease-out,
+    color 180ms ease-out;
+}
+[data-tasks-list-pill]:hover {
+  background: var(--raised);
+  color: var(--foreground);
+}
+[data-tasks-list-pill][aria-current="page"] {
+  background: var(--raised-strong);
+  color: var(--foreground);
+  border-color: var(--border-strong);
+}
+[data-tasks-list-pill-count] {
+  font-size: 12px;
+  color: var(--subtle-foreground);
+  font-variant-numeric: tabular-nums;
+}
+[data-tasks-board-heading] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+[data-tasks-board-title] {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+}
+[data-tasks-board-title] h2 {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 24px;
+  font-weight: 400;
+  letter-spacing: -0.025em;
+}
+[data-tasks-board-toolbar] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+[data-tasks-search] {
+  width: min(100%, 300px);
+}
+[data-task-groups] {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+[data-task-group-heading] {
+  display: flex;
+  min-height: 32px;
+  align-items: center;
+  gap: 8px;
+  margin: 0 12px 8px;
+  color: var(--subtle-foreground);
+  font-size: 12px;
+  font-weight: 500;
+}
+[data-task-group][data-overdue="true"] [data-task-group-heading] h3 {
+  color: var(--warning);
+}
+[data-task-group-count] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--subtle-foreground);
+  font-variant-numeric: tabular-nums;
+}
+[data-task-rows] {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+[data-task-row] {
+  min-height: 72px;
+  gap: 16px;
+}
+[data-task-row-title] {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.5;
+}
+[data-task-row-details] {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--subtle-foreground);
+}
+[data-task-row-details]:empty {
+  display: none;
+}
+[data-task-date-chip] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--subtle-foreground);
+  font-variant-numeric: tabular-nums;
+}
+[data-task-date-chip][data-state="overdue"] {
+  background: color-mix(in srgb, var(--warning) 10%, transparent);
+  color: var(--warning);
+}
+[data-task-date-chip][data-state="today"] {
+  background: color-mix(in srgb, var(--info) 10%, transparent);
+  color: var(--info);
+}
+[data-task-row-notes] {
+  overflow: hidden;
+  max-width: 30rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-task-form-options] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+[data-task-dialog-intro] {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+@media (width < 768px) {
+  [data-tasks-list-pill] {
+    min-height: 44px;
+  }
+  [data-task-row] {
+    padding-inline: 4px;
+    gap: 12px;
+  }
+  [data-task-row-details] {
+    gap: 6px 10px;
+  }
+  [data-task-date-chip] {
+    padding-inline: 7px;
+  }
+}
+@container (width < 540px) {
+  [data-tasks-search] {
+    width: 100%;
+  }
+}
+@media (width < 400px) {
+  [data-task-form-options] {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+}
+
+[data-task-status] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  max-width: 100%;
+  border-radius: 999px;
+  background: var(--background);
+}

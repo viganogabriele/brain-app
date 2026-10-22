@@ -1,3 +1,5 @@
+import "./edit.css";
+import { FileCode2 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { ApiRequestError } from "../../lib/api.ts";
 import { Hint } from "../ui/hint.tsx";
@@ -101,6 +103,7 @@ export function SourceEditor({
                 setOpen(true);
               }}
             >
+              <FileCode2 aria-hidden="true" />
               Edit source
             </Button>
           </Hint>

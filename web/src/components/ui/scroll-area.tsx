@@ -22,7 +22,7 @@ function ScrollArea({
         data-slot="scroll-area-viewport"
         tabIndex={0}
         className={cn(
-          "w-full rounded-[inherit] transition-[color,box-shadow] outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:outline-1",
+          "w-full rounded-[inherit] transition-[color,box-shadow] duration-200 outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-1",
           variant === "fill" && "h-full",
           variant === "list" && "max-h-64",
           variant === "notes" && "max-h-[calc(100dvh-240px)]",
@@ -57,7 +57,7 @@ function ScrollBar({
     >
       <ScrollAreaPrimitive.ScrollAreaThumb
         data-slot="scroll-area-thumb"
-        className="relative flex-1 rounded-full bg-muted-foreground/40 hover:bg-muted-foreground/70"
+        className="relative flex-1 rounded-full bg-subtle-foreground/25 hover:bg-subtle-foreground/50"
       />
     </ScrollAreaPrimitive.ScrollAreaScrollbar>
   );

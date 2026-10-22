@@ -1,3 +1,7 @@
+import "./tasks.css";
+import { ListChecks } from "lucide-react";
+import { IconBadge } from "../ui/icon-badge.tsx";
+import { SectionLabel } from "../ui/section-label.tsx";
 import type { AppTask, TaskPriority } from "@brain/shared";
 import { useState, type FormEvent } from "react";
 import { z } from "zod";
@@ -96,7 +100,7 @@ function TaskForm({
           </p>
         )}
       </div>
-      <div className="edit-form-grid">
+      <div data-task-form-options>
         <div className="space-y-2">
           <p className="text-xs font-medium text-muted-foreground">Due date</p>
           <DatePicker label="Due date" value={due} onChange={setDue} />
@@ -184,10 +188,14 @@ export function TaskDialog({
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{task ? "Edit task" : "New task"}</DialogTitle>
-          <div className="sr-only">
-            <DialogDescription>Task details</DialogDescription>
+          <div data-task-dialog-intro>
+            <IconBadge icon={ListChecks} tone="muted" />
+            <div className="space-y-1">
+              <SectionLabel>Next action</SectionLabel>
+              <DialogTitle>{task ? "Edit task" : "New task"}</DialogTitle>
+            </div>
           </div>
+          <DialogDescription>Task details</DialogDescription>
         </DialogHeader>
         {open && (
           <TaskForm task={task} defaultListId={defaultListId} close={() => setOpen(false)} />

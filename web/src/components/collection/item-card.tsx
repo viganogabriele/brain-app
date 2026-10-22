@@ -1,7 +1,8 @@
 import type { Collection, GraphNode, ItemSummary } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Network } from "lucide-react";
 import type { ReactNode } from "react";
+import { Avatar } from "../ui/avatar.tsx";
 import { EditItemDialog } from "../edit/edit-item-dialog.tsx";
 import { FieldValueView } from "../fields/field-value-view.tsx";
 import { TaskCheckbox } from "../edit/task-checkbox.tsx";
@@ -37,11 +38,7 @@ export function ItemCard({
   const fields = overviewFields(collection);
 
   return (
-    <article
-      data-item-card
-      data-person-card={people}
-      className="min-w-0 rounded-lg border bg-card p-5"
-    >
+    <article data-item-card data-person-card={people} className="surface-panel min-w-0 p-5">
       <div className="flex min-w-0 items-center gap-3">
         {handle}
         {collection.doneField && (
@@ -53,14 +50,20 @@ export function ItemCard({
           />
         )}
         {people && (
-          <span className="person-avatar" aria-hidden="true">
-            {item.title.slice(0, 1).toUpperCase()}
-          </span>
+          <Avatar
+            name={item.title}
+            tone={collection.color === "white" ? "neutral" : collection.color}
+            aria-hidden="true"
+          />
         )}
         <div className="min-w-0 flex-1">
           <ItemTitle item={item} />
         </div>
-        <ArrowUpRight aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
+        <ArrowUpRight
+          aria-hidden="true"
+          data-collection-card-arrow
+          className="size-4 shrink-0 text-muted-foreground"
+        />
       </div>
       <dl className="mt-4 space-y-3 text-sm text-subtle-foreground">
         {fields.map((field) => (
@@ -82,8 +85,9 @@ export function ItemCard({
         ))}
       </dl>
       {people && (
-        <footer className="mt-auto flex items-center justify-between gap-3 border-t pt-4">
-          <span className="text-xs text-muted-foreground">
+        <footer className="mt-auto flex items-center justify-between gap-3 pt-4">
+          <span className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Network aria-hidden="true" className="size-3.5" />
             {item.linkCount} {item.linkCount === 1 ? "connection" : "connections"}
           </span>
           <EditItemDialog item={item} collection={collection} />

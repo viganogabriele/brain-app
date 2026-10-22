@@ -103,9 +103,9 @@ export function DatePicker({
       <PopoverContent
         align="start"
         collisionPadding={8}
-        className="max-h-(--radix-popover-content-available-height) w-[22rem] max-w-[calc(100vw-1rem)] overflow-y-auto"
+        className="max-h-(--radix-popover-content-available-height) w-[23rem] max-w-[calc(100vw-1rem)] overflow-y-auto"
       >
-        <div className="space-y-3" data-date-picker>
+        <div className="space-y-4" data-date-picker>
           <div className="flex items-center gap-1">
             <Button
               type="button"
@@ -124,7 +124,7 @@ export function DatePicker({
                 onChange={(next) => setMonth(`${year}-${next}`)}
               />
             </div>
-            <div className="w-[5.5rem] shrink-0">
+            <div className="w-26 shrink-0">
               <SelectField
                 label="Year"
                 value={String(year)}

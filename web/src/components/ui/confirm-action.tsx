@@ -48,7 +48,7 @@ export function ConfirmAction({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         {error && (
-          <p role="alert" className="text-sm text-destructive">
+          <p role="alert" className="rounded-2xl bg-destructive/10 p-4 text-sm text-destructive">
             {error}
           </p>
         )}

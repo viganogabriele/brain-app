@@ -1,12 +1,115 @@
-import { createFileRoute } from "@tanstack/react-router";
-
-import { BrowseNav } from "../components/shell/navigation.tsx";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { ArrowUpRight, FileText, Folder, GitFork, ListChecks, TriangleAlert } from "lucide-react";
 import { useMeta } from "../lib/queries.ts";
+import { formatCount } from "../lib/format.ts";
+import { CollectionIdentity } from "../components/collection/collection-identity.tsx";
+import { ReadState } from "../components/collection/read-state.tsx";
+import { Card, CardContent } from "../components/ui/card.tsx";
+import { IconBadge } from "../components/ui/icon-badge.tsx";
+import { PageHeader } from "../components/ui/page-header.tsx";
+import { SectionLabel } from "../components/ui/section-label.tsx";
+import "../components/collection/collection.css";
 
 export const Route = createFileRoute("/browse")({ component: BrowsePage });
 
 function BrowsePage() {
-  const { data: meta } = useMeta();
+  const meta = useMeta();
+  const collections = meta.data?.collections.filter((collection) => !collection.doneField) ?? [];
 
-  return <BrowseNav meta={meta} />;
+  return (
+    <div className="page-content">
+      <PageHeader
+        title="Browse"
+        description={
+          <>
+            Your vault, <span className="text-foreground">all in one place.</span>
+          </>
+        }
+        icon={<IconBadge icon={Folder} tone="muted" size="lg" />}
+      />
+      <ReadState pending={meta.isPending} error={meta.error} retry={() => void meta.refetch()} />
+      <nav aria-label="Browse" data-browse-nav>
+        <Link to="/tasks" data-browse-workspace-link data-browse-task>
+          <IconBadge icon={ListChecks} tone="muted" />
+          <span className="flex-1">Tasks</span>
+          <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
+        </Link>
+        <div data-browse-library className="space-y-4">
+          <SectionLabel index="01">Collections</SectionLabel>
+          <div data-browse-collections>
+            {collections.map((collection) => (
+              <Link
+                key={collection.name}
+                to="/c/$name"
+                params={{ name: collection.name }}
+                aria-label={`${collection.label} ${formatCount(collection.count)}`}
+                data-browse-collection-link
+                data-collection-color={collection.color}
+              >
+                <Card>
+                  <CardContent>
+                    <div className="flex items-center justify-between gap-4">
+                      <CollectionIdentity collection={collection} />
+                      <ArrowUpRight aria-hidden="true" className="size-5 text-muted-foreground" />
+                    </div>
+                    <span
+                      data-browse-collection-name
+                      className="text-lg font-medium tracking-tight"
+                    >
+                      {collection.label}
+                    </span>
+                    <div data-browse-collection-number>{formatCount(collection.count)}</div>
+                  </CardContent>
+                </Card>
+              </Link>
+            ))}
+          </div>
+        </div>
+        <SectionLabel index="02" data-browse-workspace-label>
+          Workspace
+        </SectionLabel>
+        {meta.data && (
+          <Link
+            to="/notes"
+            aria-label={`Notes ${formatCount(meta.data.notesCount)}`}
+            data-browse-workspace-link
+            data-browse-notes
+          >
+            <IconBadge icon={FileText} tone="muted" />
+            <span className="flex-1">Notes</span>
+            <span className="tabular-nums text-muted-foreground">
+              {formatCount(meta.data.notesCount)}
+            </span>
+            <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
+          </Link>
+        )}
+        <Link to="/graph" data-browse-workspace-link data-browse-graph>
+          <IconBadge icon={GitFork} tone="muted" />
+          <span className="flex-1">Graph</span>
+          <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
+        </Link>
+        {meta.data && (
+          <Link
+            to="/problems"
+            aria-label={`Problems ${formatCount(meta.data.problemCount)}`}
+            data-browse-workspace-link
+            data-browse-problems
+          >
+            <IconBadge icon={TriangleAlert} tone="muted" />
+            <span className="flex-1">Problems</span>
+            <span
+              className={
+                meta.data.problemCount
+                  ? "tabular-nums text-warning"
+                  : "tabular-nums text-muted-foreground"
+              }
+            >
+              {formatCount(meta.data.problemCount)}
+            </span>
+            <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
+          </Link>
+        )}
+      </nav>
+    </div>
+  );
 }

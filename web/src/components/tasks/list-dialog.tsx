@@ -1,3 +1,7 @@
+import "./tasks.css";
+import { FolderOpen } from "lucide-react";
+import { IconBadge } from "../ui/icon-badge.tsx";
+import { SectionLabel } from "../ui/section-label.tsx";
 import type { TaskList } from "@brain/shared";
 import { useState, type FormEvent } from "react";
 import { useSaveTaskList, useRemoveTaskList } from "../../lib/tasks.ts";
@@ -27,13 +31,20 @@ function ListForm({ list, onSaved }: { list?: TaskList; onSaved: (id: string) =>
 
   return (
     <form onSubmit={submit} className="space-y-5">
-      <Input
-        aria-label="List name"
-        autoFocus
-        value={name}
-        maxLength={100}
-        onChange={(event) => setName(event.target.value)}
-      />
+      <div className="space-y-2">
+        <label htmlFor="task-list-name" className="text-xs font-medium text-muted-foreground">
+          List name
+        </label>
+        <Input
+          id="task-list-name"
+          aria-label="List name"
+          placeholder="Give your list a name"
+          autoFocus
+          value={name}
+          maxLength={100}
+          onChange={(event) => setName(event.target.value)}
+        />
+      </div>
       {save.error && (
         <p role="alert" className="text-sm text-destructive">
           {save.error.message}
@@ -60,10 +71,14 @@ export function ListDialog({ list, onSaved }: { list?: TaskList; onSaved: (id: s
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{list ? "Rename list" : "New list"}</DialogTitle>
-          <div className="sr-only">
-            <DialogDescription>Task list name</DialogDescription>
+          <div data-task-dialog-intro>
+            <IconBadge icon={FolderOpen} tone="muted" />
+            <div className="space-y-1">
+              <SectionLabel>A place for your tasks</SectionLabel>
+              <DialogTitle>{list ? "Rename list" : "New list"}</DialogTitle>
+            </div>
           </div>
+          <DialogDescription>Task list name</DialogDescription>
         </DialogHeader>
         {open && (
           <ListForm

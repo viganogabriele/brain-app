@@ -36,6 +36,7 @@ export function Disclosure({
       >
         <span className="flex min-w-0 items-center gap-2 text-left">{title}</span>
         <ChevronDown
+          data-slot="disclosure-chevron"
           aria-hidden="true"
           className={open ? "size-4 shrink-0 rotate-180" : "size-4 shrink-0"}
         />

@@ -22,7 +22,7 @@ export function SyncIndicator({ sync }: { sync: SyncStatus }) {
   return (
     <div
       role="status"
-      className="flex items-center gap-2 whitespace-nowrap text-xs text-subtle-foreground"
+      className="flex items-center gap-2 whitespace-nowrap rounded-full bg-card px-3 py-2 text-xs text-subtle-foreground"
     >
       <span className={`size-2 rounded-full ${dots[sync.state]}`} />
       {words[sync.state]}
@@ -38,7 +38,7 @@ export function ConflictBanner({ sync }: { sync: SyncStatus }) {
   return (
     <div
       role="alert"
-      className="shrink-0 border-b border-destructive bg-card px-4 py-3 text-sm text-destructive"
+      className="mx-4 mb-3 shrink-0 rounded-2xl bg-destructive/10 px-4 py-3 text-sm text-destructive"
     >
       <p>Sync conflict. Resolve these files to resume writing:</p>
       <ul className="mt-1 font-mono">

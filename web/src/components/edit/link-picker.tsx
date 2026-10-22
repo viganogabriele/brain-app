@@ -3,13 +3,10 @@ import { useId, useState, type KeyboardEvent } from "react";
 import { useLinkTargets as useReadLinkTargets } from "../../lib/queries.ts";
 import { findTarget, wikilinkFor, type LinkTarget } from "./values.ts";
 
+import "./edit.css";
+import { Input } from "../ui/input.tsx";
+
 const MAX_OPTIONS = 8;
-
-export const controlClass =
-  "min-h-11 w-full min-w-0 rounded-md border border-input bg-muted px-3 text-sm ";
-
-export const smallButtonClass =
-  "inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50  ";
 
 function matching(targets: LinkTarget[], query: string): LinkTarget[] {
   const needle = query.trim().toLowerCase();
@@ -89,7 +86,7 @@ export function LinkPicker({
 
   return (
     <div className="relative min-w-0 flex-1">
-      <input
+      <Input
         type="text"
         role="combobox"
         aria-label={name}
@@ -97,7 +94,6 @@ export function LinkPicker({
         aria-expanded={open && options.length > 0}
         aria-controls={listId}
         aria-activedescendant={option ? `${listId}-${option.id}` : undefined}
-        className={controlClass}
         placeholder={placeholder}
         value={text}
         onFocus={() => {
@@ -121,7 +117,7 @@ export function LinkPicker({
         role="listbox"
         aria-label={`${name} suggestions`}
         hidden={options.length === 0}
-        className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-md border bg-popover p-1 text-popover-foreground shadow-md"
+        data-edit-link-options
         onMouseDown={(event) => event.preventDefault()}
       >
         {options.map((entry, index) => (
@@ -135,8 +131,10 @@ export function LinkPicker({
               className="flex min-h-11 w-full items-center gap-2 rounded-sm px-2 text-left text-sm hover:bg-accent aria-selected:bg-accent "
               onClick={() => pick(entry)}
             >
-              <span>{entry.title}</span>
-              <span className="font-mono text-xs text-muted-foreground">{entry.slug}</span>
+              <span className="min-w-0 flex-1 truncate">{entry.title}</span>
+              <span className="max-w-24 truncate font-mono text-xs text-muted-foreground">
+                {entry.slug}
+              </span>
             </button>
           </li>
         ))}

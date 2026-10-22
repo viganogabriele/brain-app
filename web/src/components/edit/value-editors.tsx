@@ -4,14 +4,9 @@ import { useRef, useState, type KeyboardEvent } from "react";
 import { fieldText } from "../fields/field-value-view.tsx";
 import { SelectField } from "../ui/select-field.tsx";
 import { DatePicker } from "../ui/date-picker.tsx";
+import { Input } from "../ui/input.tsx";
 import { Switch } from "../ui/switch.tsx";
-import {
-  controlClass,
-  LinkPicker,
-  linkLabel,
-  smallButtonClass,
-  useLinkTargets,
-} from "./link-picker.tsx";
+import { LinkPicker, linkLabel, useLinkTargets } from "./link-picker.tsx";
 import { inferType, isTextValue, isWikilink } from "./values.ts";
 
 export interface EditorProps {
@@ -86,12 +81,11 @@ function InputEditor({
   }
 
   return (
-    <input
+    <Input
       type="text"
       inputMode={kind === "number" ? "decimal" : undefined}
       aria-label={name}
       aria-invalid={invalid}
-      className={controlClass}
       value={text}
       onFocus={() => {
         if (!editing.current) {
@@ -200,7 +194,7 @@ function LinkEditor({ name, value, onChange, onCommit, onStartEditing }: EditorP
       {current !== "" && (
         <button
           type="button"
-          className={smallButtonClass}
+          data-edit-small-action
           aria-label={`Clear ${name}`}
           onClick={() => {
             onStartEditing?.();
@@ -237,11 +231,10 @@ function ListEditor({ name, value, onChange, onCommit, onStartEditing }: EditorP
     <div className="space-y-2">
       <ul className="flex flex-wrap gap-2" aria-label={`${name} entries`}>
         {entries.map((entry, index) => (
-          <li
-            key={`${index}:${entry}`}
-            className="inline-flex items-center gap-1 rounded-full bg-secondary pl-3 text-sm"
-          >
-            <span>{isTextValue(entry) ? linkLabel(entry, targets) : String(entry)}</span>
+          <li key={`${index}:${entry}`} data-edit-list-entry>
+            <span className="min-w-0 truncate">
+              {isTextValue(entry) ? linkLabel(entry, targets) : String(entry)}
+            </span>
             <button
               type="button"
               className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring "
@@ -266,7 +259,7 @@ function ListEditor({ name, value, onChange, onCommit, onStartEditing }: EditorP
         />
         <button
           type="button"
-          className={smallButtonClass}
+          data-edit-small-action
           aria-label={`Add entry to ${name}`}
           disabled={text.trim() === "" || links}
           onClick={() => add(text)}

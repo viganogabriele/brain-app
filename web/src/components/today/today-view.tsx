@@ -1,8 +1,10 @@
 import "./today.css";
 import type { Collection, Today } from "@brain/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowUpRight, CalendarDays, CheckCheck, ListChecks, Users } from "lucide-react";
+import { ArrowUpRight, CalendarDays, CheckCheck, ListChecks, Users, Activity } from "lucide-react";
 import { useState, type FormEvent } from "react";
+import { collectionDotClass } from "../../lib/collections.ts";
+import { cn } from "../../lib/utils.ts";
 import { useChatDock } from "../../lib/chat-dock.tsx";
 import { formatDay, relativeAge } from "../../lib/format.ts";
 import { useTasks, useCreateTask } from "../../lib/tasks.ts";
@@ -11,6 +13,12 @@ import { MonthCalendar, monthBounds } from "../collection/calendar.tsx";
 import { ReadState } from "../collection/read-state.tsx";
 import { TaskList } from "../tasks/task-list.tsx";
 import { TaskDialog } from "../tasks/task-dialog.tsx";
+import { Card, CardHeader, CardContent, CardFooter } from "../ui/card.tsx";
+import { StatTile } from "../ui/stat-tile.tsx";
+import { SectionLabel } from "../ui/section-label.tsx";
+import { IconBadge } from "../ui/icon-badge.tsx";
+import { Avatar } from "../ui/avatar.tsx";
+import { EmptyState } from "../ui/empty-state.tsx";
 import { PageHeader } from "../ui/page-header.tsx";
 import { Button } from "../ui/button.tsx";
 import { Input } from "../ui/input.tsx";
@@ -59,7 +67,7 @@ export function QuickAdd() {
   }
 
   return (
-    <form className="flex items-center gap-3" onSubmit={submit}>
+    <form data-today-quick-add onSubmit={submit}>
       <Input
         aria-label="Quick add"
         placeholder="Add a task…"
@@ -101,210 +109,321 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
     timeZone: "UTC",
   }).format(new Date(`${data.today}T12:00:00Z`));
 
+  const date = new Date(`${data.today}T12:00:00Z`);
+
+  const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(
+    date,
+  );
+
+  const shortDate = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "long",
+    timeZone: "UTC",
+  }).format(date);
+
   return (
     <div data-today-page className="page-content">
-      <PageHeader title="Today" description={dateLabel}>
-        <TaskDialog />
-      </PageHeader>
-      <div className="today-summary">
-        <div>
-          <ListChecks aria-hidden="true" className="size-4 text-primary" />
-          <strong>{due.length}</strong>
-          <span>Due now</span>
-        </div>
-        <div>
-          <CalendarDays aria-hidden="true" className="size-4 text-primary" />
-          <strong>{upcoming.length}</strong>
-          <span>Upcoming</span>
-        </div>
-        <div>
-          <Users aria-hidden="true" className="size-4 text-primary" />
-          <strong>{data.stale.length}</strong>
-          <span>To reconnect</span>
-        </div>
+      <div data-today-intro>
+        <SectionLabel>Today · Your day, in view</SectionLabel>
+        <PageHeader
+          title={
+            <>
+              <span className="sr-only">Today</span>
+              <span aria-hidden="true" data-today-date-title>
+                <span className="text-subtle-foreground">{weekday}, </span>
+                <span>{shortDate}</span>
+              </span>
+            </>
+          }
+          description={<span className="sr-only">{dateLabel}</span>}
+        >
+          <TaskDialog />
+        </PageHeader>
+      </div>
+      <div data-today-stats role="region" aria-label="Day at a glance" tabIndex={0}>
+        <StatTile
+          eyebrow="Due now"
+          value={due.length}
+          icon={ListChecks}
+          tone="hero"
+          label={
+            <>
+              <strong>tasks</strong> need your attention
+            </>
+          }
+        />
+        <StatTile
+          eyebrow="Upcoming"
+          value={upcoming.length}
+          icon={CalendarDays}
+          label={
+            <>
+              dates on <strong>your calendar</strong>
+            </>
+          }
+        />
+        <StatTile
+          eyebrow="To reconnect"
+          value={data.stale.length}
+          icon={Users}
+          tone="raised"
+          label={
+            <>
+              connections to <strong>pick up again</strong>
+            </>
+          }
+        />
       </div>
       <div data-today-overview>
-        <section aria-label="Your focus" className="today-panel">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">Next actions</p>
-              <h2 className="text-lg font-semibold">Your focus</h2>
-            </div>
-            <div className="segmented-control">
-              <Button variant="ghost" aria-pressed={!showAll} onClick={() => setShowAll(false)}>
-                Due now
-              </Button>
-              <Button variant="ghost" aria-pressed={showAll} onClick={() => setShowAll(true)}>
-                All open
-              </Button>
-            </div>
-          </div>
-          <ReadState
-            pending={tasks.isPending}
-            error={tasks.error}
-            retry={() => void tasks.refetch()}
-          />
-          {visible.length ? (
-            <TaskList tasks={visible.slice(0, 8)} today={data.today} />
-          ) : (
-            !tasks.isPending &&
-            !tasks.isError && (
-              <div className="focus-empty">
-                <CheckCheck aria-hidden="true" className="size-6 text-primary" />
-                <div>
-                  <p className="font-medium">
-                    {showAll ? "No open tasks" : "Nothing due right now"}
-                  </p>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    {showAll
-                      ? "Add a next action when you need one."
-                      : "Choose a task or make room for what’s next."}
-                  </p>
+        <section aria-label="Your focus" className="grid min-w-0">
+          <Card>
+            <CardHeader>
+              <div data-today-card-heading>
+                <div className="space-y-2">
+                  <SectionLabel index="01">Next actions</SectionLabel>
+                  <h2 data-today-section-title>Your focus</h2>
+                </div>
+                <div data-today-focus-switch>
+                  <Button
+                    size="sm"
+                    variant={!showAll ? "secondary" : "ghost"}
+                    aria-pressed={!showAll}
+                    onClick={() => setShowAll(false)}
+                  >
+                    Due now
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant={showAll ? "secondary" : "ghost"}
+                    aria-pressed={showAll}
+                    onClick={() => setShowAll(true)}
+                  >
+                    All open
+                  </Button>
                 </div>
               </div>
-            )
-          )}
-          <QuickAdd />
-          {open.length > 0 && (
-            <Button asChild variant="ghost">
-              <Link to="/tasks">
-                View all tasks
-                <ArrowUpRight aria-hidden="true" />
-              </Link>
-            </Button>
-          )}
-        </section>
-        <section aria-label="Upcoming events" className="today-panel">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">On your calendar</p>
-              <h2 className="text-lg font-semibold">Coming up</h2>
-            </div>
-            <CalendarDays aria-hidden="true" className="size-5 text-muted-foreground" />
-          </div>
-          {days.length ? (
-            days.slice(0, 5).map((day) => (
-              <div key={day} className="space-y-3">
-                <h3 className="text-xs font-medium text-muted-foreground">
-                  {formatDay(day, data.today)}
-                </h3>
-                <ul className="space-y-2">
-                  {upcoming.flatMap((entry) =>
-                    entry.day === day
-                      ? [
-                          <li key={`${entry.item.path}:${entry.field}`}>
-                            <Link
-                              className="upcoming-row"
-                              to="/items/$"
-                              params={{ _splat: entry.item.path }}
-                            >
-                              <span className="min-w-0">
-                                <span className="block break-words font-medium">
-                                  {entry.item.title}
-                                </span>
-                                <span className="mt-1 block text-xs text-muted-foreground">
-                                  {
-                                    collections.find(
-                                      (collection) => collection.name === entry.item.collection,
-                                    )?.label
-                                  }
-                                </span>
-                              </span>
-                              <ArrowUpRight aria-hidden="true" className="size-4 shrink-0" />
-                            </Link>
-                          </li>,
-                        ]
-                      : [],
-                  )}
-                </ul>
+            </CardHeader>
+            <CardContent>
+              <ReadState
+                pending={tasks.isPending}
+                error={tasks.error}
+                retry={() => void tasks.refetch()}
+              />
+              {visible.length ? (
+                <TaskList tasks={visible.slice(0, 8)} today={data.today} />
+              ) : (
+                !tasks.isPending &&
+                !tasks.isError && (
+                  <EmptyState
+                    icon={CheckCheck}
+                    title={showAll ? "No open tasks" : "Nothing due right now"}
+                    description={
+                      showAll
+                        ? "Add a next action when you need one."
+                        : "Choose a task or make room for what’s next."
+                    }
+                  />
+                )
+              )}
+            </CardContent>
+            <CardFooter>
+              <div className="flex w-full flex-col gap-4">
+                <QuickAdd />
+                {open.length > 0 && (
+                  <div className="flex justify-end">
+                    <Button asChild variant="ghost" size="sm">
+                      <Link to="/tasks">
+                        View all tasks
+                        <ArrowUpRight aria-hidden="true" />
+                      </Link>
+                    </Button>
+                  </div>
+                )}
               </div>
-            ))
-          ) : (
-            <p className="py-5 text-sm text-muted-foreground">
-              No upcoming dates. Your calendar is clear.
-            </p>
-          )}
+            </CardFooter>
+          </Card>
+        </section>
+        <section aria-label="Upcoming events" className="grid min-w-0">
+          <Card>
+            <CardHeader>
+              <div data-today-card-heading>
+                <div className="space-y-2">
+                  <SectionLabel index="02">On your calendar</SectionLabel>
+                  <h2 data-today-section-title>Coming up</h2>
+                </div>
+                <IconBadge icon={CalendarDays} tone="muted" />
+              </div>
+            </CardHeader>
+            <CardContent>
+              {days.length ? (
+                <div data-today-timeline>
+                  {days.slice(0, 5).map((day) => (
+                    <div key={day} data-today-timeline-day>
+                      <time dateTime={day} data-today-date-chip aria-hidden="true">
+                        <span>
+                          {new Intl.DateTimeFormat("en-GB", {
+                            month: "short",
+                            timeZone: "UTC",
+                          }).format(new Date(`${day}T12:00:00Z`))}
+                        </span>
+                        <strong>{Number(day.slice(8, 10))}</strong>
+                      </time>
+                      <div className="min-w-0">
+                        <h3 data-today-timeline-label>{formatDay(day, data.today)}</h3>
+                        <ul className="space-y-1">
+                          {upcoming.flatMap((entry) => {
+                            if (entry.day !== day) return [];
+
+                            const collection = collections.find(
+                              (candidate) => candidate.name === entry.item.collection,
+                            );
+
+                            return [
+                              <li key={`${entry.item.path}:${entry.field}`}>
+                                <Link
+                                  data-today-event-row
+                                  className="list-row"
+                                  to="/items/$"
+                                  params={{ _splat: entry.item.path }}
+                                >
+                                  <span className="min-w-0 flex-1">
+                                    <span data-today-event-title title={entry.item.title}>
+                                      {entry.item.title}
+                                    </span>
+                                    <span className="mt-2 flex items-center gap-2 text-xs text-subtle-foreground">
+                                      <span
+                                        className={cn(
+                                          "size-1.5 shrink-0 rounded-full",
+                                          collectionDotClass[collection?.color ?? "white"],
+                                        )}
+                                      />
+                                      <span className="truncate">{collection?.label}</span>
+                                    </span>
+                                  </span>
+                                  <ArrowUpRight
+                                    aria-hidden="true"
+                                    className="size-4 shrink-0 text-muted-foreground"
+                                  />
+                                </Link>
+                              </li>,
+                            ];
+                          })}
+                        </ul>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <EmptyState
+                  icon={CalendarDays}
+                  title="No upcoming dates. Your calendar is clear."
+                />
+              )}
+            </CardContent>
+          </Card>
         </section>
       </div>
       <div data-today-secondary>
-        <section className="today-panel" aria-label="Reconnect">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">Keep in touch</p>
-              <h2 className="text-lg font-semibold">Reconnect</h2>
-            </div>
-            <Users aria-hidden="true" className="size-5 text-muted-foreground" />
-          </div>
-          {data.stale.length ? (
-            <ul className="divide-y">
-              {data.stale.slice(0, 4).map((entry) => (
-                <li
-                  key={`${entry.item.path}:${entry.field}`}
-                  className="flex min-w-0 items-center justify-between gap-4 py-3"
-                >
-                  <div className="min-w-0">
-                    <Link
-                      className="block break-words font-medium hover:text-primary"
-                      to="/items/$"
-                      params={{ _splat: entry.item.path }}
-                    >
-                      {entry.item.title}
-                    </Link>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      Last connected {relativeAge(entry.date, data.today).toLowerCase()}
-                    </p>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      chat.prefill(`Draft a message to [[${entry.item.slug}]]`, [entry.item.path]);
-                      chat.open();
-
-                      if (window.matchMedia?.("(max-width:767px)").matches)
-                        void navigate({ to: "/chat" });
-                    }}
-                  >
-                    Draft message
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted-foreground">No follow-ups waiting.</p>
-          )}
-        </section>
-        <section className="today-panel" aria-label="Workspace activity">
-          <div className="section-heading">
-            <div>
-              <p className="eyebrow">Workspace</p>
-              <h2 className="text-lg font-semibold">Recent activity</h2>
-            </div>
-            <Link className="text-sm text-muted-foreground hover:text-foreground" to="/problems">
-              {data.problemCount} to review
-            </Link>
-          </div>
-          <ul className="space-y-4">
-            {data.recent.slice(0, 3).map((commit) => (
-              <li key={commit.hash} className="flex min-w-0 items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <p className="break-words text-sm">{commit.subject}</p>
-                  <time dateTime={commit.date} className="mt-1 block text-xs text-muted-foreground">
-                    {relativeAge(commit.date.slice(0, 10), data.today)}
-                  </time>
+        <section className="grid min-w-0" aria-label="Reconnect">
+          <Card>
+            <CardHeader>
+              <div data-today-card-heading>
+                <div className="space-y-2">
+                  <SectionLabel index="03">Keep in touch</SectionLabel>
+                  <h2 data-today-section-title>Reconnect</h2>
                 </div>
-                {commit.undoable && (
-                  <UndoButton commit={commit.hash} label={`Undo ${commit.subject}`} />
-                )}
-              </li>
-            ))}
-          </ul>
-          {!data.recent.length && (
-            <p className="text-sm text-muted-foreground">No recent changes.</p>
-          )}
+                <IconBadge icon={Users} tone="muted" />
+              </div>
+            </CardHeader>
+            <CardContent>
+              {data.stale.length ? (
+                <ul className="space-y-2">
+                  {data.stale.slice(0, 4).map((entry, index) => (
+                    <li
+                      key={`${entry.item.path}:${entry.field}`}
+                      data-today-person-row
+                      className="list-row"
+                    >
+                      <Avatar name={entry.item.title} tone={index % 2 === 0 ? "teal" : "violet"} />
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          data-today-person-name
+                          to="/items/$"
+                          params={{ _splat: entry.item.path }}
+                          title={entry.item.title}
+                        >
+                          {entry.item.title}
+                        </Link>
+                        <p className="mt-1 text-xs text-subtle-foreground">
+                          Last connected {relativeAge(entry.date, data.today).toLowerCase()}
+                        </p>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          chat.prefill(`Draft a message to [[${entry.item.slug}]]`, [
+                            entry.item.path,
+                          ]);
+                          chat.open();
+
+                          if (window.matchMedia?.("(max-width:767px)").matches)
+                            void navigate({ to: "/chat" });
+                        }}
+                      >
+                        Draft message
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <EmptyState icon={Users} title="No follow-ups waiting." />
+              )}
+            </CardContent>
+          </Card>
+        </section>
+        <section className="grid min-w-0" aria-label="Workspace activity">
+          <Card variant="glass">
+            <CardHeader>
+              <div data-today-card-heading>
+                <div className="space-y-2">
+                  <SectionLabel index="04">Workspace</SectionLabel>
+                  <h2 data-today-section-title>Recent activity</h2>
+                </div>
+                <Link data-today-review-link to="/problems">
+                  {data.problemCount} to review
+                  <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                </Link>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <ul data-today-activity>
+                {data.recent.slice(0, 3).map((commit) => (
+                  <li key={commit.hash} data-today-activity-row>
+                    <IconBadge icon={Activity} size="sm" tone="muted" />
+                    <div className="min-w-0 flex-1">
+                      <p data-today-activity-title title={commit.subject}>
+                        {commit.subject}
+                      </p>
+                      <time
+                        dateTime={commit.date}
+                        className="mt-1 block text-xs text-subtle-foreground"
+                      >
+                        {relativeAge(commit.date.slice(0, 10), data.today)}
+                      </time>
+                    </div>
+                    {commit.undoable && (
+                      <UndoButton commit={commit.hash} label={`Undo ${commit.subject}`} />
+                    )}
+                  </li>
+                ))}
+              </ul>
+              {!data.recent.length && <EmptyState icon={Activity} title="No recent changes." />}
+            </CardContent>
+          </Card>
         </section>
       </div>
-      <div className="rounded-lg border bg-card p-4">
+      <div className="surface-panel p-4">
         <Disclosure title="Calendar">
           <TodayCalendar today={data.today} collections={collections} />
         </Disclosure>

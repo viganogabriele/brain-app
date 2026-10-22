@@ -1,0 +1,105 @@
+/* Editing surfaces inherit their control styles from the shared primitives. */
+[data-item-dialog] {
+  scroll-padding-block: 24px;
+}
+[data-item-edit-form] {
+  min-width: 0;
+}
+[data-item-edit-form] .edit-form-grid {
+  gap: 24px 20px;
+}
+[data-edit-small-action] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-height: 40px;
+  min-width: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: var(--raised);
+  color: var(--subtle-foreground);
+  font-size: 13px;
+  font-weight: 500;
+}
+[data-edit-small-action]:hover {
+  background: var(--accent);
+  color: var(--foreground);
+}
+[data-edit-small-action]:disabled {
+  opacity: 0.5;
+}
+[data-edit-link-options] {
+  position: absolute;
+  z-index: 50;
+  width: 100%;
+  margin-top: 8px;
+  max-height: 240px;
+  overflow-y: auto;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 6px;
+  background: var(--popover);
+  color: var(--popover-foreground);
+  box-shadow: var(--floating-shadow);
+}
+[data-edit-link-options][hidden] {
+  display: none;
+}
+[data-edit-list-entry] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  border-radius: 999px;
+  background: var(--raised);
+  padding-left: 12px;
+  font-size: 13px;
+}
+[data-source-editor] .cm-editor {
+  border-radius: 16px;
+}
+[data-source-editor] .cm-gutters {
+  padding-right: 10px;
+}
+[data-source-editor] .cm-content {
+  padding-inline: 12px;
+}
+@media (width < 768px) {
+  [data-edit-small-action] {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  [data-item-edit-form] .edit-form-grid {
+    gap: 20px;
+  }
+}
+
+[data-item-dialog] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+[data-item-dialog] > [data-slot="dialog-header"] {
+  flex-shrink: 0;
+}
+[data-item-dialog] > [data-item-edit-form] {
+  overflow-y: auto;
+  min-height: 0;
+  padding: 2px;
+  margin: -2px;
+}
+[data-edit-dialog-actions] {
+  position: sticky;
+  bottom: -2px;
+  z-index: 1;
+  background: var(--card);
+  padding-top: 8px;
+  padding-bottom: 2px;
+}
+
+[data-item-dialog] [data-edit-link-options] {
+  bottom: calc(100% + 8px);
+  margin-top: 0;
+  max-height: min(240px, 35dvh);
+}

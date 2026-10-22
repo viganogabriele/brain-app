@@ -18,6 +18,7 @@ import {
 
 import { collectionTextClass } from "../../lib/collections.ts";
 import { formatCount } from "../../lib/format.ts";
+import { Brand } from "./brand.tsx";
 import { Badge } from "../ui/badge.tsx";
 
 const icons = {
@@ -42,7 +43,7 @@ function CollectionIcon({ collection }: { collection: Collection }) {
 }
 
 const rowClass =
-  "flex min-h-13 items-center gap-2.5 rounded-md px-3 text-sm text-subtle-foreground hover:bg-muted aria-[current=page]:bg-muted aria-[current=page]:text-primary md:min-h-11";
+  "flex min-h-13 items-center gap-3 rounded-full px-4 text-sm text-subtle-foreground transition-colors hover:bg-raised hover:text-foreground aria-[current=page]:bg-raised aria-[current=page]:text-foreground md:min-h-11";
 
 export function CollectionLinks({ meta }: { meta: Meta }) {
   return (
@@ -60,7 +61,9 @@ export function CollectionLinks({ meta }: { meta: Meta }) {
           >
             <CollectionIcon collection={collection} />
             <span className="min-w-0 flex-1 truncate">{collection.label}</span>
-            <span className="font-mono text-xs">{formatCount(collection.count)}</span>
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {formatCount(collection.count)}
+            </span>
           </Link>
         ))}
     </>
@@ -77,7 +80,7 @@ function NotesLink({ count }: { count: number }) {
     >
       <FileText aria-hidden="true" className="size-4" />
       <span className="flex-1">Notes</span>
-      <span className="font-mono text-xs">{formatCount(count)}</span>
+      <span className="text-xs tabular-nums text-muted-foreground">{formatCount(count)}</span>
     </Link>
   );
 }
@@ -111,7 +114,7 @@ function ProblemsLink({ count }: { count: number }) {
       <TriangleAlert aria-hidden="true" className="size-4" />
       <span className="flex-1">Problems</span>
       <Badge variant="outline">
-        <span className="font-mono">
+        <span className="tabular-nums">
           <span className={count > 0 ? "text-warning" : "text-muted-foreground"}>
             {formatCount(count)}
           </span>
@@ -123,11 +126,12 @@ function ProblemsLink({ count }: { count: number }) {
 
 export function LeftNav({ meta }: { meta?: Meta }) {
   return (
-    <aside className="app-sidebar flex h-full w-56 shrink-0 flex-col p-3">
+    <aside className="app-sidebar flex min-h-0 w-56 shrink-0 flex-col p-3">
+      <Brand className="mb-7 px-3 pt-2" />
       <div className="min-h-0 flex-1">
         <ScrollArea>
           <nav aria-label="Main navigation">
-            <p className="px-3 pb-1 pt-2 text-xs font-medium tracking-wide text-muted-foreground">
+            <p className="px-4 pb-2 pt-2 text-xs font-medium tracking-wide text-muted-foreground">
               Workspace
             </p>
             <Link
@@ -141,7 +145,7 @@ export function LeftNav({ meta }: { meta?: Meta }) {
             </Link>
             <TasksLink />
             <GraphLink />
-            <p className="px-3 pb-1 pt-5 text-xs font-medium tracking-wide text-muted-foreground">
+            <p className="px-4 pb-2 pt-7 text-xs font-medium tracking-wide text-muted-foreground">
               Collections
             </p>
             {meta && (
@@ -154,6 +158,13 @@ export function LeftNav({ meta }: { meta?: Meta }) {
             )}
           </nav>
         </ScrollArea>
+      </div>
+      <div
+        aria-hidden="true"
+        className="mt-4 flex items-center justify-between px-4 py-3 text-xs text-muted-foreground"
+      >
+        <span>⌘K Search</span>
+        <span>⌘J Chat</span>
       </div>
     </aside>
   );
@@ -177,11 +188,7 @@ export function BrowseNav({ meta }: { meta?: Meta }) {
 
 export function BottomTabs() {
   return (
-    <nav
-      data-shell-tabs
-      aria-label="Bottom tabs"
-      className="flex shrink-0 border-t bg-card md:hidden"
-    >
+    <nav data-shell-tabs aria-label="Bottom tabs" className="shell-dock flex shrink-0 md:hidden">
       {[
         { to: "/chat", label: "Chat", Icon: MessageSquare },
         { to: "/", label: "Today", Icon: Home },
@@ -193,7 +200,7 @@ export function BottomTabs() {
           to={to}
           activeOptions={{ exact: true }}
           activeProps={{ "aria-current": "page" }}
-          className="flex min-h-14 min-w-11 flex-1 flex-col items-center justify-center gap-1 text-xs text-subtle-foreground aria-[current=page]:text-primary"
+          className="flex min-h-14 min-w-11 flex-1 flex-col items-center justify-center gap-1 rounded-full text-xs font-medium text-subtle-foreground transition-colors aria-[current=page]:bg-primary-soft aria-[current=page]:text-primary"
         >
           <Icon aria-hidden="true" className="size-5" />
           {label}

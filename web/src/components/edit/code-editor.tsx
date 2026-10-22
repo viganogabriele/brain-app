@@ -16,12 +16,12 @@ const markdownStyle = HighlightStyle.define([
 
 const editorTheme = EditorView.theme(
   {
-    "&": { color: "var(--foreground)", backgroundColor: "var(--card)" },
+    "&": { color: "var(--foreground)", backgroundColor: "var(--raised)" },
     ".cm-content": { caretColor: "var(--primary)", minHeight: "320px", padding: "16px 0" },
     ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--primary)" },
     ".cm-gutters": {
       color: "var(--muted-foreground)",
-      backgroundColor: "var(--card)",
+      backgroundColor: "var(--raised)",
       border: "none",
     },
     ".cm-activeLine, .cm-activeLineGutter": { backgroundColor: "var(--muted)" },
@@ -77,5 +77,7 @@ export default function CodeEditor({
     return () => view.destroy();
   }, []);
 
-  return <div ref={setHost} className="min-w-0 overflow-hidden rounded-lg border" />;
+  return (
+    <div ref={setHost} className="min-w-0 overflow-hidden rounded-2xl border border-transparent" />
+  );
 }

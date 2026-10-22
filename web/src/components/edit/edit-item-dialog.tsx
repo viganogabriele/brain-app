@@ -1,4 +1,6 @@
 import type { Collection, ItemSummary, WritableValue } from "@brain/shared";
+import "./edit.css";
+import { IconBadge } from "../ui/icon-badge.tsx";
 import { Pencil } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useSetFields } from "../../lib/ops.ts";
@@ -73,7 +75,7 @@ function EditItemForm({
   }
 
   return (
-    <form onSubmit={submit} noValidate className="space-y-6">
+    <form onSubmit={submit} noValidate className="space-y-6" data-item-edit-form>
       <div className="edit-form-grid">
         {definitions.map((field) => (
           <div key={field.name} className="min-w-0 space-y-2">
@@ -102,14 +104,16 @@ function EditItemForm({
           {write.error.message} Your draft is still here.
         </p>
       )}
-      <DialogFooter>
-        <Button type="button" variant="outline" onClick={close} disabled={write.isPending}>
-          Cancel
-        </Button>
-        <Button type="submit" disabled={write.isPending}>
-          {write.isPending ? "Saving…" : "Save changes"}
-        </Button>
-      </DialogFooter>
+      <div data-edit-dialog-actions>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={close} disabled={write.isPending}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={write.isPending}>
+            {write.isPending ? "Saving…" : "Save changes"}
+          </Button>
+        </DialogFooter>
+      </div>
     </form>
   );
 }
@@ -138,12 +142,13 @@ export function EditItemDialog({
           Edit
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent data-item-dialog>
         <DialogHeader>
-          <DialogTitle>{label}</DialogTitle>
-          <div className="sr-only">
-            <DialogDescription>{item.title}</DialogDescription>
+          <div className="flex items-center gap-3">
+            <IconBadge icon={Pencil} tone="muted" />
+            <DialogTitle>{label}</DialogTitle>
           </div>
+          <DialogDescription>{item.title}</DialogDescription>
         </DialogHeader>
         {open && (
           <EditItemForm

@@ -16,6 +16,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { useState, type ReactNode } from "react";
 
+import "./collection.css";
 import { DatePicker } from "../ui/date-picker.tsx";
 import { Button } from "../ui/button.tsx";
 import { collectionTextClass } from "../../lib/collections.ts";
@@ -49,15 +50,17 @@ const instructions =
   "Press space to pick up an item, the arrow keys to choose a day, space to drop it and escape to cancel.";
 
 const chipClass =
-  "mt-1 flex min-h-11 min-w-0 flex-1 items-center overflow-hidden rounded-md bg-muted px-1.5 text-left text-sm hover:bg-accent hover:underline";
+  "mt-1 flex min-h-11 min-w-0 flex-1 items-center overflow-hidden rounded-full bg-muted px-3 text-left text-sm hover:bg-accent hover:underline";
 
 function DayCell({
   day,
   className,
+  outside,
   children,
 }: {
   day: string;
   className: string;
+  outside: boolean;
   children: ReactNode;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: day });
@@ -66,6 +69,7 @@ function DayCell({
     <div
       ref={setNodeRef}
       data-day={day}
+      data-outside={outside}
       className={isOver ? `${className} ring-2 ring-ring` : className}
     >
       {children}
@@ -107,21 +111,24 @@ function CalendarChip({
             entry.item.readonly ? undefined : attributes["aria-roledescription"]
           }
           aria-describedby={entry.item.readonly ? undefined : attributes["aria-describedby"]}
+          data-calendar-event
           className={`${chipClass} ${color}`}
           to="/items/$"
           params={{ _splat: entry.item.path }}
         >
-          {entry.item.title}
+          <span className="truncate">{entry.item.title}</span>
         </Link>
         {!entry.item.readonly && (
-          <button
-            type="button"
-            className="mt-1 inline-flex min-h-11 min-w-11 items-center justify-center rounded-md border px-2 text-sm hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring md:hidden"
-            aria-label={`Move ${entry.item.title} to…`}
-            onClick={() => setMoving(!moving)}
-          >
-            Move to…
-          </button>
+          <span className="mt-1 md:hidden">
+            <Button
+              type="button"
+              variant="outline"
+              aria-label={`Move ${entry.item.title} to…`}
+              onClick={() => setMoving(!moving)}
+            >
+              Move to…
+            </Button>
+          </span>
         )}
       </div>
       {moving && (
@@ -228,13 +235,14 @@ export function MonthCalendar({
       <section
         aria-label="Calendar"
         data-calendar
-        className="min-w-0 space-y-3 rounded-lg border bg-card p-3 md:p-4"
+        className="surface-panel min-w-0 space-y-3 p-3 md:p-5"
       >
         <div className="hidden flex-wrap items-center justify-between gap-2 md:flex">
-          <h2 className="font-semibold tracking-tight">{label}</h2>
+          <h2 className="text-xl font-normal tracking-tight">{label}</h2>
           <div className="flex gap-1">
             <Button
               variant="outline"
+              size="icon"
               type="button"
               aria-label="Previous month"
               onClick={() => onMonth(moveMonth(first, -1))}
@@ -253,6 +261,7 @@ export function MonthCalendar({
             </Button>
             <Button
               variant="outline"
+              size="icon"
               type="button"
               aria-label="Next month"
               onClick={() => onMonth(moveMonth(first, 1))}
@@ -261,49 +270,51 @@ export function MonthCalendar({
             </Button>
           </div>
         </div>
-        <div className="hidden grid-cols-7 gap-1 text-center font-mono text-xs uppercase tracking-wide text-muted-foreground md:grid">
+        <div className="hidden grid-cols-7 gap-2 py-2 text-center text-xs text-muted-foreground md:grid">
           {["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((day) => (
             <span key={day}>{day}</span>
           ))}
         </div>
         <div className="flex items-center justify-between gap-2 md:hidden">
-          <button
+          <Button
             type="button"
-            className="min-h-11 min-w-11 rounded-md border px-3"
+            variant="outline"
+            size="icon"
             aria-label="Previous week"
             onClick={() => changeWeek(-1)}
           >
             ‹
-          </button>
+          </Button>
           <p className="text-center text-sm text-subtle-foreground">
             Week of {formatDayForWeek(activeWeek)}
           </p>
-          <button
+          <Button
             type="button"
-            className="min-h-11 min-w-11 rounded-md border px-3"
+            variant="outline"
+            size="icon"
             aria-label="Next week"
             onClick={() => changeWeek(1)}
           >
             ›
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
-            className="min-h-11 min-w-11 rounded-md border px-3 text-sm"
+            variant="outline"
             onClick={() => {
               setWeekDay(today);
               onMonth(today);
             }}
           >
             Today
-          </button>
+          </Button>
         </div>
         {weeks.map((week) => (
           <div
             key={week[0]}
             className={
               week[0] === activeWeek
-                ? "space-y-1 md:grid md:grid-cols-7 md:gap-1 md:space-y-0"
-                : "hidden md:grid md:grid-cols-7 md:gap-1"
+                ? "space-y-2 md:grid md:grid-cols-7 md:gap-2 md:space-y-0"
+                : "hidden md:grid md:grid-cols-7 md:gap-2"
             }
             aria-label={`Week of ${week[0]}`}
           >
@@ -311,18 +322,20 @@ export function MonthCalendar({
               <DayCell
                 key={day}
                 day={day}
+                outside={day < first || day > last}
                 className={
                   day < first || day > last
-                    ? "hidden rounded-md border p-2 text-muted-foreground md:block md:min-h-24"
-                    : "min-h-11 rounded-md border p-2 md:min-h-24"
+                    ? "hidden rounded-2xl p-2 text-muted-foreground md:block md:min-h-24"
+                    : "min-h-11 rounded-2xl p-2 md:min-h-24"
                 }
               >
                 <time
+                  data-today={day === today}
                   dateTime={day}
                   className={
                     day === today
-                      ? "font-mono text-sm font-semibold text-primary"
-                      : "font-mono text-sm text-subtle-foreground"
+                      ? "inline-flex min-h-8 min-w-8 items-center justify-center rounded-full bg-primary px-2 text-sm font-medium text-primary-foreground"
+                      : "inline-flex min-h-8 min-w-8 items-center justify-center px-2 text-sm text-subtle-foreground"
                   }
                 >
                   <span className="md:hidden">

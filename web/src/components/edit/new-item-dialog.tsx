@@ -1,4 +1,7 @@
 import type { Collection, FieldDef, FieldValue, WritableValue } from "@brain/shared";
+import "./edit.css";
+import { Plus } from "lucide-react";
+import { IconBadge } from "../ui/icon-badge.tsx";
 import { useState, type FormEvent } from "react";
 
 import { useCreateItem } from "../../lib/ops.ts";
@@ -76,13 +79,13 @@ function NewItemForm({
   }
 
   return (
-    <form className="space-y-4" onSubmit={submit} noValidate>
+    <form className="space-y-6" onSubmit={submit} noValidate data-item-edit-form>
       {defs.map((def) => {
         const value: FieldValue | undefined = values[def.name];
 
         return (
-          <div key={def.name} className="space-y-1">
-            <p className="font-mono text-sm text-subtle-foreground" aria-hidden="true">
+          <div key={def.name} className="space-y-2">
+            <p className="text-xs font-medium text-subtle-foreground" aria-hidden="true">
               {def.name} <span className="text-destructive">*</span>
             </p>
             <ValueEditor
@@ -101,11 +104,13 @@ function NewItemForm({
           Required: {missing.join(", ")}
         </p>
       )}
-      <DialogFooter>
-        <Button type="submit" disabled={create.isPending} aria-busy={create.isPending}>
-          {create.isPending ? "Creating…" : "Create"}
-        </Button>
-      </DialogFooter>
+      <div data-edit-dialog-actions>
+        <DialogFooter>
+          <Button type="submit" disabled={create.isPending} aria-busy={create.isPending}>
+            {create.isPending ? "Creating…" : "Create"}
+          </Button>
+        </DialogFooter>
+      </div>
     </form>
   );
 }
@@ -127,9 +132,12 @@ export function NewItemDialog({
           <span>New item</span>
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent data-item-dialog>
         <DialogHeader>
-          <DialogTitle>New {collection.label}</DialogTitle>
+          <div className="flex items-center gap-3">
+            <IconBadge icon={Plus} tone="muted" />
+            <DialogTitle>New {collection.label}</DialogTitle>
+          </div>
           <DialogDescription>Fill in the required fields to create the item.</DialogDescription>
         </DialogHeader>
         <NewItemForm collection={collection} close={() => setOpen(false)} onCreated={onCreated} />

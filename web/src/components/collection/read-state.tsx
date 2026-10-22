@@ -1,3 +1,4 @@
+import { Button } from "../ui/button.tsx";
 import { Skeleton } from "../ui/skeleton.tsx";
 
 export function ReadState({
@@ -11,15 +12,11 @@ export function ReadState({
 }) {
   if (error)
     return (
-      <div role="alert" className="space-y-2 p-4">
+      <div role="alert" className="surface-panel space-y-4 p-6">
         <p>{error.message}</p>
-        <button
-          type="button"
-          className="min-h-11 min-w-11 rounded-md border px-3 text-sm hover:bg-muted focus-visible:ring-2 aria-pressed:bg-muted disabled:opacity-50"
-          onClick={retry}
-        >
+        <Button type="button" variant="outline" onClick={retry}>
           Retry
-        </button>
+        </Button>
       </div>
     );
 

@@ -1,6 +1,13 @@
 import "./collection.css";
 import { daysBetween, lastDay, parseVaultDate, type Collection } from "@brain/shared";
-import { SlidersHorizontal } from "lucide-react";
+import {
+  CalendarDays,
+  Columns3,
+  LayoutGrid,
+  Search,
+  SlidersHorizontal,
+  Table2,
+} from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { useCollectionItems, useLinkTargets } from "../../lib/queries.ts";
@@ -24,6 +31,9 @@ import {
 } from "./presentation.ts";
 import { supportedViews, visibleItems, type CollectionSearch } from "./model.ts";
 import { ReadState } from "./read-state.tsx";
+import { CollectionIdentity } from "./collection-identity.tsx";
+import { EmptyState } from "../ui/empty-state.tsx";
+import { SectionLabel } from "../ui/section-label.tsx";
 
 export function CollectionView({
   collection,
@@ -100,8 +110,15 @@ export function CollectionView({
     : [];
 
   return (
-    <div className="page-content">
-      <PageHeader title={collection.label} count={collection.count}>
+    <div data-collection-page className="page-content" data-collection-color={collection.color}>
+      <SectionLabel>
+        Collections <span aria-hidden="true">/</span> {collection.label}
+      </SectionLabel>
+      <PageHeader
+        title={collection.label}
+        icon={<CollectionIdentity collection={collection} />}
+        count={collection.count}
+      >
         <NewItemDialog
           collection={collection}
           onCreated={(path) => void navigate({ to: "/items/$", params: { _splat: path } })}
@@ -109,7 +126,7 @@ export function CollectionView({
       </PageHeader>
       <div className="space-y-4" role="toolbar" aria-label="Collection controls">
         <div className="section-toolbar" data-ui="collection-primary-controls">
-          <div className="segmented-control" aria-label="Views">
+          <div data-collection-views className="segmented-control" aria-label="Views">
             {types.map((type) => (
               <Button
                 type="button"
@@ -118,11 +135,21 @@ export function CollectionView({
                 aria-pressed={type === "cards" ? overview : !overview && selected?.type === type}
                 onClick={() => onSearch({ ...search, view: type, field: undefined })}
               >
+                {type === "cards" ? (
+                  <LayoutGrid aria-hidden="true" />
+                ) : type === "table" ? (
+                  <Table2 aria-hidden="true" />
+                ) : type === "board" ? (
+                  <Columns3 aria-hidden="true" />
+                ) : (
+                  <CalendarDays aria-hidden="true" />
+                )}
                 {type === "cards" ? "Overview" : fieldLabel(type)}
               </Button>
             ))}
           </div>
-          <div className="collection-query">
+          <div className="collection-query" data-collection-search>
+            <Search aria-hidden="true" className="size-4 text-muted-foreground" />
             <Input
               type="search"
               aria-label="Search collection"
@@ -134,6 +161,7 @@ export function CollectionView({
           <Button
             type="button"
             variant="outline"
+            data-collection-filter-toggle
             aria-label="Filter and sort"
             aria-expanded={controlsOpen}
             aria-controls="collection-filters"
@@ -271,9 +299,10 @@ export function CollectionView({
       )}
       <ReadState pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
       {query.data && !filtered.length && (
-        <p className="empty-state">
-          {items.length ? "No matching items." : "No items in this collection."}
-        </p>
+        <EmptyState
+          icon={Search}
+          title={items.length ? "No matching items." : "No items in this collection."}
+        />
       )}
       {query.data &&
         filtered.length > 0 &&

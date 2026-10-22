@@ -124,11 +124,11 @@ export function FieldValueView({
 
     return (
       <Link
-        className="inline-flex min-h-11 items-center rounded-md border px-2 text-primary"
+        className="inline-flex max-w-full min-h-11 items-center rounded-full bg-raised px-3 text-sm text-subtle-foreground hover:bg-accent hover:text-foreground md:min-h-8"
         to="/items/$"
         params={{ _splat: resolved.id }}
       >
-        {resolved.title}
+        <span className="truncate">{resolved.title}</span>
       </Link>
     );
   }
@@ -171,7 +171,7 @@ export function FieldValueView({
 
   return (
     <span
-      className={`${field.type === "text" ? "line-clamp-3 break-words" : ""} ${field.type === "number" ? "font-mono tabular-nums" : ""}`}
+      className={`${field.type === "text" ? "line-clamp-3 break-words" : ""} ${field.type === "number" ? "tabular-nums" : ""}`}
       aria-label={field.type === "text" ? String(value) : undefined}
     >
       <LinkedText text={String(value)} targets={targets} />

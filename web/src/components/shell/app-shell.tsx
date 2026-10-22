@@ -44,7 +44,7 @@ export function MetaState({ children }: { children: ReactNode }) {
         <p>Could not load the vault: {meta.error.message}</p>
         <button
           type="button"
-          className="min-h-11 rounded-md border px-4 text-sm hover:bg-muted"
+          className="min-h-11 rounded-full bg-raised px-4 text-sm hover:bg-accent"
           onClick={() => {
             void meta.refetch();
           }}
@@ -81,7 +81,7 @@ function ChatPane() {
           <ResizablePanel id="chat" defaultSize="30%" minSize="20%">
             <aside
               aria-label="Chat pane"
-              className="flex h-full flex-col overflow-hidden rounded-lg border bg-card"
+              className="shell-chat flex h-full flex-col overflow-hidden rounded-3xl border bg-card shadow-card"
             >
               <ChatPanel
                 headerActions={
@@ -161,12 +161,12 @@ export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSou
   }, [chat, search]);
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
-      <TopBar meta={meta.data} />
-      {meta.data && <ConflictBanner sync={meta.data.sync} />}
-      <div className="flex min-h-0 flex-1">
-        {desktop && <LeftNav meta={meta.data} />}
-        <div className="min-w-0 flex-1">
+    <div className="shell-layout flex h-dvh overflow-hidden">
+      {desktop && <LeftNav meta={meta.data} />}
+      <div className="shell-workspace flex min-w-0 flex-1 flex-col">
+        <TopBar meta={meta.data} />
+        {meta.data && <ConflictBanner sync={meta.data.sync} />}
+        <div className="shell-content min-h-0 min-w-0 flex-1">
           <MetaState>
             {desktop && !chatRoute ? (
               <ChatPane />
@@ -183,8 +183,8 @@ export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSou
             )}
           </MetaState>
         </div>
+        <BottomTabs />
       </div>
-      <BottomTabs />
       <SearchDialog />
     </div>
   );
