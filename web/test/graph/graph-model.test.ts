@@ -75,46 +75,22 @@ describe("graph model", () => {
   });
 });
 
-const person = (id: string) => ({
-  id,
-  slug: id,
-  title: id,
-  collection: "people",
-  tags: [],
-  linkCount: 1,
-});
+it("lays out every node once with unique undirected edges and finite bounds", async () => {
+  const { layoutGraph, nodeRadius } = await import("../../src/components/graph/graph-model.ts");
+  const layout = layoutGraph(graph);
 
-it("distinguishes direct profile references from shared contexts without inventing relationships", async () => {
-  const { personConnections } = await import("../../src/components/graph/graph-model.ts");
-
-  const network = GraphSchema.parse({
-    nodes: [
-      person("ada"),
-      person("bea"),
-      person("cy"),
-      person("dee"),
-      { ...person("meetup"), collection: "events" },
-    ],
-    edges: [
-      { source: "ada", target: "bea" },
-      { source: "bea", target: "ada" },
-      { source: "meetup", target: "ada" },
-      { source: "cy", target: "meetup" },
-      { source: "meetup", target: "cy" },
-    ],
-  });
-
-  const connections = personConnections(network, "ada", new Set(["people"]));
-  expect(
-    connections.map((connection) => [
-      connection.person.id,
-      connection.direct,
-      connection.contexts.map((context) => context.id),
-    ]),
-  ).toEqual([
-    ["bea", true, []],
-    ["cy", false, ["meetup"]],
+  expect(layout.nodes.map((node) => node.id)).toEqual(graph.nodes.map((node) => node.id));
+  expect(layout.edges).toEqual([
+    { source: "books/alpha.md", target: "recipes/beta.md" },
+    { source: "gamma.md", target: "books/alpha.md" },
   ]);
-  expect(personConnections(network, "dee", new Set(["people"]))).toEqual([]);
-  expect(network.edges).toHaveLength(5);
+  expect(layout.nodes.every((node) => Number.isFinite(node.x) && Number.isFinite(node.y))).toBe(
+    true,
+  );
+  expect(layout.nodes[0]?.radius).toBe(nodeRadius(3));
+  expect(nodeRadius(10_000)).toBe(22);
+  expect(layout.bounds.width).toBeGreaterThan(0);
+  expect(layoutGraph(graph).nodes.map((node) => [node.x, node.y])).toEqual(
+    layout.nodes.map((node) => [node.x, node.y]),
+  );
 });

@@ -24,7 +24,7 @@ it("renders compact columns and sorts with empty values last", async () => {
     within(table)
       .getAllByRole("columnheader")
       .map((cell) => cell.textContent),
-  ).toEqual(["Caption", "Phase", "When"]);
+  ).toEqual(["Caption", "Phase", "When", "Actions"]);
   expect(within(table).queryByRole("meter")).toBeNull();
   expect(within(table).queryByLabelText("Private item")).toBeNull();
 

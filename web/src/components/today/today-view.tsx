@@ -1,7 +1,14 @@
 import "./today.css";
 import type { Collection, Today } from "@brain/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowUpRight, CalendarDays, CheckCheck, ListChecks, Users, Activity } from "lucide-react";
+import {
+  ArrowUpRight,
+  CalendarDays,
+  CheckCheck,
+  ListChecks,
+  Hourglass,
+  Activity,
+} from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { collectionDotClass } from "../../lib/collections.ts";
 import { cn } from "../../lib/utils.ts";
@@ -18,7 +25,9 @@ import { StatTile } from "../ui/stat-tile.tsx";
 import { SectionLabel } from "../ui/section-label.tsx";
 import { IconBadge } from "../ui/icon-badge.tsx";
 import { Avatar } from "../ui/avatar.tsx";
+import { fieldLabel } from "../collection/presentation.ts";
 import { EmptyState } from "../ui/empty-state.tsx";
+import { OriginBadge } from "../ui/origin-badge.tsx";
 import { PageHeader } from "../ui/page-header.tsx";
 import { Button } from "../ui/button.tsx";
 import { Input } from "../ui/input.tsx";
@@ -163,13 +172,13 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
           }
         />
         <StatTile
-          eyebrow="To reconnect"
+          eyebrow="Getting stale"
           value={data.stale.length}
-          icon={Users}
+          icon={Hourglass}
           tone="raised"
           label={
             <>
-              connections to <strong>pick up again</strong>
+              {data.stale.length === 1 ? "item" : "items"} <strong>past their check-in</strong>
             </>
           }
         />
@@ -324,60 +333,79 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
         </section>
       </div>
       <div data-today-secondary>
-        <section className="grid min-w-0" aria-label="Reconnect">
+        <section className="grid min-w-0" aria-label="Getting stale">
           <Card>
             <CardHeader>
               <div data-today-card-heading>
                 <div className="space-y-2">
-                  <SectionLabel index="03">Keep in touch</SectionLabel>
-                  <h2 data-today-section-title>Reconnect</h2>
+                  <SectionLabel index="03">Needs attention</SectionLabel>
+                  <h2 data-today-section-title>Getting stale</h2>
                 </div>
-                <IconBadge icon={Users} tone="muted" />
+                <IconBadge icon={Hourglass} tone="muted" />
               </div>
             </CardHeader>
             <CardContent>
               {data.stale.length ? (
                 <ul className="space-y-2">
-                  {data.stale.slice(0, 4).map((entry, index) => (
-                    <li
-                      key={`${entry.item.path}:${entry.field}`}
-                      data-today-person-row
-                      className="list-row"
-                    >
-                      <Avatar name={entry.item.title} tone={index % 2 === 0 ? "teal" : "violet"} />
-                      <div className="min-w-0 flex-1">
-                        <Link
-                          data-today-person-name
-                          to="/items/$"
-                          params={{ _splat: entry.item.path }}
-                          title={entry.item.title}
-                        >
-                          {entry.item.title}
-                        </Link>
-                        <p className="mt-1 text-xs text-subtle-foreground">
-                          Last connected {relativeAge(entry.date, data.today).toLowerCase()}
-                        </p>
-                      </div>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => {
-                          chat.prefill(`Draft a message to [[${entry.item.slug}]]`, [
-                            entry.item.path,
-                          ]);
-                          chat.open();
+                  {data.stale.slice(0, 5).map((entry) => {
+                    const collection = collections.find(
+                      (candidate) => candidate.name === entry.item.collection,
+                    );
 
-                          if (window.matchMedia?.("(max-width:767px)").matches)
-                            void navigate({ to: "/chat" });
-                        }}
+                    return (
+                      <li
+                        key={`${entry.item.path}:${entry.field}`}
+                        data-today-stale-row
+                        className="list-row"
                       >
-                        Draft message
-                      </Button>
-                    </li>
-                  ))}
+                        <Avatar
+                          name={entry.item.title}
+                          tone={
+                            !collection || collection.color === "white"
+                              ? "neutral"
+                              : collection.color
+                          }
+                        />
+                        <div className="min-w-0 flex-1">
+                          <Link
+                            data-today-stale-name
+                            to="/items/$"
+                            params={{ _splat: entry.item.path }}
+                            title={entry.item.title}
+                          >
+                            {entry.item.title}
+                          </Link>
+                          <p className="mt-1 text-xs text-subtle-foreground">
+                            {fieldLabel(entry.field)}{" "}
+                            {relativeAge(entry.date, data.today).toLowerCase()}
+                            {collection && (
+                              <span className="text-muted-foreground"> · {collection.label}</span>
+                            )}
+                          </p>
+                        </div>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          aria-label={`Ask about ${entry.item.title}`}
+                          onClick={() => {
+                            chat.prefill(
+                              `[[${entry.item.slug}]] is getting stale (${fieldLabel(entry.field)}: ${entry.date}). What should I do next?`,
+                              [entry.item.path],
+                            );
+                            chat.open();
+
+                            if (window.matchMedia?.("(max-width:767px)").matches)
+                              void navigate({ to: "/chat" });
+                          }}
+                        >
+                          Ask
+                        </Button>
+                      </li>
+                    );
+                  })}
                 </ul>
               ) : (
-                <EmptyState icon={Users} title="No follow-ups waiting." />
+                <EmptyState icon={Hourglass} title="Nothing is getting stale." />
               )}
             </CardContent>
           </Card>
@@ -398,9 +426,9 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
             </CardHeader>
             <CardContent>
               <ul data-today-activity>
-                {data.recent.slice(0, 3).map((commit) => (
+                {data.recent.slice(0, 5).map((commit) => (
                   <li key={commit.hash} data-today-activity-row>
-                    <IconBadge icon={Activity} size="sm" tone="muted" />
+                    <OriginBadge origin={commit.origin} />
                     <div className="min-w-0 flex-1">
                       <p data-today-activity-title title={commit.subject}>
                         {commit.subject}

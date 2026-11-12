@@ -127,7 +127,8 @@ export function Composer({
 
   return (
     <form
-      className="space-y-2 rounded-lg border border-input bg-background p-2.5 focus-within:border-ring/50"
+      data-slot="composer"
+      className="space-y-2 rounded-3xl border border-input bg-card p-3 shadow-card transition-colors focus-within:border-ring/50"
       onSubmit={(event) => {
         event.preventDefault();
 

@@ -1,39 +1,82 @@
-import { GithubActivity } from "../projects/github-activity.tsx";
-import { Disclosure } from "../ui/disclosure.tsx";
 import "./item-page.css";
 
-import { ItemDetailSchema, type Collection, type ItemSummary } from "@brain/shared";
+import {
+  ItemDetailSchema,
+  githubRepository,
+  type Collection,
+  type FieldValue,
+  type ItemDetail,
+  type ItemSummary,
+  type LinkedItem,
+} from "@brain/shared";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Copy, MoreHorizontal, Waypoints } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  ArrowRight,
+  Copy,
+  FileQuestion,
+  FolderGit2,
+  Lock,
+  MessageSquare,
+  MoreHorizontal,
+  TriangleAlert,
+  Waypoints,
+} from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
+import { collectionDotClass } from "../../lib/collections.ts";
 import { itemLinkResolver } from "../../lib/item-links.ts";
 import { ApiRequestError, itemApiPath } from "../../lib/api.ts";
 import { useChatDock } from "../../lib/chat-dock.tsx";
 import { relativeAge } from "../../lib/format.ts";
 import { usePrivateMode } from "../../lib/private-mode.tsx";
 import { queryKeys, useApiClient, useItem, useMeta } from "../../lib/queries.ts";
+import { cn } from "../../lib/utils.ts";
 import { Markdown, displayBody, type MarkdownProps } from "../markdown/markdown.tsx";
 import { Badge } from "../ui/badge.tsx";
+import { Button } from "../ui/button.tsx";
+import { Disclosure } from "../ui/disclosure.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu.tsx";
-import { Button } from "../ui/button.tsx";
+import { IconBadge } from "../ui/icon-badge.tsx";
+import { OriginBadge } from "../ui/origin-badge.tsx";
 import { EditItemDialog } from "../edit/edit-item-dialog.tsx";
-import { isPeople } from "../collection/presentation.ts";
-import { PropertyValue } from "./property-value.tsx";
-import { PropertyRows } from "./property-rows.tsx";
-import { UndoButton } from "../edit/undo-button.tsx";
-import { visibleFields } from "../collection/presentation.ts";
 import { SourceEditor } from "../edit/source-editor.tsx";
+import { UndoButton } from "../edit/undo-button.tsx";
+import { GithubActivity, LinkRepositoryDialog } from "../projects/github-activity.tsx";
+import { visibleFields } from "../collection/presentation.ts";
+import { PropertyRows } from "./property-rows.tsx";
+import { PropertyValue } from "./property-value.tsx";
 
-function CollectionBadge({ collection }: { collection?: Collection }) {
-  return <span className="inline-flex items-center gap-2">{collection?.label ?? "Notes"}</span>;
+const hiddenFields = new Set(["private", "language", "lang", "slug"]);
+
+function isEmpty(value: FieldValue | undefined): boolean {
+  return (
+    value === undefined ||
+    value === null ||
+    value === "" ||
+    (Array.isArray(value) && value.length === 0)
+  );
+}
+
+function CollectionDot({ collection }: { collection?: Collection }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "size-2 shrink-0 rounded-full",
+        collectionDotClass[collection?.color ?? "white"],
+      )}
+    />
+  );
 }
 
 function Summary({
@@ -47,22 +90,37 @@ function Summary({
   today: string;
   resolve: MarkdownProps["resolve"];
 }) {
+  const names = collection?.summary.filter((name) => !isEmpty(item.fields[name])) ?? [];
+
+  if (!names.length) return null;
+
   return (
-    <div
-      data-inline-values
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm text-subtle-foreground"
-    >
-      {collection?.summary.map((name) => (
-        <PropertyValue
-          key={name}
-          label={name}
-          value={item.fields[name]}
-          type={collection.fields.find((field) => field.name === name)?.type}
-          today={today}
-          resolve={resolve}
-        />
+    <div data-inline-values data-item-summary>
+      {names.map((name) => (
+        <span key={name} data-item-summary-value>
+          <PropertyValue
+            label={name}
+            value={item.fields[name]}
+            type={collection?.fields.find((field) => field.name === name)?.type}
+            today={today}
+            resolve={resolve}
+          />
+        </span>
       ))}
     </div>
+  );
+}
+
+function Direction({ entry }: { entry: LinkedItem }) {
+  const both = entry.incoming && entry.outgoing;
+  const label = both ? "Links both ways" : entry.outgoing ? "Linked from this page" : "Links here";
+  const Icon = both ? ArrowLeftRight : entry.outgoing ? ArrowRight : ArrowLeft;
+
+  return (
+    <span data-link-direction title={label}>
+      <Icon aria-hidden="true" className="size-3.5" />
+      <span className="sr-only">{label}</span>
+    </span>
   );
 }
 
@@ -76,6 +134,49 @@ function fileBlock(path: string, body: string): string {
   return `<file path="${attribute}">\n${body}\n</file>`;
 }
 
+function MissingItem({
+  path,
+  pending,
+  missing,
+  retry,
+}: {
+  path: string;
+  pending: boolean;
+  missing: boolean;
+  retry: () => void;
+}) {
+  if (pending)
+    return (
+      <div className="page-content" role="status">
+        <div data-item-skeleton aria-hidden="true">
+          <span />
+          <span />
+          <span />
+        </div>
+        <span className="sr-only">Loading item…</span>
+      </div>
+    );
+
+  return (
+    <div className="page-content">
+      <div data-item-missing>
+        <IconBadge icon={missing ? FileQuestion : TriangleAlert} size="lg" />
+        <h1>{missing ? "Not found or private" : "Could not load this item"}</h1>
+        <p className="break-all font-mono text-xs text-muted-foreground">{path}</p>
+        {missing ? (
+          <Button asChild variant="outline">
+            <Link to="/">Go to Today</Link>
+          </Button>
+        ) : (
+          <Button variant="outline" onClick={retry}>
+            Retry
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function ItemPage({ path }: { path: string }) {
   const query = useItem(path);
   const meta = useMeta();
@@ -85,6 +186,7 @@ export function ItemPage({ path }: { path: string }) {
   const api = useApiClient();
   const { isPrivate } = usePrivateMode();
   const [copying, setCopying] = useState(false);
+  const [linkingRepository, setLinkingRepository] = useState(false);
   const item = query.data;
 
   function ask(text: string) {
@@ -96,30 +198,15 @@ export function ItemPage({ path }: { path: string }) {
     }
   }
 
-  if (!item) {
-    const missing = query.error instanceof ApiRequestError && query.error.status === 404;
-
+  if (!item)
     return (
-      <div className="space-y-3 p-4 [&_button]:min-h-11">
-        <h1 className="text-xl font-semibold">{missing ? "Not found or private" : "Item"}</h1>
-        <p className="break-all font-mono">{path}</p>
-        {query.isPending ? (
-          <p role="status">Loading item…</p>
-        ) : missing ? (
-          <Link className="inline-flex min-h-11 items-center text-primary underline" to="/">
-            Go to Today
-          </Link>
-        ) : (
-          <div role="alert">
-            <p>Could not load this item.</p>
-            <Button variant="outline" onClick={() => void query.refetch()}>
-              Retry
-            </Button>
-          </div>
-        )}
-      </div>
+      <MissingItem
+        path={path}
+        pending={query.isPending}
+        missing={query.error instanceof ApiRequestError && query.error.status === 404}
+        retry={() => void query.refetch()}
+      />
     );
-  }
 
   const collections = meta.data?.collections ?? [];
   const collection = collections.find((entry) => entry.name === item.collection);
@@ -128,18 +215,14 @@ export function ItemPage({ path }: { path: string }) {
   const names = [
     ...new Set([
       ...(collection ? visibleFields(collection).map((field) => field.name) : []),
-      ...Object.keys(item.fields).filter(
-        (name) => !["private", "language", "lang", "slug"].includes(name),
-      ),
+      ...Object.keys(item.fields).filter((name) => !hiddenFields.has(name)),
     ]),
   ];
 
   const metricNames =
     (collection?.fields.filter((field) => field.type === "number").length ?? 0) >= 2
       ? names.filter(
-          (name) =>
-            collection?.fields.find((field) => field.name === name)?.type === "number" ||
-            name === "metrics_as_of",
+          (name) => collection?.fields.find((field) => field.name === name)?.type === "number",
         )
       : [];
 
@@ -148,25 +231,27 @@ export function ItemPage({ path }: { path: string }) {
   const groups = [
     ...collections.map((entry) => ({ collection: entry, name: entry.name })),
     { collection: undefined, name: null },
-  ];
+  ].flatMap((group) => {
+    const rows = item.linked.filter((entry) => entry.item.collection === group.name);
 
-  async function copyContext() {
-    if (!item) {
-      return;
-    }
+    return rows.length ? [{ ...group, rows }] : [];
+  });
 
+  const hasRepository = githubRepository(item) !== null;
+
+  async function copyContext(current: ItemDetail) {
     setCopying(true);
 
     try {
-      const paths = new Set(item.links.flatMap((link) => (link.resolved ? [link.resolved] : [])));
+      const paths = new Set(
+        current.links.flatMap((link) => (link.resolved ? [link.resolved] : [])),
+      );
 
-      for (const linked of item.linked) {
-        if (linked.outgoing) {
-          paths.add(linked.item.path);
-        }
+      for (const linked of current.linked) {
+        if (linked.outgoing) paths.add(linked.item.path);
       }
 
-      paths.delete(item.path);
+      paths.delete(current.path);
 
       const results = await Promise.allSettled(
         [...paths].map((linkedPath) =>
@@ -177,12 +262,11 @@ export function ItemPage({ path }: { path: string }) {
         ),
       );
 
-      const blocks = [fileBlock(item.path, item.body)];
+      const blocks = [fileBlock(current.path, current.body)];
 
       for (const result of results) {
-        if (result.status === "fulfilled") {
+        if (result.status === "fulfilled")
           blocks.push(fileBlock(result.value.path, result.value.body));
-        }
       }
 
       await navigator.clipboard.writeText(blocks.join("\n\n"));
@@ -195,45 +279,41 @@ export function ItemPage({ path }: { path: string }) {
   }
 
   return (
-    <article data-item-page-container className="min-w-0 p-4 md:p-6">
-      <div data-item-page-layout className="mx-auto min-w-0 max-w-7xl">
-        <div data-item-page-reading className="min-w-0">
-          <header data-item-page-header className="min-w-0 space-y-3 border-b pb-5">
-            {collection ? (
-              <Link
-                className="inline-flex min-h-11 items-center text-sm text-subtle-foreground md:min-h-8"
-                to="/c/$name"
-                params={{ name: collection.name }}
-              >
-                <CollectionBadge collection={collection} />
-              </Link>
-            ) : (
-              <Link
-                className="inline-flex min-h-11 items-center text-sm text-subtle-foreground md:min-h-8"
-                to="/notes"
-              >
-                <CollectionBadge />
-              </Link>
-            )}
-            <div className="flex min-w-0 flex-wrap items-center gap-2">
-              <h1 className="min-w-0 break-words text-2xl leading-tight font-semibold tracking-tight sm:text-3xl">
-                {item.title}
-              </h1>
-              {item.readonly && <Badge variant="secondary">Readonly</Badge>}
-            </div>
-            <div className="max-w-prose">
-              <Summary item={item} collection={collection} today={today} resolve={resolve} />
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              {collection && isPeople(collection) && (
-                <EditItemDialog item={item} collection={collection} />
+    <article data-item-page-container className="page-content">
+      <div data-item-page-layout>
+        <div data-item-page-reading>
+          <header data-item-page-header>
+            <div data-item-page-eyebrow>
+              {collection ? (
+                <Link data-item-collection-link to="/c/$name" params={{ name: collection.name }}>
+                  <CollectionDot collection={collection} />
+                  {collection.label}
+                </Link>
+              ) : (
+                <Link data-item-collection-link to="/notes">
+                  <CollectionDot />
+                  Notes
+                </Link>
               )}
-              <Button variant="outline" onClick={() => ask("")}>
+              {item.readonly && <Badge variant="outline">Readonly</Badge>}
+              {item.private && (
+                <Badge variant="outline">
+                  <Lock aria-hidden="true" />
+                  Private
+                </Badge>
+              )}
+            </div>
+            <h1 data-item-page-title>{item.title}</h1>
+            <Summary item={item} collection={collection} today={today} resolve={resolve} />
+            <div data-item-page-actions>
+              <Button variant="soft" onClick={() => ask("")}>
+                <MessageSquare aria-hidden="true" />
                 Ask about this
               </Button>
+              {collection && <EditItemDialog item={item} collection={collection} />}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" aria-label="More actions">
+                  <Button variant="outline" size="icon" aria-label="More actions">
                     <MoreHorizontal />
                   </Button>
                 </DropdownMenuTrigger>
@@ -244,111 +324,128 @@ export function ItemPage({ path }: { path: string }) {
                       Open in graph
                     </Link>
                   </DropdownMenuItem>
-                  <DropdownMenuItem disabled={copying} onSelect={() => void copyContext()}>
+                  <DropdownMenuItem disabled={copying} onSelect={() => void copyContext(item)}>
                     <Copy aria-hidden="true" />
                     Copy as context
                   </DropdownMenuItem>
+                  {!hasRepository && !item.readonly && (
+                    <>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuItem onSelect={() => setLinkingRepository(true)}>
+                        <FolderGit2 aria-hidden="true" />
+                        Link GitHub repository
+                      </DropdownMenuItem>
+                    </>
+                  )}
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
           </header>
-          <section aria-label="Body" data-item-page-body className="min-w-0 space-y-5">
+          {item.problems.length > 0 && (
+            <section aria-label="Problems" data-item-callout>
+              <Disclosure
+                title={
+                  <>
+                    <TriangleAlert aria-hidden="true" className="size-4 text-warning" />
+                    {item.problems.length} {item.problems.length === 1 ? "item" : "items"} to review
+                  </>
+                }
+              >
+                <ul className="space-y-1">
+                  {item.problems.map((problem) => (
+                    <li data-item-problem key={problem.id}>
+                      <span className="min-w-0 flex-1 break-words">{problem.message}</span>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          ask(`Fix this problem in [[${item.slug}]]: ${problem.message}`)
+                        }
+                      >
+                        Fix
+                      </Button>
+                    </li>
+                  ))}
+                </ul>
+              </Disclosure>
+            </section>
+          )}
+          <section aria-label="Body" data-item-page-body>
             {item.frontmatterError && (
-              <div role="alert" className="rounded-lg border border-warning p-4 text-warning">
-                <h2 className="font-semibold">Frontmatter warning</h2>
-                <p>{item.frontmatterError}</p>
+              <div role="alert" data-item-frontmatter-error>
+                <TriangleAlert aria-hidden="true" className="size-4 shrink-0" />
+                <div className="min-w-0">
+                  <h2 className="font-medium">Frontmatter warning</h2>
+                  <p className="break-words">{item.frontmatterError}</p>
+                </div>
               </div>
             )}
-            {item.problems.length > 0 && (
-              <section aria-label="Problems" className="rounded-lg border p-4">
-                <Disclosure
-                  title={
-                    <>
-                      {item.problems.length} {item.problems.length === 1 ? "item" : "items"} to
-                      review
-                    </>
-                  }
-                >
-                  <ul>
-                    {item.problems.map((problem) => (
-                      <li className="flex items-center justify-between gap-2" key={problem.id}>
-                        <span>{problem.message}</span>
-                        <Button
-                          variant="ghost"
-                          onClick={() =>
-                            ask(`Fix this problem in [[${item.slug}]]: ${problem.message}`)
-                          }
-                        >
-                          Fix
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                </Disclosure>
-              </section>
-            )}
-            <SourceEditor key={item.path} item={item} resolve={resolve}>
-              <div className="max-w-prose text-base leading-7 [&_h1]:mt-8 [&_h1]:mb-4 [&_h2]:mt-8 [&_h2]:mb-3 [&_h3]:mt-6 [&_h3]:mb-2 [&_p]:my-5 [&_ul]:my-4 [&_ol]:my-4">
-                <Markdown text={displayBody(item.body, item.title)} resolve={resolve} />
-              </div>
+            <SourceEditor key={item.path} item={item} resolve={resolve} label="Notes">
+              {item.body.trim() ? (
+                <div data-item-prose>
+                  <Markdown text={displayBody(item.body, item.title)} resolve={resolve} />
+                </div>
+              ) : (
+                <p className="text-sm text-muted-foreground">This page has no notes yet.</p>
+              )}
             </SourceEditor>
           </section>
-          <GithubActivity
-            item={item}
-            allowConnect={Boolean(
-              collection && /projects?/i.test(`${collection.name} ${collection.label}`),
-            )}
-          />
-          <section aria-label="History" data-item-page-history className="min-w-0 border-t pt-2">
+          <GithubActivity item={item} />
+          <section aria-label="History" data-item-page-history>
             <Disclosure
               title={
-                <span className="text-sm font-medium text-subtle-foreground">
-                  History <span className="tabular-nums">{item.history.length}</span>
+                <span className="text-sm font-medium">
+                  History{" "}
+                  <span className="tabular-nums text-muted-foreground">{item.history.length}</span>
                 </span>
               }
             >
-              {item.history.length === 0 && (
+              {item.history.length === 0 ? (
                 <p className="px-3 py-2 text-sm text-muted-foreground">No history</p>
+              ) : (
+                <ol data-item-history-list>
+                  {item.history.map((commit) => (
+                    <li data-item-history-row key={commit.hash}>
+                      <OriginBadge origin={commit.origin} />
+                      <p className="min-w-0 flex-1 break-words text-sm">{commit.subject}</p>
+                      <time className="text-xs text-muted-foreground" dateTime={commit.date}>
+                        {relativeAge(commit.date.slice(0, 10), today)}
+                      </time>
+                      {commit.undoable && (
+                        <UndoButton commit={commit.hash} label={`Undo ${commit.subject}`} />
+                      )}
+                    </li>
+                  ))}
+                </ol>
               )}
-              <ul className="divide-y">
-                {item.history.map((commit) => (
-                  <li
-                    className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1 px-3 py-3"
-                    key={commit.hash}
-                  >
-                    <p className="min-w-0 flex-1 break-words text-sm">{commit.subject}</p>
-                    <span className="text-xs text-muted-foreground">{commit.origin}</span>
-                    <time className="text-xs text-muted-foreground" dateTime={commit.date}>
-                      {relativeAge(commit.date.slice(0, 10), today)}
-                    </time>
-                    {commit.undoable && (
-                      <UndoButton commit={commit.hash} label={`Undo ${commit.subject}`} />
-                    )}
-                  </li>
-                ))}
-              </ul>
             </Disclosure>
           </section>
         </div>
-        <aside data-item-page-inspector className="min-w-0 space-y-3 border-b pb-5">
-          <section
-            aria-label="Properties"
-            data-item-page-properties
-            className="min-w-0 rounded-lg border bg-card p-4"
-          >
-            <Disclosure title={<>Properties</>}>
-              <PropertyRows
-                names={names.filter((name) => !metricNames.includes(name))}
-                item={item}
-                collection={collection}
-                today={today}
-                resolve={resolve}
-              />
+        <aside data-item-page-inspector>
+          <section aria-label="Properties" data-item-page-properties>
+            <Disclosure
+              defaultOpen={!window.matchMedia?.("(max-width: 767px)").matches}
+              title={<>Properties</>}
+            >
+              {names.length > metricNames.length ? (
+                <PropertyRows
+                  names={names.filter((name) => !metricNames.includes(name))}
+                  item={item}
+                  collection={collection}
+                  today={today}
+                  resolve={resolve}
+                />
+              ) : (
+                <p className="px-1 py-2 text-sm text-muted-foreground">No properties</p>
+              )}
+              <p data-item-path title={item.path}>
+                {item.path}
+              </p>
             </Disclosure>
           </section>
           {metricNames.length > 0 && (
-            <section className="min-w-0 rounded-lg border p-4" aria-label="Metrics">
-              <Disclosure title={<>Full metrics</>}>
+            <section aria-label="Metrics" data-item-page-properties>
+              <Disclosure title={<>Metrics</>}>
                 <PropertyRows
                   names={metricNames}
                   item={item}
@@ -359,57 +456,56 @@ export function ItemPage({ path }: { path: string }) {
               </Disclosure>
             </section>
           )}
-          <section aria-label="Linked" className="min-w-0 space-y-3 rounded-lg border bg-card p-4">
+          <section aria-label="Linked" data-item-page-linked>
             <Disclosure
-              defaultOpen={item.linked.length > 0 && item.linked.length <= 4}
+              defaultOpen={item.linked.length > 0}
               title={
                 <>
-                  Related items <span>{item.linked.length}</span>
+                  Linked{" "}
+                  <span className="tabular-nums text-muted-foreground">{item.linked.length}</span>
                 </>
               }
             >
-              {item.linked.length === 0 && <p className="text-muted-foreground">No linked items</p>}
-              {groups.map((group) => {
-                const rows = item.linked.filter((entry) => entry.item.collection === group.name);
-
-                return (
-                  rows.length > 0 && (
-                    <div key={group.name ?? "notes"}>
-                      <h3 className="flex min-w-0 items-center gap-2 px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
-                        <CollectionBadge collection={group.collection} />
-                        <span className="tabular-nums">{rows.length}</span>
-                      </h3>
-                      <ul className="space-y-1">
-                        {rows.map((entry) => (
-                          <li key={entry.item.path} className="min-w-0 rounded-md hover:bg-muted">
-                            <Link
-                              className="flex min-h-10 min-w-0 items-center rounded-md px-2 text-sm font-medium break-words focus-visible:outline-ring"
-                              to="/items/$"
-                              params={{ _splat: entry.item.path }}
-                            >
-                              {entry.item.title}
-                            </Link>
-                            {(group.collection?.summary.length ?? 0) > 0 && (
-                              <div className="px-2 pb-2 [&>div]:gap-x-2 [&>div]:text-xs">
-                                <Summary
-                                  item={entry.item}
-                                  collection={group.collection}
-                                  today={today}
-                                  resolve={resolve}
-                                />
-                              </div>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )
-                );
-              })}
+              {item.linked.length === 0 && (
+                <p className="px-1 py-2 text-sm text-muted-foreground">
+                  Nothing links here yet. Mention <code>[[{item.slug}]]</code> in another page to
+                  connect it.
+                </p>
+              )}
+              {groups.map((group) => (
+                <div key={group.name ?? "notes"} data-item-linked-group>
+                  <h3>
+                    <CollectionDot collection={group.collection} />
+                    {group.collection?.label ?? "Notes"}
+                    <span className="tabular-nums">{group.rows.length}</span>
+                  </h3>
+                  <ul>
+                    {group.rows.map((entry) => (
+                      <li key={entry.item.path} data-item-linked-row>
+                        <Link to="/items/$" params={{ _splat: entry.item.path }}>
+                          <span className="min-w-0 flex-1 break-words">{entry.item.title}</span>
+                          <Direction entry={entry} />
+                        </Link>
+                        <Summary
+                          item={entry.item}
+                          collection={group.collection}
+                          today={today}
+                          resolve={resolve}
+                        />
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
             </Disclosure>
           </section>
         </aside>
       </div>
+      <LinkRepositoryDialog
+        item={item}
+        open={linkingRepository}
+        onOpenChange={setLinkingRepository}
+      />
     </article>
   );
 }

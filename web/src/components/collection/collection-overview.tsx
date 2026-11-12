@@ -4,7 +4,7 @@ import { useState } from "react";
 import { fieldText } from "../fields/field-value-view.tsx";
 import { Button } from "../ui/button.tsx";
 import { ItemCard } from "./item-card.tsx";
-import { isEventCollection } from "./presentation.ts";
+import { agendaField, isEventCollection } from "./presentation.ts";
 
 export function CollectionOverview({
   collection,
@@ -19,7 +19,7 @@ export function CollectionOverview({
 }) {
   const [limit, setLimit] = useState(24);
   const events = isEventCollection(collection);
-  const dateField = collection.fields.find((field) => field.type === "date")?.name;
+  const dateField = agendaField(collection)?.name;
 
   return (
     <div className="space-y-5">
@@ -33,7 +33,11 @@ export function CollectionOverview({
             : null;
 
           return (
-            <div key={item.path} className={events ? "event-row" : "min-w-0"}>
+            <div
+              key={item.path}
+              className={events ? "event-row" : undefined}
+              data-overview-cell={events ? undefined : ""}
+            >
               {events && (
                 <div className="event-date" aria-label={date || "No date"}>
                   <span>
@@ -48,7 +52,7 @@ export function CollectionOverview({
                   <span>{validDate ? validDate.getUTCFullYear() : date}</span>
                 </div>
               )}
-              <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 flex-1">
                 <ItemCard
                   item={item}
                   collection={

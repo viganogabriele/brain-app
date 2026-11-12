@@ -106,6 +106,14 @@ New page building blocks:
 StatTile labels support inline emphasis: `label={<>regular <strong>users</strong> use the system</>}`.
 Use real counts; never introduce reference/mock data. StatTile uses foreground labels on grey and hero tones to preserve contrast.
 
+`OriginBadge` (`origin-badge.tsx`) labels a commit's origin (`app`, `agent`, `sync`, `external`, `other`) with one
+shared colour per origin; Today and item History both use it.
+
+**No vault-specific branching.** Pages never change behaviour because of a collection's name, icon or field names
+(no "people", "events" or "projects" special cases). They read structure instead: a calendar view without a `done`
+field reads as a timeline, a date field with `stale_after_days` drives "Getting stale" and the overdue filter,
+`summary` fields drive card and row details, and every item gets the same Edit, Ask and graph actions.
+
 ## Shared utility classes
 
 - `surface-panel`: card fill, hairline, 24px radius, soft shadow. `glass-panel`: 4% white fill, 20px backdrop

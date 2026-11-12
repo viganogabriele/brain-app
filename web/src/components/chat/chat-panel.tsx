@@ -1,3 +1,4 @@
+import "./chat.css";
 import { ScrollArea } from "../ui/scroll-area.tsx";
 import { X } from "lucide-react";
 import { Input } from "../ui/input.tsx";
@@ -19,7 +20,8 @@ import {
   useThreads,
   useUpdateThread,
 } from "../../lib/chat.ts";
-import { useGraph } from "../../lib/queries.ts";
+import { useGraph, useMeta } from "../../lib/queries.ts";
+import { ChatWelcome } from "./chat-welcome.tsx";
 import { Markdown } from "../markdown/markdown.tsx";
 import { ChatButton } from "./chat-button.tsx";
 import { Sheet, SheetClose, SheetContent, SheetDescription, SheetTitle } from "../ui/sheet.tsx";
@@ -59,10 +61,7 @@ const MessageRow = memo(function MessageRow({
   resolve: (target: string) => { path: string; title: string } | null;
 }) {
   return message.role === "user" ? (
-    <article
-      aria-label="Your message"
-      className="ml-auto w-fit max-w-lg space-y-2 rounded-lg border bg-muted p-3"
-    >
+    <article aria-label="Your message" data-chat-user-message>
       <p className="whitespace-pre-wrap break-words text-sm">{message.text}</p>
       {message.attachments.length > 0 && (
         <p className="break-all font-mono text-xs text-subtle-foreground">
@@ -73,7 +72,7 @@ const MessageRow = memo(function MessageRow({
   ) : (
     <article
       aria-label="Assistant message"
-      className="mr-auto max-w-full space-y-2 text-sm leading-relaxed"
+      data-chat-assistant-message
       aria-live={message.id.startsWith("stream-") ? "polite" : "off"}
     >
       <Markdown text={message.text} resolve={resolve} links="chip" />
@@ -108,6 +107,8 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
 
   const detail = useThread(selectedId);
   const graph = useGraph();
+  const meta = useMeta();
+  const disabled = meta.data?.agent.enabled === false;
   const create = useCreateThread();
   const send = useSendMessage();
   const update = useUpdateThread();
@@ -312,12 +313,15 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
   );
 
   return (
-    <section aria-label="Chat" className="flex h-full min-h-64 flex-col gap-3 p-3 md:p-4">
-      <header className="flex flex-wrap items-center justify-between gap-2 border-b pb-3">
-        <div className="min-w-0">
-          <h1 className="truncate text-base font-semibold">
-            {detail.data?.thread.title ?? "Chat"}
+    <section aria-label="Chat" data-chat-panel data-chat-route={chatRoute ? "" : undefined}>
+      <header data-chat-header>
+        <div className="min-w-0 flex-1">
+          <h1 className="truncate text-lg font-medium tracking-tight">
+            {detail.data?.thread.title || "New conversation"}
           </h1>
+          <p className="truncate text-xs text-muted-foreground">
+            Private · messages and diffs may include all vault content
+          </p>
         </div>
         <div className="flex items-center gap-1">
           {detail.data && (
@@ -333,9 +337,6 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
           {headerActions}
         </div>
       </header>
-      <p className="text-xs text-muted-foreground">
-        Private chat · messages and diffs may include all vault content.
-      </p>
       {phone ? (
         <Sheet open={listOpen} onOpenChange={setListOpen}>
           <SheetContent side="bottom" showCloseButton={false}>
@@ -364,7 +365,8 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
         }}
       >
         <ScrollArea>
-          <div className="space-y-4 py-1">
+          <div data-chat-column>
+            {!selectedId && messages.length === 0 && <ChatWelcome />}
             {selectedId && detail.isPending && <p role="status">Loading conversation…</p>}
             {detail.isError && (
               <p role="alert">
@@ -414,7 +416,7 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
       <Composer
         model={model}
         active={active}
-        pending={pending || Boolean(selectedId && !detail.data)}
+        pending={disabled || pending || Boolean(selectedId && !detail.data)}
         onSend={() => {
           void submit();
         }}

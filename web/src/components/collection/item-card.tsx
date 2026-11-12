@@ -6,7 +6,7 @@ import { Avatar } from "../ui/avatar.tsx";
 import { EditItemDialog } from "../edit/edit-item-dialog.tsx";
 import { FieldValueView } from "../fields/field-value-view.tsx";
 import { TaskCheckbox } from "../edit/task-checkbox.tsx";
-import { fieldLabel, isPeople, overviewFields } from "./presentation.ts";
+import { fieldLabel, overviewFields } from "./presentation.ts";
 
 export function ItemTitle({ item }: { item: ItemSummary }) {
   return (
@@ -34,11 +34,10 @@ export function ItemCard({
   targets?: GraphNode[];
   handle?: ReactNode;
 }) {
-  const people = isPeople(collection);
   const fields = overviewFields(collection);
 
   return (
-    <article data-item-card data-person-card={people} className="surface-panel min-w-0 p-5">
+    <article data-item-card className="surface-panel min-w-0 p-5">
       <div className="flex min-w-0 items-center gap-3">
         {handle}
         {collection.doneField && (
@@ -49,7 +48,7 @@ export function ItemCard({
             label={`Done: ${item.title}`}
           />
         )}
-        {people && (
+        {!collection.doneField && (
           <Avatar
             name={item.title}
             tone={collection.color === "white" ? "neutral" : collection.color}
@@ -84,15 +83,13 @@ export function ItemCard({
           </div>
         ))}
       </dl>
-      {people && (
-        <footer className="mt-auto flex items-center justify-between gap-3 pt-4">
-          <span className="flex items-center gap-2 text-xs text-muted-foreground">
-            <Network aria-hidden="true" className="size-3.5" />
-            {item.linkCount} {item.linkCount === 1 ? "connection" : "connections"}
-          </span>
-          <EditItemDialog item={item} collection={collection} />
-        </footer>
-      )}
+      <footer data-item-card-footer>
+        <span className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Network aria-hidden="true" className="size-3.5" />
+          {item.linkCount} {item.linkCount === 1 ? "link" : "links"}
+        </span>
+        <EditItemDialog item={item} collection={collection} />
+      </footer>
     </article>
   );
 }

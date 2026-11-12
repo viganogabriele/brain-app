@@ -1,202 +1,344 @@
-import type { Graph, GraphNode } from "@brain/shared";
-import { Link } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { ArrowRight, ArrowUpRight, Link2, Network, Users } from "lucide-react";
+import type { Collection, GraphNode } from "@brain/shared";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { ArrowUpRight, Maximize2, Minus, Plus, Search, Waypoints, X } from "lucide-react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+  type WheelEvent as ReactWheelEvent,
+} from "react";
 import "./graph.css";
-import { useGraph, useMeta } from "../../lib/queries.ts";
-import { PageHeader } from "../ui/page-header.tsx";
-import { Button } from "../ui/button.tsx";
-import { Input } from "../ui/input.tsx";
-import { Disclosure } from "../ui/disclosure.tsx";
-import { SelectField } from "../ui/select-field.tsx";
-import { isPeople } from "../collection/presentation.ts";
-import { ReadState } from "../collection/read-state.tsx";
-import { isPerson, neighbours, personConnections } from "./graph-model.ts";
 
-function ItemLink({ node }: { node: GraphNode }) {
-  return (
-    <Link className="source-link" to="/items/$" params={{ _splat: node.id }}>
-      {node.title}
-      <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0" />
-    </Link>
-  );
+import { useGraph, useMeta } from "../../lib/queries.ts";
+import { ReadState } from "../collection/read-state.tsx";
+import { Button } from "../ui/button.tsx";
+import { EmptyState } from "../ui/empty-state.tsx";
+import { Input } from "../ui/input.tsx";
+import { PageHeader } from "../ui/page-header.tsx";
+import {
+  layoutGraph,
+  linkCountsByCollection,
+  neighbours,
+  type GraphLayout,
+  type PlacedNode,
+} from "./graph-model.ts";
+
+interface View {
+  x: number;
+  y: number;
+  k: number;
 }
 
-function Connections({
+const minZoom = 0.15;
+const maxZoom = 4;
+
+function clampZoom(k: number) {
+  return Math.min(maxZoom, Math.max(minZoom, k));
+}
+
+function fit(bounds: GraphLayout["bounds"], width: number, height: number): View {
+  const k = clampZoom(Math.min(width / bounds.width, height / bounds.height, 1.6));
+
+  return {
+    k,
+    x: width / 2 - (bounds.x + bounds.width / 2) * k,
+    y: height / 2 - (bounds.y + bounds.height / 2) * k,
+  };
+}
+
+function centreOn(node: PlacedNode, width: number, height: number, k: number): View {
+  return { k, x: width / 2 - node.x * k, y: height / 2 - node.y * k };
+}
+
+function colourOf(collections: Map<string, Collection>, name: string | null) {
+  return collections.get(name ?? "")?.color ?? "white";
+}
+
+function plural(count: number, one: string, many: string) {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+function NodeButton({
   node,
-  graph,
-  contacts,
+  colour,
   onSelect,
+  detail,
 }: {
   node: GraphNode;
-  graph: Graph;
-  contacts: ReadonlySet<string>;
-  onSelect: (path: string) => void;
+  colour: string;
+  onSelect: (id: string) => void;
+  detail?: string;
 }) {
-  const adjacent = neighbours(graph, node.id);
-  const related = graph.nodes.filter((entry) => adjacent.has(entry.id));
-  const people = isPerson(node, contacts) ? personConnections(graph, node.id, contacts) : [];
-
   return (
-    <section className="relationship-focus" aria-label="Selected node">
-      <div className="section-heading">
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="person-avatar" aria-hidden="true">
-            {node.title.slice(0, 1).toUpperCase()}
-          </span>
-          <div className="min-w-0">
-            <p className="eyebrow">
-              {isPerson(node, contacts) ? "Exploring connections for" : "Linked from or to"}
-            </p>
-            <h2 className="break-words text-xl font-semibold">{node.title}</h2>
-          </div>
-        </div>
-        <Button asChild variant="outline">
-          <Link to="/items/$" params={{ _splat: node.id }}>
-            Open profile
-            <ArrowUpRight aria-hidden="true" />
-          </Link>
-        </Button>
-      </div>
-      {isPerson(node, contacts) ? (
-        <>
-          <p className="text-sm leading-relaxed text-muted-foreground">
-            {people.length
-              ? "Follow a connection below. The middle column shows the file that puts these people in the same context."
-              : "No connections recorded yet. Link this profile to a person, event, or project to start building its context."}
-          </p>
-          {people.length > 0 && (
-            <div className="space-y-4">
-              {people.map(({ person, direct, contexts }) => (
-                <article key={person.id} className="connection-card">
-                  <div className="connection-path">
-                    <span className="connection-origin">{node.title}</span>
-                    <ArrowRight
-                      aria-hidden="true"
-                      className="connection-arrow size-4 text-muted-foreground"
-                    />
-                    <div className="min-w-0 space-y-1">
-                      <p className="eyebrow">
-                        {direct ? "Direct profile reference" : "Shared context"}
-                      </p>
-                      {contexts.length ? (
-                        contexts.map((context) => <ItemLink key={context.id} node={context} />)
-                      ) : (
-                        <ItemLink node={node} />
-                      )}
-                    </div>
-                    <ArrowRight
-                      aria-hidden="true"
-                      className="connection-arrow size-4 text-muted-foreground"
-                    />
-                    <Button
-                      variant="ghost"
-                      layout="row"
-                      onClick={() => onSelect(person.id)}
-                      aria-label={`Explore ${person.title}`}
-                    >
-                      <span className="min-w-0 truncate">{person.title}</span>
-                      <Network aria-hidden="true" />
-                    </Button>
-                  </div>
-                  <p className="mt-4 border-t pt-3 text-xs leading-relaxed text-muted-foreground">
-                    {direct
-                      ? "One profile explicitly links to the other."
-                      : "These profiles are linked to the same file. This records shared context, not a confirmed personal relationship."}
-                  </p>
-                </article>
-              ))}
-            </div>
-          )}
-        </>
-      ) : (
-        <div className="space-y-3">
-          <p className="text-sm text-muted-foreground">
-            These items have a direct reference to or from this file.
-          </p>
-          {related.length === 0 && <p className="empty-state">No recorded references yet.</p>}
-        </div>
-      )}
-      <Disclosure
-        title={
-          <>
-            <Link2 aria-hidden="true" className="size-4" />
-            All direct references <span className="text-muted-foreground">{related.length}</span>
-          </>
-        }
-        defaultOpen={!isPerson(node, contacts)}
-      >
-        <ul className="divide-y">
-          {related.map((entry) => (
-            <li key={entry.id} className="flex min-w-0 items-center justify-between gap-3 py-3">
-              <ItemLink node={entry} />
-              <Button variant="ghost" size="sm" onClick={() => onSelect(entry.id)}>
-                Explore
-              </Button>
-            </li>
-          ))}
-        </ul>
-        {!related.length && <p className="text-sm text-muted-foreground">No references yet.</p>}
-      </Disclosure>
-    </section>
+    <button type="button" data-graph-node-button onClick={() => onSelect(node.id)}>
+      <span data-graph-dot data-collection-color={colour} aria-hidden="true" />
+      <span className="min-w-0 flex-1 truncate">{node.title}</span>
+      {detail && <span className="shrink-0 text-xs text-muted-foreground">{detail}</span>}
+    </button>
   );
 }
 
 export function GraphPage({ focus }: { focus?: string }) {
   const query = useGraph();
   const meta = useMeta();
-  const [scope, setScope] = useState(focus ? "all" : "people");
-  const [selected, setSelected] = useState(focus);
+  const navigate = useNavigate();
+  const [hidden, setHidden] = useState<ReadonlySet<string | null>>(new Set());
+  const [selected, setSelected] = useState<string | undefined>(focus);
+  const [hovered, setHovered] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [limit, setLimit] = useState(40);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [view, setView] = useState<View | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
 
-  const contacts = useMemo(
-    () => new Set(meta.data?.collections.filter(isPeople).map((collection) => collection.name)),
+  const gesture = useRef<{ moved: boolean; distance: number | null }>({
+    moved: false,
+    distance: null,
+  });
+
+  const touched = useRef(false);
+  const frame = useRef<number | null>(null);
+
+  const collections = useMemo(
+    () => new Map(meta.data?.collections.map((collection) => [collection.name, collection])),
     [meta.data],
   );
 
-  const nodes =
-    query.data?.nodes
-      .filter(
-        (node) =>
-          (scope === "all" || isPerson(node, contacts)) &&
-          `${node.title} ${node.slug}`.toLowerCase().includes(search.toLowerCase()),
-      )
-      .toSorted((a, b) => a.title.localeCompare(b.title)) ?? [];
+  const layout = useMemo(() => (query.data ? layoutGraph(query.data) : null), [query.data]);
+  const byId = useMemo(() => new Map(layout?.nodes.map((node) => [node.id, node])), [layout]);
 
-  const active = query.data?.nodes.find((node) => node.id === selected) ?? nodes[0];
+  const groups = useMemo(() => {
+    const counts = new Map<string | null, number>();
 
-  function select(path: string) {
-    setSelected(path);
+    for (const node of query.data?.nodes ?? [])
+      counts.set(node.collection, (counts.get(node.collection) ?? 0) + 1);
 
-    if (window.matchMedia?.("(max-width:767px)").matches)
-      requestAnimationFrame(() =>
-        document
-          .getElementById("connection-detail")
-          ?.scrollIntoView({ block: "start", behavior: "smooth" }),
-      );
+    return [
+      ...(meta.data?.collections ?? []).flatMap((collection) =>
+        counts.has(collection.name)
+          ? [
+              {
+                name: collection.name,
+                label: collection.label,
+                count: counts.get(collection.name) ?? 0,
+              },
+            ]
+          : [],
+      ),
+      ...(counts.has(null) ? [{ name: null, label: "Notes", count: counts.get(null) ?? 0 }] : []),
+    ];
+  }, [query.data, meta.data]);
+
+  const visibleNodes = layout?.nodes.filter((node) => !hidden.has(node.collection)) ?? [];
+  const visibleIds = new Set(visibleNodes.map((node) => node.id));
+
+  const visibleEdges =
+    layout?.edges.filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target)) ??
+    [];
+
+  const active = selected && visibleIds.has(selected) ? byId.get(selected) : undefined;
+  const adjacent = active && query.data ? neighbours(query.data, active.id) : new Set<string>();
+  const hoverAdjacent = hovered && query.data ? neighbours(query.data, hovered) : new Set<string>();
+
+  useEffect(() => {
+    const element = stage.current;
+
+    if (!element) return undefined;
+
+    const observer = new ResizeObserver(([entry]) => {
+      if (entry) setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+
+    observer.observe(element);
+
+    return () => {
+      observer.disconnect();
+
+      if (frame.current !== null) cancelAnimationFrame(frame.current);
+    };
+  }, [layout]);
+
+  useEffect(() => {
+    if (!layout || !size.width || !size.height || touched.current) return;
+
+    const target = focus ? byId.get(focus) : undefined;
+
+    setView(
+      target
+        ? centreOn(target, size.width, size.height, 1.2)
+        : fit(layout.bounds, size.width, size.height),
+    );
+  }, [layout, size, focus, byId]);
+
+  function stopFlight() {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
   }
 
+  function flyTo(next: View) {
+    touched.current = true;
+    stopFlight();
+
+    const from = view;
+
+    if (!from || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+      setView(next);
+
+      return;
+    }
+
+    const start = performance.now();
+
+    const step = (now: number) => {
+      const progress = Math.min(1, (now - start) / 420);
+      const eased = 1 - (1 - progress) ** 3;
+
+      setView({
+        x: from.x + (next.x - from.x) * eased,
+        y: from.y + (next.y - from.y) * eased,
+        k: from.k + (next.k - from.k) * eased,
+      });
+      frame.current = progress < 1 ? requestAnimationFrame(step) : null;
+    };
+
+    frame.current = requestAnimationFrame(step);
+  }
+
+  function select(id: string, centre = true) {
+    setSelected(id);
+    const node = byId.get(id);
+
+    if (centre && node && size.width)
+      flyTo(centreOn(node, size.width, size.height, Math.max(view?.k ?? 1, 1.1)));
+  }
+
+  function zoomed(factor: number, originX = size.width / 2, originY = size.height / 2) {
+    if (!view) return null;
+
+    const k = clampZoom(view.k * factor);
+    const ratio = k / view.k;
+
+    return { k, x: originX - (originX - view.x) * ratio, y: originY - (originY - view.y) * ratio };
+  }
+
+  function zoomNow(factor: number, originX?: number, originY?: number) {
+    const next = zoomed(factor, originX, originY);
+
+    if (!next) return;
+    touched.current = true;
+    stopFlight();
+    setView(next);
+  }
+
+  function localPoint(event: { clientX: number; clientY: number }) {
+    const rect = stage.current?.getBoundingClientRect();
+
+    return { x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) };
+  }
+
+  function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
+    if (event.button !== 0) return;
+    stopFlight();
+    event.currentTarget.setPointerCapture(event.pointerId);
+    pointers.current.set(event.pointerId, localPoint(event));
+    gesture.current = { moved: false, distance: null };
+  }
+
+  function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
+    const previous = pointers.current.get(event.pointerId);
+
+    if (!previous || !view) return;
+
+    const point = localPoint(event);
+    pointers.current.set(event.pointerId, point);
+
+    if (pointers.current.size === 2) {
+      const [a, b] = [...pointers.current.values()];
+
+      if (!a || !b) return;
+
+      const distance = Math.hypot(a.x - b.x, a.y - b.y);
+
+      if (gesture.current.distance)
+        zoomNow(distance / gesture.current.distance, (a.x + b.x) / 2, (a.y + b.y) / 2);
+
+      gesture.current = { moved: true, distance };
+
+      return;
+    }
+
+    const dx = point.x - previous.x;
+    const dy = point.y - previous.y;
+
+    if (Math.abs(dx) + Math.abs(dy) > 0) {
+      if (!gesture.current.moved && Math.hypot(dx, dy) < 2) return;
+      gesture.current.moved = true;
+      touched.current = true;
+      setView({ ...view, x: view.x + dx, y: view.y + dy });
+    }
+  }
+
+  function onPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
+    pointers.current.delete(event.pointerId);
+
+    if (pointers.current.size < 2) gesture.current.distance = null;
+
+    if (gesture.current.moved) return;
+
+    const target = event.target;
+
+    const id =
+      target instanceof Element
+        ? target.closest("[data-node-id]")?.getAttribute("data-node-id")
+        : null;
+
+    if (id) select(id, false);
+    else setSelected(undefined);
+  }
+
+  function onWheel(event: ReactWheelEvent<HTMLDivElement>) {
+    const point = localPoint(event);
+
+    zoomNow(Math.exp(-event.deltaY * 0.0015), point.x, point.y);
+  }
+
+  const needle = search.trim().toLocaleLowerCase();
+
+  const matches = needle
+    ? visibleNodes
+        .filter((node) => `${node.title} ${node.slug}`.toLocaleLowerCase().includes(needle))
+        .slice(0, 8)
+    : [];
+
+  const hubs = visibleNodes
+    .toSorted((a, b) => b.linkCount - a.linkCount)
+    .filter((node) => node.linkCount > 0)
+    .slice(0, 6);
+
+  const orphans = visibleNodes.filter((node) => node.linkCount === 0).length;
+  const counts = active && query.data ? linkCountsByCollection(query.data, active.id) : null;
+
+  const related = active
+    ? [...adjacent]
+        .flatMap((id) => byId.get(id) ?? [])
+        .toSorted((a, b) => a.title.localeCompare(b.title))
+    : [];
+
+  const showLabels = (view?.k ?? 1) >= 1.3;
+
   return (
-    <div className="page-content">
+    <div className="page-content" data-graph-page>
       <PageHeader
-        title="Relationships"
-        description="Choose a person. See who shares their context. Open the note behind each connection."
-        icon={<Network aria-hidden="true" className="size-5 text-primary" />}
+        title="Graph"
+        icon={<Waypoints aria-hidden="true" className="size-6 text-primary" />}
+        description={
+          layout
+            ? `${plural(layout.nodes.length, "page", "pages")} · ${plural(layout.edges.length, "link", "links")}`
+            : undefined
+        }
       />
-      <div className="relationship-guide">
-        <span>
-          <strong>1</strong> Choose a profile
-        </span>
-        <ArrowRight aria-hidden="true" className="size-4" />
-        <span>
-          <strong>2</strong> Follow the shared context
-        </span>
-        <ArrowRight aria-hidden="true" className="size-4" />
-        <span>
-          <strong>3</strong> Read the source
-        </span>
-      </div>
       <ReadState
         pending={query.isPending || meta.isPending}
         error={query.error ?? meta.error}
@@ -205,89 +347,315 @@ export function GraphPage({ focus }: { focus?: string }) {
           void meta.refetch();
         }}
       />
-      {query.data && (
-        <div className="relationship-layout">
-          <section className="relationship-picker" aria-label="Find connections">
-            <SelectField
-              label="Relationship scope"
-              value={scope}
-              options={[
-                { value: "people", label: "People" },
-                { value: "all", label: "All items" },
-              ]}
-              onChange={(value) => {
-                setScope(value);
-                setSelected(undefined);
-                setSearch("");
-                setLimit(40);
-              }}
-            />
-            <Input
-              type="search"
-              aria-label="Find a node"
-              placeholder={scope === "people" ? "Find a person…" : "Find an item…"}
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setLimit(40);
-              }}
-            />
-            <p className="text-xs text-muted-foreground">
-              {nodes.length} {scope === "people" ? "people" : "items"}
-            </p>
-            <div className="relationship-directory">
-              {nodes.slice(0, limit).map((node) => (
-                <button
-                  key={node.id}
-                  type="button"
-                  className="relationship-person"
-                  aria-pressed={active?.id === node.id}
-                  onClick={() => select(node.id)}
-                >
-                  <span className="person-avatar" aria-hidden="true">
-                    {node.title.slice(0, 1).toUpperCase()}
-                  </span>
-                  <span className="min-w-0 break-words text-left">{node.title}</span>
-                </button>
-              ))}
-              {nodes.length > limit && (
-                <Button variant="ghost" onClick={() => setLimit(limit + 40)}>
-                  Show more
-                </Button>
+      {layout && layout.nodes.length === 0 && (
+        <EmptyState
+          icon={Waypoints}
+          title="Nothing to map yet"
+          description="Pages appear here once the vault has Markdown files."
+        />
+      )}
+      {layout && layout.nodes.length > 0 && (
+        <>
+          <div data-graph-toolbar>
+            <div data-graph-search>
+              <Search aria-hidden="true" className="size-4 text-muted-foreground" />
+              <Input
+                type="search"
+                role="combobox"
+                aria-expanded={matches.length > 0}
+                aria-controls="graph-search-results"
+                aria-label="Find a page in the graph"
+                placeholder="Find a page…"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && matches[0]) {
+                    select(matches[0].id);
+                    setSearch("");
+                  }
+                }}
+              />
+              {matches.length > 0 && (
+                <ul id="graph-search-results" role="listbox" data-graph-results>
+                  {matches.map((node) => (
+                    <li key={node.id} role="option" aria-selected={false}>
+                      <NodeButton
+                        node={node}
+                        colour={colourOf(collections, node.collection)}
+                        detail={collections.get(node.collection ?? "")?.label ?? "Notes"}
+                        onSelect={(id) => {
+                          select(id);
+                          setSearch("");
+                        }}
+                      />
+                    </li>
+                  ))}
+                </ul>
               )}
             </div>
-          </section>
-          <div id="connection-detail" className="min-w-0">
-            {active ? (
-              <Connections
-                key={active.id}
-                node={active}
-                graph={query.data}
-                contacts={contacts}
-                onSelect={select}
-              />
-            ) : (
-              <div className="empty-state">
-                <Users aria-hidden="true" className="mx-auto mb-4 size-6" />
-                <p>{search ? "No matching profiles." : "No profiles in this collection yet."}</p>
-              </div>
-            )}
+            <div data-graph-filters role="group" aria-label="Collections">
+              {groups.map((group) => (
+                <button
+                  key={group.name ?? "notes"}
+                  type="button"
+                  data-graph-chip
+                  aria-pressed={!hidden.has(group.name)}
+                  onClick={() => {
+                    const next = new Set(hidden);
+
+                    if (next.has(group.name)) next.delete(group.name);
+                    else next.add(group.name);
+                    setHidden(next);
+                  }}
+                >
+                  <span
+                    data-graph-dot
+                    data-collection-color={colourOf(collections, group.name)}
+                    aria-hidden="true"
+                  />
+                  {group.label}
+                  <span className="tabular-nums text-muted-foreground">{group.count}</span>
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+          <div data-graph-layout>
+            <div data-graph-canvas>
+              <div
+                ref={stage}
+                data-graph-stage
+                onPointerDown={onPointerDown}
+                onPointerMove={onPointerMove}
+                onPointerUp={onPointerUp}
+                onPointerCancel={onPointerUp}
+                onWheel={onWheel}
+                onDoubleClick={(event) => {
+                  const target = event.target;
+
+                  const id =
+                    target instanceof Element
+                      ? target.closest("[data-node-id]")?.getAttribute("data-node-id")
+                      : null;
+
+                  if (id) void navigate({ to: "/items/$", params: { _splat: id } });
+                }}
+              >
+                <svg
+                  role="img"
+                  aria-label={`Graph of ${plural(visibleNodes.length, "page", "pages")} and ${plural(visibleEdges.length, "link", "links")}`}
+                  width="100%"
+                  height="100%"
+                >
+                  {view && (
+                    <g
+                      data-graph-world
+                      transform={`translate(${view.x} ${view.y}) scale(${view.k})`}
+                    >
+                      <g data-graph-edges>
+                        {visibleEdges.map((edge) => {
+                          const source = byId.get(edge.source);
+                          const target = byId.get(edge.target);
+
+                          if (!source || !target) return null;
+
+                          const lit =
+                            (active && (edge.source === active.id || edge.target === active.id)) ||
+                            (hovered && (edge.source === hovered || edge.target === hovered));
+
+                          return (
+                            <line
+                              key={`${edge.source}|${edge.target}`}
+                              x1={source.x}
+                              y1={source.y}
+                              x2={target.x}
+                              y2={target.y}
+                              data-lit={lit ? "" : undefined}
+                              data-dim={active && !lit ? "" : undefined}
+                            />
+                          );
+                        })}
+                      </g>
+                      <g data-graph-nodes>
+                        {visibleNodes.map((node) => {
+                          const focused = node.id === active?.id;
+                          const near = adjacent.has(node.id) || hoverAdjacent.has(node.id);
+                          const dim = active && !focused && !adjacent.has(node.id);
+
+                          const label =
+                            focused ||
+                            near ||
+                            node.id === hovered ||
+                            showLabels ||
+                            node.radius >= 14;
+
+                          return (
+                            <g
+                              key={node.id}
+                              data-node-id={node.id}
+                              data-focused={focused ? "" : undefined}
+                              data-dim={dim ? "" : undefined}
+                              transform={`translate(${node.x} ${node.y})`}
+                              onPointerEnter={() => setHovered(node.id)}
+                              onPointerLeave={() => setHovered(null)}
+                            >
+                              <circle
+                                r={node.radius}
+                                data-collection-color={colourOf(collections, node.collection)}
+                              />
+                              {label && (
+                                <text y={node.radius + 14} textAnchor="middle">
+                                  {node.title.length > 32
+                                    ? `${node.title.slice(0, 31)}…`
+                                    : node.title}
+                                </text>
+                              )}
+                            </g>
+                          );
+                        })}
+                      </g>
+                    </g>
+                  )}
+                </svg>
+              </div>
+              <div data-graph-zoom role="group" aria-label="Zoom">
+                <Button
+                  variant="secondary"
+                  size="icon-sm"
+                  aria-label="Zoom in"
+                  onClick={() => {
+                    const next = zoomed(1.3);
+
+                    if (next) flyTo(next);
+                  }}
+                >
+                  <Plus />
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="icon-sm"
+                  aria-label="Zoom out"
+                  onClick={() => {
+                    const next = zoomed(1 / 1.3);
+
+                    if (next) flyTo(next);
+                  }}
+                >
+                  <Minus />
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="icon-sm"
+                  aria-label="Fit graph"
+                  onClick={() => flyTo(fit(layout.bounds, size.width, size.height))}
+                >
+                  <Maximize2 />
+                </Button>
+              </div>
+              <p data-graph-hint>
+                Drag to pan · scroll or pinch to zoom · double-click opens a page
+              </p>
+            </div>
+            <aside data-graph-card aria-label="Selected node">
+              {active ? (
+                <>
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0 space-y-2">
+                      <p data-graph-card-collection>
+                        <span
+                          data-graph-dot
+                          data-collection-color={colourOf(collections, active.collection)}
+                          aria-hidden="true"
+                        />
+                        {collections.get(active.collection ?? "")?.label ?? "Notes"}
+                      </p>
+                      <h2 data-graph-card-title>{active.title}</h2>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="Clear selection"
+                      onClick={() => setSelected(undefined)}
+                    >
+                      <X />
+                    </Button>
+                  </div>
+                  <Button asChild>
+                    <Link to="/items/$" params={{ _splat: active.id }}>
+                      Open page
+                      <ArrowUpRight aria-hidden="true" />
+                    </Link>
+                  </Button>
+                  {counts && counts.size > 0 && (
+                    <dl data-graph-counts>
+                      {[...counts].map(([name, count]) => (
+                        <div key={name ?? "notes"}>
+                          <dt>
+                            <span
+                              data-graph-dot
+                              data-collection-color={colourOf(collections, name)}
+                              aria-hidden="true"
+                            />
+                            {collections.get(name ?? "")?.label ?? "Notes"}
+                          </dt>
+                          <dd className="tabular-nums">{count}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                  <div className="min-w-0 space-y-1">
+                    <h3 data-graph-card-heading>Connected pages</h3>
+                    {related.length ? (
+                      <ul data-graph-list>
+                        {related.map((node) => (
+                          <li key={node.id}>
+                            <NodeButton
+                              node={node}
+                              colour={colourOf(collections, node.collection)}
+                              onSelect={select}
+                            />
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="text-sm text-muted-foreground">
+                        No links to or from this page yet.
+                      </p>
+                    )}
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="space-y-1">
+                    <h2 data-graph-card-title>Most connected</h2>
+                    <p className="text-sm text-muted-foreground">
+                      Select a page to see what it links to.
+                      {orphans > 0 && ` ${plural(orphans, "page has", "pages have")} no links yet.`}
+                    </p>
+                  </div>
+                  {hubs.length ? (
+                    <ul data-graph-list>
+                      {hubs.map((node) => (
+                        <li key={node.id}>
+                          <NodeButton
+                            node={node}
+                            colour={colourOf(collections, node.collection)}
+                            detail={plural(node.linkCount, "link", "links")}
+                            onSelect={select}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      No links between visible pages yet.
+                    </p>
+                  )}
+                </>
+              )}
+            </aside>
+          </div>
+        </>
       )}
-      <Disclosure title="What creates a connection?">
-        <div className="max-w-prose space-y-3 px-3 text-sm leading-relaxed text-muted-foreground">
-          <p>
-            A reference such as <code>[[profile-name]]</code> links two files. A direct profile
-            reference is an explicit link between two profiles.
-          </p>
-          <p>
-            When two profiles link to, or are mentioned by, the same event, project, or note, the
-            explorer shows that file as their shared context. Click the context to read the
-            evidence. Click another person to explore their connections.
-          </p>
-        </div>
-      </Disclosure>
     </div>
   );
 }

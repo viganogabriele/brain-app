@@ -15,15 +15,25 @@ export function fieldLabel(name: string): string {
   return name.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 }
 
-export function isPeople(collection: Collection): boolean {
-  return collection.icon === "users" || collection.titleField === "name";
+/** The date field that places items on the agenda, if the collection has one. */
+export function agendaField(collection: Collection): FieldDef | undefined {
+  const calendar = collection.views.find((view) => view.type === "calendar");
+
+  return (
+    collection.fields.find(
+      (field) => calendar?.type === "calendar" && field.name === calendar.field,
+    ) ?? collection.fields.find((field) => field.type === "date" && field.agenda)
+  );
 }
 
+/** Collections with a calendar view and no done field read best as a timeline. */
 export function isEventCollection(collection: Collection): boolean {
-  return (
-    collection.icon === "calendar-days" ||
-    (!collection.doneField && collection.views.some((view) => view.type === "calendar"))
-  );
+  return !collection.doneField && collection.views.some((view) => view.type === "calendar");
+}
+
+/** A date field with `stale_after_days` marks items that need attention when it gets old. */
+export function followUpField(collection: Collection): FieldDef | undefined {
+  return collection.fields.find((field) => field.type === "date" && field.staleAfterDays !== null);
 }
 
 export function visibleFields(collection: Collection): FieldDef[] {
@@ -45,10 +55,7 @@ export function overviewFields(collection: Collection): FieldDef[] {
   const concise = candidates.filter(
     (field) =>
       field.type !== "number" &&
-      (preferred.has(field.name) ||
-        field.type === "enum" ||
-        field.type === "date" ||
-        (isPeople(collection) && ["role", "org", "company"].includes(field.name))),
+      (preferred.has(field.name) || field.type === "enum" || field.type === "date"),
   );
 
   return (concise.length ? concise : candidates)

@@ -106,7 +106,7 @@ it("keeps phone filters inline with the same search, sorting and grouping contro
   expect(await screen.findByRole("combobox", { name: "Date field" })).toBeTruthy();
 });
 
-it("limits people to Overview and Table even when a board was declared", () => {
-  const people = CollectionSchema.parse({ ...collection, titleField: "name", icon: "users" });
-  expect(supportedViews(people, items).map((view) => view.type)).toEqual(["table"]);
+it("offers the same views whatever a collection's icon or title field", () => {
+  const renamed = CollectionSchema.parse({ ...collection, titleField: "name", icon: "users" });
+  expect(supportedViews(renamed, items)).toEqual(supportedViews(collection, items));
 });

@@ -23,8 +23,8 @@ import { CollectionOverview } from "./collection-overview.tsx";
 import { CollectionTable } from "./collection-table.tsx";
 import {
   fieldLabel,
+  followUpField,
   isEventCollection,
-  isPeople,
   isPlaceholder,
   isPublication,
   visibleFields,
@@ -51,8 +51,7 @@ export function CollectionView({
   const targets = useLinkTargets();
   const [text, setText] = useState("");
   const [controlsOpen, setControlsOpen] = useState(Boolean(search.filter));
-  const [contactScope, setContactScope] = useState("all");
-  const people = isPeople(collection);
+  const [scope, setScope] = useState("all");
   const items = query.data ?? [];
   const views = supportedViews(collection, items);
 
@@ -68,22 +67,20 @@ export function CollectionView({
 
   const overview =
     search.view === "cards" ||
-    (!search.view && (people || isEventCollection(collection) || isPublication(collection)));
+    (!search.view && (isEventCollection(collection) || isPublication(collection)));
 
   const sort = search.sort ?? (selected?.type === "table" ? selected.sort : null) ?? "title";
 
-  const followUp = collection.fields.find(
-    (field) => field.type === "date" && field.staleAfterDays !== null,
-  );
+  const followUp = followUpField(collection);
 
   const summaries = visibleFields(collection).filter((field) =>
     collection.summary.includes(field.name),
   );
 
   const scoped = items.filter((item) => {
-    if (!people || contactScope === "all") return true;
+    if (scope === "all") return true;
 
-    if (contactScope === "incomplete")
+    if (scope === "incomplete")
       return summaries.some(
         (field) => !fieldText(item.fields[field.name]) || isPlaceholder(item.fields[field.name]),
       );
@@ -153,7 +150,7 @@ export function CollectionView({
             <Input
               type="search"
               aria-label="Search collection"
-              placeholder={people ? "Find a person…" : "Search this collection…"}
+              placeholder={`Search ${collection.label.toLocaleLowerCase()}…`}
               value={text}
               onChange={(event) => setText(event.target.value)}
             />
@@ -169,7 +166,7 @@ export function CollectionView({
           >
             <SlidersHorizontal aria-hidden="true" />
             Filters
-            {(search.filter || contactScope !== "all") && (
+            {(search.filter || scope !== "all") && (
               <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
             )}
           </Button>
@@ -180,81 +177,82 @@ export function CollectionView({
             data-ui="collection-secondary-controls"
             className="filter-grid"
           >
-            {people ? (
+            {(followUp || summaries.length > 0) && (
               <div className="space-y-2">
                 <p className="text-xs font-medium text-muted-foreground">Show</p>
                 <SelectField
-                  label="People filter"
-                  value={contactScope}
+                  label="Show"
+                  value={scope}
                   options={[
-                    { value: "all", label: "All contacts" },
-                    ...(followUp ? [{ value: "follow-up", label: "Due for follow-up" }] : []),
-                    { value: "incomplete", label: "Missing details" },
+                    { value: "all", label: `All ${collection.label.toLocaleLowerCase()}` },
+                    ...(followUp
+                      ? [{ value: "follow-up", label: `${fieldLabel(followUp.name)} is overdue` }]
+                      : []),
+                    ...(summaries.length
+                      ? [{ value: "incomplete", label: "Missing details" }]
+                      : []),
                   ]}
-                  onChange={setContactScope}
+                  onChange={setScope}
                 />
               </div>
-            ) : (
-              <>
-                {selected && selected.type !== "table" && !overview && (
-                  <div className="space-y-2">
-                    <p className="text-xs font-medium text-muted-foreground">
-                      {selected.type === "board" ? "Group by" : "Date field"}
-                    </p>
-                    <SelectField
-                      label={selected.type === "board" ? "Group by" : "Date field"}
-                      value={selected.type === "board" ? selected.groupBy : selected.field}
-                      options={views.flatMap((view) =>
-                        view.type === selected.type
-                          ? [
-                              {
-                                value: view.type === "board" ? view.groupBy : view.field,
-                                label: fieldLabel(
-                                  view.type === "board" ? view.groupBy : view.field,
-                                ),
-                              },
-                            ]
-                          : [],
-                      )}
-                      onChange={(value) => onSearch({ ...search, field: value })}
-                    />
-                  </div>
-                )}
-                {filterFields.length > 0 && (
-                  <div className="space-y-2">
-                    <p className="text-xs font-medium text-muted-foreground">Filter</p>
-                    <SelectField
-                      label="Filter field"
-                      value={search.filter ?? ""}
-                      options={[
-                        { value: "", label: "All items" },
-                        ...filterFields.map((field) => ({
-                          value: field.name,
-                          label: fieldLabel(field.name),
-                        })),
-                      ]}
-                      onChange={(value) =>
-                        onSearch({ ...search, filter: value || undefined, value: undefined })
-                      }
-                    />
-                  </div>
-                )}
-                {search.filter && (
-                  <div className="space-y-2">
-                    <p className="text-xs font-medium text-muted-foreground">Value</p>
-                    <SelectField
-                      label="Filter value"
-                      value={search.value ?? ""}
-                      options={[
-                        { value: "", label: "Any value" },
-                        ...values.map((value) => ({ value, label: value })),
-                      ]}
-                      onChange={(value) => onSearch({ ...search, value: value || undefined })}
-                    />
-                  </div>
-                )}
-              </>
             )}
+            <>
+              {selected && selected.type !== "table" && !overview && (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    {selected.type === "board" ? "Group by" : "Date field"}
+                  </p>
+                  <SelectField
+                    label={selected.type === "board" ? "Group by" : "Date field"}
+                    value={selected.type === "board" ? selected.groupBy : selected.field}
+                    options={views.flatMap((view) =>
+                      view.type === selected.type
+                        ? [
+                            {
+                              value: view.type === "board" ? view.groupBy : view.field,
+                              label: fieldLabel(view.type === "board" ? view.groupBy : view.field),
+                            },
+                          ]
+                        : [],
+                    )}
+                    onChange={(value) => onSearch({ ...search, field: value })}
+                  />
+                </div>
+              )}
+              {filterFields.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">Filter</p>
+                  <SelectField
+                    label="Filter field"
+                    value={search.filter ?? ""}
+                    options={[
+                      { value: "", label: "All items" },
+                      ...filterFields.map((field) => ({
+                        value: field.name,
+                        label: fieldLabel(field.name),
+                      })),
+                    ]}
+                    onChange={(value) =>
+                      onSearch({ ...search, filter: value || undefined, value: undefined })
+                    }
+                  />
+                </div>
+              )}
+              {search.filter && (
+                <div className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">Value</p>
+                  <SelectField
+                    label="Filter value"
+                    value={search.value ?? ""}
+                    options={[
+                      { value: "", label: "Any value" },
+                      ...values.map((value) => ({ value, label: value })),
+                    ]}
+                    onChange={(value) => onSearch({ ...search, value: value || undefined })}
+                  />
+                </div>
+              )}
+            </>
             <div className="space-y-2">
               <p className="text-xs font-medium text-muted-foreground">Sort</p>
               <SelectField
@@ -277,12 +275,12 @@ export function CollectionView({
                 onChange={(value) => onSearch({ ...search, sort: value })}
               />
             </div>
-            {(search.filter || contactScope !== "all") && (
+            {(search.filter || scope !== "all") && (
               <Button
                 type="button"
                 variant="ghost"
                 onClick={() => {
-                  setContactScope("all");
+                  setScope("all");
                   onSearch({ ...search, filter: undefined, value: undefined });
                 }}
               >
@@ -292,11 +290,6 @@ export function CollectionView({
           </div>
         )}
       </div>
-      {people && (
-        <p className="text-xs text-muted-foreground">
-          Open a profile to read its notes. Use Edit to update all details together.
-        </p>
-      )}
       <ReadState pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
       {query.data && !filtered.length && (
         <EmptyState

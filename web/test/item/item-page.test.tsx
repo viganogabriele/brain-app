@@ -225,8 +225,7 @@ describe("item page", () => {
     const properties = screen.getByRole("region", { name: "Properties" });
     expect(
       within(properties).getByRole("button", { name: "Properties" }).getAttribute("aria-expanded"),
-    ).toBe("false");
-    fireEvent.click(within(properties).getByText("Properties"));
+    ).toBe("true");
     await waitFor(() =>
       expect([...properties.querySelectorAll("dt")].map((node) => node.textContent)).toEqual([
         "Category",

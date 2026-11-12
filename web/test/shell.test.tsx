@@ -211,7 +211,7 @@ describe("application shell", () => {
         params: { _splat: "reading/books/the-quiet-garden.md" },
       });
     });
-    await screen.findByRole("heading", { name: "Item" });
+    await screen.findByRole("heading", { name: /Not found or private|Could not load this item/ });
     fireEvent.click(screen.getByRole("button", { name: "Back" }));
     await screen.findByRole("heading", { name: "Browse" });
   });
@@ -225,9 +225,7 @@ describe("application shell", () => {
       await act(async () => {
         await router.navigate({ to: `/${name.toLowerCase()}` });
       });
-      expect(
-        await screen.findByRole("heading", { name: name === "Graph" ? "Relationships" : name }),
-      ).toBeTruthy();
+      expect(await screen.findByRole("heading", { name })).toBeTruthy();
     }
 
     await act(async () => {

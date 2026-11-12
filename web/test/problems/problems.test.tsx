@@ -90,14 +90,14 @@ describe("Problems", () => {
     expect(within(file).getByRole("link").getAttribute("href")).toBe(
       "/items/reading/books/the-quiet-garden.md",
     );
-    expect(within(file).getByText("Line 2 Field: rating")).toBeTruthy();
+    expect(within(file).getByText("Line 2 · Field: rating")).toBeTruthy();
     expect(
       within(screen.getByRole("region", { name: "Other" })).getByText("Check failed"),
     ).toBeTruthy();
   });
   it("filters by kind and shows counts", async () => {
     setup();
-    fireEvent.click(await screen.findByRole("button", { name: "frontmatter 1" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Frontmatter 1" }));
     expect(screen.queryByText("Missing target")).toBeNull();
     expect(screen.queryByRole("region", { name: "Other" })).toBeNull();
     expect(screen.getByText("Header needs repair")).toBeTruthy();

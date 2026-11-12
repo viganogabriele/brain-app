@@ -21,10 +21,12 @@ const CodeEditor = lazy(() => import("./code-editor.tsx"));
 export function SourceEditor({
   item,
   children,
+  label,
   resolve = () => null,
 }: {
   item: { path: string; hash: string; source: string | null; readonly: boolean };
   children?: ReactNode;
+  label?: ReactNode;
   resolve?: MarkdownProps["resolve"];
 }) {
   const client = useQueryClient();
@@ -62,7 +64,8 @@ export function SourceEditor({
 
   return (
     <div className="min-w-0 space-y-5" data-source-editor>
-      <div className="flex flex-wrap items-center justify-end gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0 text-sm font-medium text-subtle-foreground">{label}</div>
         {open ? (
           <div className="flex gap-2">
             <Button variant="ghost" disabled={write.isPending} onClick={close}>

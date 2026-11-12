@@ -103,14 +103,14 @@
   font-weight: 500;
   line-height: 1.5;
 }
-[data-today-person-row] {
+[data-today-stale-row] {
   display: grid;
   grid-template-columns: 40px minmax(0, 1fr) auto;
   padding: 10px 0;
   column-gap: 12px;
   row-gap: 10px;
 }
-[data-today-person-name] {
+[data-today-stale-name] {
   display: block;
   min-height: 44px;
   padding-block: 11px;
@@ -119,7 +119,7 @@
   white-space: nowrap;
   font-weight: 500;
 }
-[data-today-person-name]:hover {
+[data-today-stale-name]:hover {
   color: var(--primary);
 }
 [data-today-review-link] {
@@ -169,10 +169,10 @@
   }
 }
 @container (width < 440px) {
-  [data-today-person-row] {
+  [data-today-stale-row] {
     grid-template-columns: 40px minmax(0, 1fr);
   }
-  [data-today-person-row] > button {
+  [data-today-stale-row] > button {
     grid-column: 2;
     justify-self: start;
   }

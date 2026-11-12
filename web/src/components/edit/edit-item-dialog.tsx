@@ -4,7 +4,7 @@ import { IconBadge } from "../ui/icon-badge.tsx";
 import { Pencil } from "lucide-react";
 import { useState, type FormEvent } from "react";
 import { useSetFields } from "../../lib/ops.ts";
-import { fieldLabel, isPeople, visibleFields } from "../collection/presentation.ts";
+import { fieldLabel, visibleFields } from "../collection/presentation.ts";
 import { Button } from "../ui/button.tsx";
 import {
   Dialog,
@@ -126,7 +126,7 @@ export function EditItemDialog({
   collection: Collection;
 }) {
   const [open, setOpen] = useState(false);
-  const label = isPeople(collection) ? "Edit person" : "Edit details";
+  const label = "Edit details";
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

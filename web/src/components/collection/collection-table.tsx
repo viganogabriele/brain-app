@@ -10,7 +10,7 @@ import { Button } from "../ui/button.tsx";
 import { EditItemDialog } from "../edit/edit-item-dialog.tsx";
 import { ItemCard, ItemTitle } from "./item-card.tsx";
 import { TaskCheckbox } from "../edit/task-checkbox.tsx";
-import { fieldLabel, isPeople, overviewFields, visibleFields } from "./presentation.ts";
+import { fieldLabel, overviewFields, visibleFields } from "./presentation.ts";
 import "./collection.css";
 
 export function CollectionTable({
@@ -30,7 +30,7 @@ export function CollectionTable({
 }) {
   const [allFields, setAllFields] = useState(false);
   const [limit, setLimit] = useState(25);
-  const people = isPeople(collection);
+  const monogram = !collection.doneField;
 
   const all = visibleFields(collection).filter(
     (field) => field.name !== collection.titleField && field.name !== collection.doneField,
@@ -93,11 +93,9 @@ export function CollectionTable({
                   </button>
                 </TableHead>
               ))}
-              {people && (
-                <TableHead data-column-role="actions">
-                  <span className="sr-only">Actions</span>
-                </TableHead>
-              )}
+              <TableHead data-column-role="actions">
+                <span className="sr-only">Actions</span>
+              </TableHead>
             </TableRow>
           </thead>
           <TableBody>
@@ -115,7 +113,7 @@ export function CollectionTable({
                 )}
                 <TableCell data-column-role="title">
                   <div className="flex min-w-0 items-center gap-3">
-                    {people && (
+                    {monogram && (
                       <Avatar
                         name={item.title}
                         tone={collection.color === "white" ? "neutral" : collection.color}
@@ -149,11 +147,9 @@ export function CollectionTable({
                     )}
                   </TableCell>
                 ))}
-                {people && (
-                  <TableCell data-column-role="actions">
-                    <EditItemDialog item={item} collection={collection} />
-                  </TableCell>
-                )}
+                <TableCell data-column-role="actions">
+                  <EditItemDialog item={item} collection={collection} />
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>

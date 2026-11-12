@@ -94,11 +94,11 @@ it("separates app tasks from upcoming events, opens message drafts and exposes r
   expect(within(events).getByRole("heading", { name: "Tomorrow" })).toBeTruthy();
   expect(within(events).getByRole("link", { name: /Alpha/ })).toBeTruthy();
   expect(screen.queryByText("Legacy task date")).toBeNull();
-  const stale = screen.getByRole("region", { name: "Reconnect" });
-  expect(within(stale).getByText("Last connected 4 months ago")).toBeTruthy();
-  fireEvent.click(within(stale).getByRole("button", { name: "Draft message" }));
+  const stale = screen.getByRole("region", { name: "Getting stale" });
+  expect(within(stale).getByText("When 4 months ago")).toBeTruthy();
+  fireEvent.click(within(stale).getByRole("button", { name: "Ask about Alpha" }));
   expect(screen.getByRole("textbox", { name: "Draft" }).textContent).toBe(
-    "Draft a message to [[alpha]]",
+    "[[alpha]] is getting stale (When: 2026-06-20). What should I do next?",
   );
   expect(screen.getByRole("list", { name: "Attachments" }).textContent).toBe(first.path);
   const activity = screen.getByRole("region", { name: "Workspace activity" });

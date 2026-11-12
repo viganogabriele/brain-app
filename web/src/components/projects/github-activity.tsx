@@ -8,7 +8,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "../ui/dialog.tsx";
 import { GithubActivitySchema, githubRepository, type ItemDetail } from "@brain/shared";
 import { useQuery } from "@tanstack/react-query";
@@ -18,8 +17,15 @@ import { usePrivateMode } from "../../lib/private-mode.tsx";
 import { Button } from "../ui/button.tsx";
 import { ReadState } from "../collection/read-state.tsx";
 
-function LinkRepository({ item }: { item: ItemDetail }) {
-  const [open, setOpen] = useState(false);
+export function LinkRepositoryDialog({
+  item,
+  open,
+  onOpenChange,
+}: {
+  item: ItemDetail;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
   const [baseHash, setBaseHash] = useState(item.hash);
@@ -37,85 +43,67 @@ function LinkRepository({ item }: { item: ItemDetail }) {
 
     write.mutate(
       { path: item.path, baseHash, fields: { github: repository.url } },
-      { onSuccess: () => setOpen(false) },
+      { onSuccess: () => onOpenChange(false) },
     );
   }
 
   return (
-    <div className="flex flex-wrap gap-3">
-      <Dialog
-        open={open}
-        onOpenChange={(next) => {
-          setOpen(next);
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        onOpenChange(next);
 
-          if (next) {
-            setBaseHash(item.hash);
-            setUrl("");
-            setError("");
-            write.reset();
-          }
-        }}
-      >
-        <DialogTrigger asChild>
-          <Button variant="outline" disabled={item.readonly}>
-            Link GitHub repository
-          </Button>
-        </DialogTrigger>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>GitHub repository</DialogTitle>
-            <DialogDescription>The repository URL is saved in this file.</DialogDescription>
-          </DialogHeader>
-          <form onSubmit={submit} className="space-y-5">
-            <Input
-              autoFocus
-              aria-label="Repository URL"
-              placeholder="https://github.com/owner/repository"
-              value={url}
-              onChange={(event) => setUrl(event.target.value)}
-            />
-            {(error || write.error) && (
-              <p role="alert" className="text-sm text-destructive">
-                {error || write.error?.message}
-              </p>
-            )}
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setOpen(false)}
-                disabled={write.isPending}
+        if (next) {
+          setBaseHash(item.hash);
+          setUrl("");
+          setError("");
+          write.reset();
+        }
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Link a GitHub repository</DialogTitle>
+          <DialogDescription>
+            The URL is saved in this file’s <code>github</code> field. Open pull requests and issues
+            then appear on this page.
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={submit} className="space-y-5">
+          <Input
+            autoFocus
+            aria-label="Repository URL"
+            placeholder="https://github.com/owner/repository"
+            value={url}
+            onChange={(event) => setUrl(event.target.value)}
+          />
+          {(error || write.error) && (
+            <p role="alert" className="text-sm text-destructive">
+              {error || write.error?.message}
+            </p>
+          )}
+          <DialogFooter>
+            <Button asChild variant="ghost">
+              <a
+                href={`https://github.com/search?type=repositories&q=${encodeURIComponent(item.title)}`}
+                target="_blank"
+                rel="noreferrer"
               >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={write.isPending || !url.trim()}>
-                Save repository
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
-      <Button asChild variant="ghost">
-        <a
-          href={`https://github.com/search?type=repositories&q=${encodeURIComponent(item.title)}`}
-          target="_blank"
-          rel="noreferrer"
-        >
-          Find on GitHub
-          <ArrowUpRight aria-hidden="true" />
-        </a>
-      </Button>
-    </div>
+                Search GitHub
+                <ArrowUpRight aria-hidden="true" />
+              </a>
+            </Button>
+            <Button type="submit" disabled={write.isPending || !url.trim()}>
+              {write.isPending ? "Saving…" : "Save repository"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 
-export function GithubActivity({
-  item,
-  allowConnect = false,
-}: {
-  item: ItemDetail;
-  allowConnect?: boolean;
-}) {
+export function GithubActivity({ item }: { item: ItemDetail }) {
   const repository = githubRepository(item);
   const api = useApiClient();
   const { isPrivate } = usePrivateMode();
@@ -128,10 +116,10 @@ export function GithubActivity({
     retry: false,
   });
 
-  if (!repository) return allowConnect ? <LinkRepository item={item} /> : null;
+  if (!repository) return null;
 
   return (
-    <section className="space-y-4 rounded-lg border p-5" aria-label="GitHub activity">
+    <section className="surface-panel space-y-4 p-6" aria-label="GitHub activity">
       <div className="section-heading">
         <a
           href={repository.url}

@@ -57,11 +57,11 @@ test("edits all contact details in one save and keeps overview cards uniform", a
   request,
 }, testInfo) => {
   await page.goto("/c/contacts");
-  await expect(page.getByRole("button", { name: "Overview", exact: true })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "Table", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await expect(page.getByRole("button", { name: "Board", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
   await expect(page.locator("article")).toHaveCount(5);
 
   const sizes = await page.locator("article").evaluateAll((cards) =>
@@ -76,8 +76,8 @@ test("edits all contact details in one save and keeps overview cards uniform", a
 
   if (testInfo.project.name === "desktop")
     await page.getByRole("button", { name: "Table", exact: true }).click();
-  await page.getByRole("button", { name: "Edit person: Marta Quiroga", exact: true }).click();
-  const dialog = page.getByRole("dialog", { name: "Edit person" });
+  await page.getByRole("button", { name: "Edit details: Marta Quiroga", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit details" });
   await dialog
     .getByRole("textbox", { name: "role", exact: true })
     .fill(`Designer · ${testInfo.project.name}`);
@@ -104,7 +104,7 @@ test("edits all contact details in one save and keeps overview cards uniform", a
     role: `Designer · ${testInfo.project.name}`,
     company: `Studio · ${testInfo.project.name}`,
   });
-  await page.getByRole("button", { name: "Edit person: Marta Quiroga", exact: true }).click();
+  await page.getByRole("button", { name: "Edit details: Marta Quiroga", exact: true }).click();
   await dialog.getByRole("textbox", { name: "role", exact: true }).fill("Discarded role");
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(
@@ -155,19 +155,22 @@ test("creates, edits and completes an internal task without changing the Markdow
   expect(vaultState()).toEqual(before);
 });
 
-test("explains each person connection through a navigable source", async ({ page }) => {
+test("focuses a page in the graph, follows its links and opens it", async ({ page }) => {
   await page.goto("/graph?focus=contacts/marta-quiroga.md");
-  const selected = page.getByRole("region", { name: "Selected node" });
+  const selected = page.getByRole("complementary", { name: "Selected node" });
   await expect(selected.getByRole("heading", { name: "Marta Quiroga" })).toBeVisible();
-  await expect(selected.getByText("Shared context", { exact: true }).first()).toBeVisible();
-  const explore = selected.getByRole("button", { name: /^Explore .+/ }).first();
-  const name = (await explore.getAttribute("aria-label"))?.replace("Explore ", "");
-  await explore.click();
+  const connected = selected.getByRole("list").last().getByRole("button").first();
+  const name = (await connected.textContent())?.trim() ?? "";
+  await connected.click();
   await expect(selected.getByRole("heading", { name, exact: true })).toBeVisible();
-  const source = selected.locator(".connection-card").first().getByRole("link").first();
-  const href = await source.getAttribute("href");
-  await source.click();
-  await expect(page).toHaveURL(new RegExp(href ?? "missing-source"));
+  await page.getByRole("button", { name: "Contacts 5" }).click();
+  await expect(page.getByRole("button", { name: "Contacts 5" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await selected.getByRole("link", { name: "Open page" }).click();
+  await expect(page).toHaveURL(/\/items\//);
+  await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
 });
 
 test("keeps main views and custom controls within narrow and wide screens", async ({
@@ -205,8 +208,8 @@ test("keeps main views and custom controls within narrow and wide screens", asyn
     }
 
     await page.goto("/c/contacts");
-    await page.getByRole("button", { name: "Edit person: Marta Quiroga", exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: "Edit person" });
+    await page.getByRole("button", { name: "Edit details: Marta Quiroga", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Edit details" });
     expect(
       await dialog.evaluate((node) => node.scrollWidth - node.clientWidth),
     ).toBeLessThanOrEqual(1);

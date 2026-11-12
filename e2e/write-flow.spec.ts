@@ -102,7 +102,9 @@ test("inline properties require activation, cancel without writing and undo a sa
   await expect(page.getByRole("textbox", { name: "title", exact: true })).toHaveCount(0);
   expect(count()).toBe(initial + 1);
 
-  await page.getByText("Properties", { exact: true }).click();
+  const properties = page.getByRole("button", { name: "Properties", exact: true });
+
+  if ((await properties.getAttribute("aria-expanded")) === "false") await properties.click();
   await page.getByRole("button", { name: "Edit title", exact: true }).click();
   const input = page.getByRole("textbox", { name: "title", exact: true });
   await expect(input).toBeFocused();

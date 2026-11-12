@@ -1,3 +1,12 @@
+import {
+  forceCollide,
+  forceLink,
+  forceManyBody,
+  forceSimulation,
+  forceX,
+  forceY,
+  type SimulationNodeDatum,
+} from "d3-force";
 import type { Graph, GraphNode } from "@brain/shared";
 
 export function filterGraph(
@@ -53,54 +62,95 @@ export function findFocus(graph: Graph, path?: string): GraphNode | undefined {
   return graph.nodes.find((node) => node.id === path);
 }
 
-export function isPerson(node: GraphNode, contactCollections: ReadonlySet<string>): boolean {
-  return node.collection !== null && contactCollections.has(node.collection);
+export interface PlacedNode extends GraphNode {
+  x: number;
+  y: number;
+  radius: number;
 }
 
-/** A shared file is context, not evidence of a personal relationship. */
-export function personConnections(
-  graph: Graph,
-  path: string,
-  contactCollections: ReadonlySet<string>,
-) {
-  const adjacency = new Map<string, Set<string>>();
+type SimulationNode = GraphNode & SimulationNodeDatum & { radius: number };
+
+export interface GraphLayout {
+  nodes: PlacedNode[];
+  edges: { source: string; target: string }[];
+  bounds: { x: number; y: number; width: number; height: number };
+}
+
+export function nodeRadius(linkCount: number): number {
+  return Math.min(22, 5 + Math.sqrt(linkCount) * 3);
+}
+
+/** Undirected, de-duplicated edges between nodes that exist. */
+export function uniqueEdges(graph: Graph): { source: string; target: string }[] {
+  const ids = new Set(graph.nodes.map((node) => node.id));
+  const seen = new Set<string>();
+  const result: { source: string; target: string }[] = [];
 
   for (const edge of graph.edges) {
-    for (const [from, to] of [
-      [edge.source, edge.target],
-      [edge.target, edge.source],
-    ]) {
-      if (!from || !to) continue;
-      const set = adjacency.get(from) ?? new Set<string>();
-      set.add(to);
-      adjacency.set(from, set);
-    }
+    if (edge.source === edge.target || !ids.has(edge.source) || !ids.has(edge.target)) continue;
+    const key = [edge.source, edge.target].toSorted().join("\0");
+
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push({ source: edge.source, target: edge.target });
   }
 
-  const adjacent = adjacency.get(path) ?? new Set<string>();
-  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
-  const result: { person: GraphNode; direct: boolean; contexts: GraphNode[] }[] = [];
+  return result;
+}
 
-  for (const person of graph.nodes) {
-    if (person.id === path || !isPerson(person, contactCollections)) continue;
-    const contexts: GraphNode[] = [];
+/** A settled force-directed layout. Deterministic for the same graph. */
+export function layoutGraph(graph: Graph): GraphLayout {
+  const edges = uniqueEdges(graph);
 
-    for (const id of adjacency.get(person.id) ?? []) {
-      const context = byId.get(id);
+  const nodes: SimulationNode[] = graph.nodes.map((node) => ({
+    ...node,
+    radius: nodeRadius(node.linkCount),
+  }));
 
-      if (adjacent.has(id) && context && !isPerson(context, contactCollections))
-        contexts.push(context);
-    }
+  const links = edges.map((edge) => ({ ...edge }));
 
-    const direct = adjacent.has(person.id);
+  const simulation = forceSimulation(nodes)
+    .force(
+      "link",
+      forceLink<SimulationNode, { source: string; target: string }>(links)
+        .id((node) => node.id)
+        .distance(70)
+        .strength(0.35),
+    )
+    .force("charge", forceManyBody().strength(-160).distanceMax(600))
+    .force(
+      "collide",
+      forceCollide<SimulationNode>((node) => node.radius + 6),
+    )
+    .force("x", forceX(0).strength(0.06))
+    .force("y", forceY(0).strength(0.06))
+    .stop();
 
-    if (direct || contexts.length) result.push({ person, direct, contexts });
-  }
+  simulation.tick(300);
 
-  return result.toSorted(
-    (a, b) =>
-      Number(b.direct) - Number(a.direct) ||
-      b.contexts.length - a.contexts.length ||
-      a.person.title.localeCompare(b.person.title),
-  );
+  const placed = nodes.map((node) => ({
+    id: node.id,
+    slug: node.slug,
+    title: node.title,
+    collection: node.collection,
+    linkCount: node.linkCount,
+    tags: node.tags,
+    radius: node.radius,
+    x: node.x ?? 0,
+    y: node.y ?? 0,
+  }));
+
+  const pad = 48;
+  const xs = placed.map((node) => node.x);
+  const ys = placed.map((node) => node.y);
+  const minX = Math.min(0, ...xs) - pad;
+  const minY = Math.min(0, ...ys) - pad;
+  const maxX = Math.max(0, ...xs) + pad;
+  const maxY = Math.max(0, ...ys) + pad;
+
+  return {
+    nodes: placed,
+    edges,
+    bounds: { x: minX, y: minY, width: maxX - minX, height: maxY - minY },
+  };
 }
