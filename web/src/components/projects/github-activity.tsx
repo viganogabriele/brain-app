@@ -26,9 +26,20 @@ export function LinkRepositoryDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent>
+        <RepositoryForm item={item} onSaved={() => onOpenChange(false)} />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+// DialogContent mounts the form on every open, capturing the current file version.
+function RepositoryForm({ item, onSaved }: { item: ItemDetail; onSaved: () => void }) {
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
-  const [baseHash, setBaseHash] = useState(item.hash);
+  const [baseHash] = useState(item.hash);
   const write = useSetFields();
 
   function submit(event: FormEvent) {
@@ -43,63 +54,49 @@ export function LinkRepositoryDialog({
 
     write.mutate(
       { path: item.path, baseHash, fields: { github: repository.url } },
-      { onSuccess: () => onOpenChange(false) },
+      { onSuccess: () => onSaved() },
     );
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        onOpenChange(next);
-
-        if (next) {
-          setBaseHash(item.hash);
-          setUrl("");
-          setError("");
-          write.reset();
-        }
-      }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>Link a GitHub repository</DialogTitle>
-          <DialogDescription>
-            The URL is saved in this file’s <code>github</code> field. Open pull requests and issues
-            then appear on this page.
-          </DialogDescription>
-        </DialogHeader>
-        <form onSubmit={submit} className="space-y-5">
-          <Input
-            autoFocus
-            aria-label="Repository URL"
-            placeholder="https://github.com/owner/repository"
-            value={url}
-            onChange={(event) => setUrl(event.target.value)}
-          />
-          {(error || write.error) && (
-            <p role="alert" className="text-sm text-destructive">
-              {error || write.error?.message}
-            </p>
-          )}
-          <DialogFooter>
-            <Button asChild variant="ghost">
-              <a
-                href={`https://github.com/search?type=repositories&q=${encodeURIComponent(item.title)}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Search GitHub
-                <ArrowUpRight aria-hidden="true" />
-              </a>
-            </Button>
-            <Button type="submit" disabled={write.isPending || !url.trim()}>
-              {write.isPending ? "Saving…" : "Save repository"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+    <>
+      <DialogHeader>
+        <DialogTitle>Link a GitHub repository</DialogTitle>
+        <DialogDescription>
+          The URL is saved in this file’s <code>github</code> field. Open pull requests and issues
+          then appear on this page.
+        </DialogDescription>
+      </DialogHeader>
+      <form onSubmit={submit} className="space-y-5">
+        <Input
+          autoFocus
+          aria-label="Repository URL"
+          placeholder="https://github.com/owner/repository"
+          value={url}
+          onChange={(event) => setUrl(event.target.value)}
+        />
+        {(error || write.error) && (
+          <p role="alert" className="text-sm text-destructive">
+            {error || write.error?.message}
+          </p>
+        )}
+        <DialogFooter>
+          <Button asChild variant="ghost">
+            <a
+              href={`https://github.com/search?type=repositories&q=${encodeURIComponent(item.title)}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Search GitHub
+              <ArrowUpRight aria-hidden="true" />
+            </a>
+          </Button>
+          <Button type="submit" disabled={write.isPending || !url.trim()}>
+            {write.isPending ? "Saving…" : "Save repository"}
+          </Button>
+        </DialogFooter>
+      </form>
+    </>
   );
 }
 

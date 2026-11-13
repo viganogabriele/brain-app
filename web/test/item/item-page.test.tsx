@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { ItemDetailSchema, type FieldDef } from "@brain/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import {
@@ -6,13 +7,13 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { ItemPage } from "../../src/components/item/item-page.tsx";
 import { ChatDockProvider, useChatDock } from "../../src/lib/chat-dock.tsx";
 import { PrivateModeProvider, usePrivateMode } from "../../src/lib/private-mode.tsx";
-import { ApiProvider } from "../../src/lib/queries.ts";
+import { ApiProvider, queryKeys } from "../../src/lib/queries.ts";
 import { Toaster } from "../../src/components/ui/sonner.tsx";
 import { mediaAt, metaFixture } from "../fixtures.ts";
 
@@ -209,6 +210,13 @@ function setup(
   return { ...view, router, client };
 }
 
+async function openRepository() {
+  fireEvent.keyDown(screen.getByRole("button", { name: "More actions" }), { key: "Enter" });
+  fireEvent.click(await screen.findByRole("menuitem", { name: "Link GitHub repository" }));
+
+  return screen.findByRole("textbox", { name: "Repository URL" });
+}
+
 beforeEach(() => {
   vi.stubGlobal("matchMedia", mediaAt(1280));
 });
@@ -306,6 +314,49 @@ describe("item page", () => {
     expect(screen.getByLabelText("Chat draft").textContent).toBe("");
     expect(screen.getByLabelText("Chat attachments").textContent).toBe(item.path);
     expect(screen.getByLabelText("Chat open").textContent).toBe("true");
+  });
+
+  it("opens repository linking with the latest hash and resets the form on reopening", async () => {
+    const fetcher = vi.fn<typeof fetch>(async (input) => {
+      if (input === "/api/meta") return Response.json(meta);
+
+      if (input === "/api/ops/set-fields")
+        return Response.json(
+          { error: { code: "conflict", message: "Changed elsewhere" } },
+          { status: 409 },
+        );
+
+      return Response.json({ ...item, readonly: false });
+    });
+
+    const { client } = setup(fetcher);
+    await screen.findByRole("heading", { name: item.title });
+    act(() => {
+      client.setQueryData(queryKeys.item(item.path, false), {
+        ...item,
+        readonly: false,
+        hash: "latest",
+      });
+    });
+
+    fireEvent.change(await openRepository(), {
+      target: { value: "https://github.com/owner/repo" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save repository" }));
+    await waitFor(() =>
+      expect(fetcher.mock.calls.some(([input]) => input === "/api/ops/set-fields")).toBe(true),
+    );
+    const write = fetcher.mock.calls.find(([input]) => input === "/api/ops/set-fields");
+    expect(JSON.parse(z.string().parse(write?.[1]?.body))).toMatchObject({
+      baseHash: "latest",
+      path: item.path,
+    });
+    await screen.findByRole("alert");
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    const url = await openRepository();
+    expect(url.getAttribute("value")).toBe("");
+    expect(within(screen.getByRole("dialog")).queryByRole("alert")).toBeNull();
   });
 
   it("switches to chat on the phone", async () => {

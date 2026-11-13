@@ -42,9 +42,12 @@ export function visibleFields(collection: Collection): FieldDef[] {
   );
 }
 
-export function overviewFields(collection: Collection): FieldDef[] {
+export function overviewFields(collection: Collection, omitField?: string): FieldDef[] {
   const candidates = visibleFields(collection).filter(
-    (field) => field.name !== collection.titleField && field.name !== collection.doneField,
+    (field) =>
+      field.name !== collection.titleField &&
+      field.name !== collection.doneField &&
+      field.name !== omitField,
   );
 
   const preferred = new Set(collection.summary);

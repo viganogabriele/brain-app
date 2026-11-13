@@ -55,15 +55,8 @@ export function CollectionOverview({
               <div className="flex min-w-0 flex-1">
                 <ItemCard
                   item={item}
-                  collection={
-                    events && dateField
-                      ? {
-                          ...collection,
-                          summary: collection.summary.filter((name) => name !== dateField),
-                          fields: collection.fields.filter((field) => field.name !== dateField),
-                        }
-                      : collection
-                  }
+                  collection={collection}
+                  omitField={events ? dateField : undefined}
                   today={today}
                   targets={targets}
                 />

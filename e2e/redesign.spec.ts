@@ -173,6 +173,41 @@ test("focuses a page in the graph, follows its links and opens it", async ({ pag
   await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
 });
 
+test("selects graph nodes directly, cancels gestures and opens a node by double-click", async ({
+  page,
+}, testInfo) => {
+  await page.goto("/graph?focus=contacts/marta-quiroga.md");
+  const selected = page.getByRole("complementary", { name: "Selected node" });
+  const node = page.locator('[data-node-id="contacts/marta-quiroga.md"] circle');
+  await expect(node).toBeVisible();
+  await page.getByRole("button", { name: "Clear selection" }).click();
+
+  if (testInfo.project.name === "phone") await node.tap();
+  else await node.click();
+  await expect(selected.getByRole("heading", { name: "Marta Quiroga" })).toBeVisible();
+
+  const stage = page.locator("[data-graph-stage]");
+  await stage.dispatchEvent("pointerdown", { pointerId: 42, button: 0 });
+  await stage.dispatchEvent("pointercancel", { pointerId: 42 });
+  await expect(selected.getByRole("heading", { name: "Marta Quiroga" })).toBeVisible();
+
+  const cancelled = await stage.evaluate((element) => {
+    const event = Object.assign(new Event("wheel", { bubbles: true, cancelable: true }), {
+      deltaY: 100,
+      clientX: 0,
+      clientY: 0,
+    });
+
+    element.dispatchEvent(event);
+
+    return event.defaultPrevented;
+  });
+
+  expect(cancelled).toBe(true);
+  await node.dblclick();
+  await expect(page).toHaveURL(/\/items\/contacts\/marta-quiroga.md$/);
+});
+
 test("keeps main views and custom controls within narrow and wide screens", async ({
   page,
 }, testInfo) => {

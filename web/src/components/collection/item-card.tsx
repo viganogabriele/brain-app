@@ -27,14 +27,16 @@ export function ItemCard({
   today,
   targets,
   handle,
+  omitField,
 }: {
   item: ItemSummary;
   collection: Collection;
   today: string;
   targets?: GraphNode[];
   handle?: ReactNode;
+  omitField?: string;
 }) {
-  const fields = overviewFields(collection);
+  const fields = overviewFields(collection, omitField);
 
   return (
     <article data-item-card className="surface-panel min-w-0 p-5">

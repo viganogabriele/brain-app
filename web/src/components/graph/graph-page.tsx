@@ -153,8 +153,13 @@ export function GraphPage({ focus }: { focus?: string }) {
 
     observer.observe(element);
 
+    // React wheel listeners are passive; cancel native scrolling on the stage itself.
+    const preventScroll = (event: WheelEvent) => event.preventDefault();
+    element.addEventListener("wheel", preventScroll, { passive: false });
+
     return () => {
       observer.disconnect();
+      element.removeEventListener("wheel", preventScroll);
 
       if (frame.current !== null) cancelAnimationFrame(frame.current);
     };
@@ -241,9 +246,14 @@ export function GraphPage({ focus }: { focus?: string }) {
   function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
     stopFlight();
-    event.currentTarget.setPointerCapture(event.pointerId);
     pointers.current.set(event.pointerId, localPoint(event));
-    gesture.current = { moved: false, distance: null };
+
+    if (pointers.current.size === 1) gesture.current = { moved: false, distance: null };
+    else {
+      const [a, b] = [...pointers.current.values()];
+
+      if (a && b) gesture.current = { moved: true, distance: Math.hypot(a.x - b.x, a.y - b.y) };
+    }
   }
 
   function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
@@ -252,9 +262,9 @@ export function GraphPage({ focus }: { focus?: string }) {
     if (!previous || !view) return;
 
     const point = localPoint(event);
-    pointers.current.set(event.pointerId, point);
 
     if (pointers.current.size === 2) {
+      pointers.current.set(event.pointerId, point);
       const [a, b] = [...pointers.current.values()];
 
       if (!a || !b) return;
@@ -274,6 +284,9 @@ export function GraphPage({ focus }: { focus?: string }) {
 
     if (Math.abs(dx) + Math.abs(dy) > 0) {
       if (!gesture.current.moved && Math.hypot(dx, dy) < 2) return;
+      // Capture only once a drag starts so clicks and double-clicks keep their node target.
+      event.currentTarget.setPointerCapture(event.pointerId);
+      pointers.current.set(event.pointerId, point);
       gesture.current.moved = true;
       touched.current = true;
       setView({ ...view, x: view.x + dx, y: view.y + dy });
@@ -281,7 +294,10 @@ export function GraphPage({ focus }: { focus?: string }) {
   }
 
   function onPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
-    pointers.current.delete(event.pointerId);
+    if (!pointers.current.delete(event.pointerId)) return;
+
+    if (event.currentTarget.hasPointerCapture(event.pointerId))
+      event.currentTarget.releasePointerCapture(event.pointerId);
 
     if (pointers.current.size < 2) gesture.current.distance = null;
 
@@ -427,7 +443,10 @@ export function GraphPage({ focus }: { focus?: string }) {
                 onPointerDown={onPointerDown}
                 onPointerMove={onPointerMove}
                 onPointerUp={onPointerUp}
-                onPointerCancel={onPointerUp}
+                onPointerCancel={(event) => {
+                  pointers.current.delete(event.pointerId);
+                  gesture.current = { moved: true, distance: null };
+                }}
                 onWheel={onWheel}
                 onDoubleClick={(event) => {
                   const target = event.target;

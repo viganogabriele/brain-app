@@ -3,9 +3,10 @@ import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
 import { chooseOption } from "../choose-option.ts";
+import { CollectionOverview } from "../../src/components/collection/collection-overview.tsx";
 import { supportedViews } from "../../src/components/collection/model.ts";
 import { mediaAt, TestResizeObserver } from "../fixtures.ts";
-import { collection, FakeEventSource, field, item, items, setup } from "./fixtures.tsx";
+import { collection, FakeEventSource, field, item, items, mount, setup } from "./fixtures.tsx";
 
 beforeEach(() => {
   vi.stubGlobal("matchMedia", mediaAt(1280));
@@ -109,4 +110,25 @@ it("keeps phone filters inline with the same search, sorting and grouping contro
 it("offers the same views whatever a collection's icon or title field", () => {
   const renamed = CollectionSchema.parse({ ...collection, titleField: "name", icon: "users" });
   expect(supportedViews(renamed, items)).toEqual(supportedViews(collection, items));
+});
+
+it("keeps the calendar date editable when a timeline card hides its repeated summary", async () => {
+  const calendarCollection = CollectionSchema.parse({
+    ...collection,
+    views: [{ type: "calendar", field: "when" }],
+    summary: ["when", "phase"],
+  });
+
+  mount(
+    <CollectionOverview
+      collection={calendarCollection}
+      items={[item("Alpha", { when: "2026-10-19", phase: "First" })]}
+      today="2026-10-20"
+    />,
+  );
+  const card = await screen.findByRole("article");
+  expect(within(card).queryByText("When")).toBeNull();
+  fireEvent.click(within(card).getByRole("button", { name: "Edit details: Alpha" }));
+  const dialog = await screen.findByRole("dialog", { name: "Edit details" });
+  expect(within(dialog).getByRole("button", { name: "when" })).toBeTruthy();
 });
