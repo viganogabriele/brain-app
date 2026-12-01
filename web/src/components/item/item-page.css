@@ -139,13 +139,13 @@
   gap: 12px;
   padding: 14px 16px;
   border-radius: 16px;
-  background: rgb(251 191 36 / 10%);
+  background: color-mix(in oklab, var(--warning) 10%, transparent);
   color: var(--warning);
   font-size: 14px;
 }
 [data-item-callout] {
   padding: 8px 12px;
-  border-color: rgb(251 191 36 / 24%);
+  border-color: color-mix(in oklab, var(--warning) 24%, transparent);
 }
 [data-item-problem] {
   display: flex;
@@ -317,6 +317,9 @@
   height: 48px;
   width: 60%;
 }
+:root[data-motion="none"] [data-item-skeleton] span {
+  animation: none;
+}
 @keyframes item-skeleton {
   50% {
     opacity: 0.5;
@@ -328,9 +331,17 @@
     grid-template-columns: minmax(0, 1fr) 320px;
     align-items: start;
   }
+  /* Sticky, so it scrolls on its own when taller than the viewport (a long Linked list). */
   [data-item-page-inspector] {
     position: sticky;
     top: 0;
+    max-height: calc(100dvh - 8rem);
+    /* Room for focus rings at the edges of the scroll box. */
+    margin: -4px;
+    padding: 4px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
   }
 }
 @container (width < 60rem) {

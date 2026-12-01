@@ -24,8 +24,8 @@ function useNow(intervalMs: number) {
   return now;
 }
 
-function partOfDay(hour: number): string {
-  if (hour < 5) return "Still up";
+export function partOfDay(hour: number): string {
+  if (hour < 5) return "Good night";
 
   if (hour < 12) return "Good morning";
 
@@ -77,15 +77,20 @@ export function HeroWidget({ options }: WidgetProps) {
   const open = tasks.data?.filter((task) => !task.done) ?? [];
   const todayDay = today.data?.today;
   const due = open.filter((task) => task.due && todayDay && task.due <= todayDay).length;
+  // Today's agenda covers the next two weeks (server/src/index/agenda.ts).
   const upcoming = today.data?.agenda.filter((entry) => !entry.overdue).length ?? 0;
-  const stale = today.data?.stale.length ?? 0;
   const p = progress(now);
 
-  const facts = [
-    due > 0 ? `${due} due now` : open.length > 0 ? `${open.length} open tasks` : "inbox zero",
-    `${upcoming} ${upcoming === 1 ? "date" : "dates"} ahead`,
-    stale > 0 ? `${stale} going stale` : null,
-  ].filter(Boolean);
+  // Nothing is claimed before the numbers have loaded.
+  const facts =
+    tasks.data && today.data
+      ? [
+          due > 0
+            ? `${due} ${due === 1 ? "task" : "tasks"} due`
+            : `${open.length} open ${open.length === 1 ? "task" : "tasks"}`,
+          `${upcoming} ${upcoming === 1 ? "date" : "dates"} in the next two weeks`,
+        ]
+      : [];
 
   const date = new Intl.DateTimeFormat("en-GB", {
     weekday: "long",
@@ -136,7 +141,7 @@ export function HeroWidget({ options }: WidgetProps) {
                 </span>
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {Intl.DateTimeFormat().resolvedOptions().timeZone.replace("_", " ")}
+                {Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ")}
               </p>
             </div>
           )}
@@ -343,12 +348,7 @@ export function ProblemsWidget() {
 
   return (
     <Link to="/problems" className="group flex h-full items-center gap-5">
-      <Ring
-        value={list.length === 0 ? 1 : Math.max(0.08, 1 - list.length / 40)}
-        size={76}
-        stroke={5}
-        tone={list.length ? "warning" : "accent"}
-      >
+      <Ring value={1} size={76} stroke={5} tone={list.length ? "warning" : "accent"}>
         {list.length === 0 ? (
           <CheckCircle2 className="size-6 text-primary" />
         ) : (

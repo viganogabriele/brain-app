@@ -273,22 +273,6 @@
   gap: calc(1.75rem * var(--density));
   min-width: 0;
 }
-.app-disclosure {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  gap: 0.5rem;
-  cursor: pointer;
-  border-radius: 999px;
-  padding: 0.5rem 0.75rem;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--subtle-foreground);
-}
-.app-disclosure:hover {
-  color: var(--foreground);
-  background: var(--muted);
-}
 summary {
   cursor: pointer;
   list-style: none;
@@ -364,9 +348,6 @@ details[open] > summary::after {
   background: var(--card);
   text-align: left;
 }
-.item-actions[open] {
-  flex-basis: 100%;
-}
 [data-source-editor] .cm-editor {
   max-height: 65dvh;
 }
@@ -423,18 +404,6 @@ summary {
   padding: 0.75rem 0.5rem;
   color: var(--muted-foreground);
   font-size: 11px;
-}
-@utility note-list {
-  border-block: 1px solid var(--border);
-}
-@utility note-row {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-  min-height: 88px;
-  padding: 1.25rem;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0.5rem;
 }
 @utility app-sidebar {
   background: var(--chrome);
@@ -521,16 +490,6 @@ summary {
   gap: 20px;
   align-items: start;
 }
-@utility today-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 24px;
-  padding: 24px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--card);
-  min-width: 0;
-}
 @utility section-heading {
   display: flex;
   align-items: center;
@@ -545,49 +504,6 @@ summary {
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted-foreground);
-}
-@utility today-summary {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 16px;
-}
-.today-summary > div {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 20px;
-  background: var(--card);
-}
-.today-summary strong {
-  font-size: 22px;
-  font-weight: 500;
-}
-.today-summary span {
-  font-size: 13px;
-  color: var(--muted-foreground);
-}
-@utility focus-empty {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 24px;
-  border: 1px dashed var(--border);
-  border-radius: 8px;
-}
-@utility upcoming-row {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  padding: 16px;
-  border-radius: 8px;
-  background: var(--background);
-  min-height: 64px;
-}
-.upcoming-row:hover {
-  background: var(--muted);
 }
 [data-slot="dialog-content"] {
   max-height: calc(100dvh - 48px);
@@ -624,21 +540,8 @@ summary {
   .section-toolbar {
     gap: 12px;
   }
-  .filter-grid,
-  .today-panel {
+  .filter-grid {
     padding: 20px;
-  }
-  .today-summary {
-    gap: 8px;
-  }
-  .today-summary > div {
-    padding: 16px 12px;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .today-summary span {
-    flex-basis: 100%;
-    font-size: 11px;
   }
   [data-slot="dialog-content"] {
     padding: 24px;
@@ -823,58 +726,6 @@ summary {
   * {
     scrollbar-width: thin;
     scrollbar-color: color-mix(in oklab, var(--muted-foreground) 35%, transparent) transparent;
-  }
-}
-
-@utility task-workspace {
-  display: grid;
-  grid-template-columns: 208px minmax(0, 1fr);
-  gap: 28px;
-  align-items: start;
-}
-@utility task-lists {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-@utility task-list-choice {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px;
-  min-height: 44px;
-  border-radius: var(--radius);
-  text-align: left;
-  font-size: 14px;
-}
-.task-list-choice:hover,
-.task-list-choice[aria-current="page"] {
-  background: var(--accent);
-}
-.task-list-choice[aria-current="page"] {
-  color: var(--primary);
-}
-.task-list-choice:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-@media (width < 900px) {
-  .task-workspace {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 24px;
-  }
-  .task-lists {
-    flex-direction: row;
-    width: max-content;
-    min-width: 100%;
-    padding: 4px;
-  }
-  .task-lists > * {
-    flex-shrink: 0;
-  }
-  .task-list-choice {
-    gap: 8px;
   }
 }
 

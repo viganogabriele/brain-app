@@ -63,11 +63,13 @@ function useRead<T>(
   path: string,
   schema: z.ZodType<T>,
   query?: Record<string, string>,
+  enabled = true,
 ) {
   const fetcher = useTransport();
 
   return useQuery({
     queryKey: key,
+    enabled,
     queryFn: ({ queryKey }) => {
       const visibility = VisibilityKeySchema.parse(queryKey.at(-1));
 
@@ -96,6 +98,9 @@ export function useCollectionItems(name: string) {
     queryKeys.collectionItems(name, isPrivate),
     `collections/${encodeURIComponent(name)}/items`,
     ItemSummarySchema.array(),
+    undefined,
+    // Widgets not yet pointed at a collection ask for nothing.
+    name !== "",
   );
 }
 

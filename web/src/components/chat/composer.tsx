@@ -71,8 +71,12 @@ export function Composer({
         event.ctrlKey ||
         event.metaKey ||
         event.altKey ||
+        event.defaultPrevented ||
         (target instanceof HTMLElement &&
-          (target.isContentEditable || target.closest("input, textarea, select")))
+          (target.isContentEditable ||
+            target.closest(
+              "input, textarea, select, [role=dialog], [role=alertdialog], [role=menu], [role=listbox]",
+            )))
       )
         return;
       event.preventDefault();

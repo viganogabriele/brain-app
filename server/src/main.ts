@@ -116,6 +116,7 @@ const app = createApp({
         root: config.vaultPath,
         index,
         queue,
+        timezone: config.timezone,
         changed: () => hub.publish({ type: "cockpit" }),
       }),
     );

@@ -75,6 +75,17 @@ function replaceFile(files: CockpitFiles, next: CockpitFile): CockpitFiles {
   };
 }
 
+export interface CockpitSave {
+  path: string;
+  content: string;
+  /**
+   * The hash the edit was based on. Left out, the latest known hash is used (edits rebuilt from the
+   * current file); a full-text editor passes the hash it opened with, so a change made meanwhile is
+   * refused instead of silently overwritten.
+   */
+  baseHash?: string | null;
+}
+
 /**
  * Writes a cockpit file. The cache is updated at once (the page follows the edit with no wait) and
  * saves to one path run one after the other, each on the hash the previous one returned.
@@ -86,7 +97,7 @@ export function useSaveCockpitFile() {
 
   const mutation = useMutation({
     mutationKey: cockpitWriteKey,
-    mutationFn: async ({ path, content }: { path: string; content: string }) => {
+    mutationFn: async ({ path, content, baseHash }: CockpitSave) => {
       const previous = chains.current.get(path) ?? Promise.resolve();
 
       const run = previous
@@ -99,9 +110,15 @@ export function useSaveCockpitFile() {
               ? files.theme
               : files?.dashboards.find((file) => file.path === path);
 
-          const baseHash = current?.exists ? current.hash : null;
-
-          return api.post("cockpit/write", { path, content, baseHash }, CockpitWriteResultSchema);
+          return api.post(
+            "cockpit/write",
+            {
+              path,
+              content,
+              baseHash: baseHash === undefined ? (current?.exists ? current.hash : null) : baseHash,
+            },
+            CockpitWriteResultSchema,
+          );
         })
         .then((result) => {
           client.setQueryData<CockpitFiles>(cockpitKey, (files) => {
@@ -122,7 +139,7 @@ export function useSaveCockpitFile() {
 
       return run;
     },
-    onMutate: ({ path, content }) => {
+    onMutate: ({ path, content }: CockpitSave) => {
       client.setQueryData<CockpitFiles>(cockpitKey, (files) => {
         if (!files) return files;
 
@@ -210,8 +227,17 @@ export function useSaveDashboard() {
   const save = useSaveCockpitFile();
 
   return useCallback(
-    (dashboard: Pick<Dashboard, "path" | "meta" | "extras" | "blocks">) =>
-      save.mutateAsync({ path: dashboard.path, content: serializeDashboard(dashboard) }),
+    (dashboard: Pick<Dashboard, "path" | "meta" | "extras" | "blocks" | "error">) => {
+      // Rewriting a file whose frontmatter could not be read would replace it with defaults.
+      if (dashboard.error) {
+        const error = new Error(`Fix the frontmatter of ${dashboard.path} before changing it here`);
+        toast.error(error.message);
+
+        return Promise.reject(error);
+      }
+
+      return save.mutateAsync({ path: dashboard.path, content: serializeDashboard(dashboard) });
+    },
     [save],
   );
 }
@@ -330,6 +356,8 @@ interface ThemeState {
   theme: Theme;
   saved: Theme;
   body: string;
+  /** Why theme.md's frontmatter could not be read; saving from the app is refused until it is fixed. */
+  error: string | null;
   file: CockpitFile | null;
   preview: (theme: Theme | null) => void;
   save: (theme: Theme, body?: string) => Promise<CockpitWriteResult>;
@@ -369,13 +397,22 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       theme,
       saved: parsed.theme,
       body: parsed.body,
+      error: parsed.error,
       file,
       preview: setPreviewTheme,
       save: (next, body) =>
-        saveFile.mutateAsync({
-          path: THEME_PATH,
-          content: serializeTheme(next, body ?? parsed.body, file ? themeExtras(file.source) : {}),
-        }),
+        parsed.error
+          ? Promise.reject(
+              new Error(`${THEME_PATH} has unreadable frontmatter: fix it in the source`),
+            )
+          : saveFile.mutateAsync({
+              path: THEME_PATH,
+              content: serializeTheme(
+                next,
+                body ?? parsed.body,
+                file ? themeExtras(file.source) : {},
+              ),
+            }),
     }),
     [theme, parsed, file, saveFile],
   );
@@ -401,6 +438,7 @@ const STANDALONE: ThemeState = {
   theme: DEFAULT_THEME,
   saved: DEFAULT_THEME,
   body: "",
+  error: null,
   file: null,
   preview: () => {},
   save: () => Promise.reject(new Error("ThemeProvider is required to save the theme")),

@@ -1,3 +1,4 @@
+import type { CockpitFile } from "@brain/shared";
 import { FileCode2 } from "lucide-react";
 import { lazy, Suspense, useState, type ReactNode } from "react";
 
@@ -14,36 +15,46 @@ import {
 
 const CodeEditor = lazy(() => import("../edit/code-editor.tsx"));
 
-/** Edits a cockpit file's Markdown directly: the same file the app writes. */
+/**
+ * Edits a cockpit file's Markdown directly: the same file the app writes. The text opened is the base
+ * of the save, so a change that lands meanwhile (another tab, an editor, an agent) is refused, not lost.
+ */
 export function SourceDialog({
-  path,
-  source,
+  file,
   open,
   onOpenChange,
   help,
 }: {
-  path: string;
-  source: string;
+  file: CockpitFile;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   help?: ReactNode;
 }) {
-  const [draft, setDraft] = useState(source);
+  const { path } = file;
+  const [opened, setOpened] = useState(file);
+  const [draft, setDraft] = useState(file.source);
   const save = useSaveCockpitFile();
 
+  if (!open && opened !== file) {
+    setOpened(file);
+    setDraft(file.source);
+  }
+
   async function submit() {
-    await save.mutateAsync({ path, content: draft });
-    onOpenChange(false);
+    try {
+      await save.mutateAsync({
+        path,
+        content: draft,
+        baseHash: opened.exists ? opened.hash : null,
+      });
+      onOpenChange(false);
+    } catch {
+      // The save hook already reported it; the draft stays open so nothing typed is lost.
+    }
   }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (next) setDraft(source);
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent data-wide>
         <DialogHeader>
           <DialogTitle>
@@ -59,7 +70,11 @@ export function SourceDialog({
         {open && (
           <Suspense fallback={<div className="h-80 rounded-2xl bg-raised" />}>
             <div data-source-editor>
-              <CodeEditor content={source} onChange={setDraft} onSave={() => void submit()} />
+              <CodeEditor
+                content={opened.source}
+                onChange={setDraft}
+                onSave={() => void submit()}
+              />
             </div>
           </Suspense>
         )}
@@ -67,7 +82,10 @@ export function SourceDialog({
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>
-          <Button disabled={draft === source || save.isPending} onClick={() => void submit()}>
+          <Button
+            disabled={draft === opened.source || save.isPending}
+            onClick={() => void submit()}
+          >
             Save · ⌘S
           </Button>
         </DialogFooter>

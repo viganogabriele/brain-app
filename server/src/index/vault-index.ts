@@ -59,7 +59,8 @@ function makeView(
 
   for (const [path, refs] of links) {
     for (const ref of refs) {
-      if (!ref.resolved) continue;
+      // A page linking to itself is not connected to anything.
+      if (!ref.resolved || ref.resolved === path) continue;
 
       for (const [from, to] of [
         [path, ref.resolved],

@@ -31,7 +31,7 @@
 [data-shell-header] {
   padding-top: env(safe-area-inset-top);
 }
-[data-disclosure-chevron] {
+[data-slot="disclosure-chevron"] {
   transition: transform 180ms ease-out;
 }
 @media (width < 1024px) and (width >= 768px) {
@@ -81,22 +81,6 @@
   .shell-search {
     border: 1px solid var(--border-strong);
     background: transparent;
-  }
-  [data-shell-search] {
-    inset: 0;
-    width: 100%;
-    max-width: 100%;
-    height: 100dvh;
-    align-content: start;
-    transform: none;
-    translate: none;
-    border-radius: 0;
-    padding-top: calc(1.5rem + env(safe-area-inset-top));
-    padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
-  }
-  [data-shell-search] > button {
-    min-height: 44px;
-    min-width: 44px;
   }
   [data-slot="sheet-content"] {
     max-height: calc(100dvh - 16px);

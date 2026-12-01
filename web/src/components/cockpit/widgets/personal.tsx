@@ -194,7 +194,7 @@ export function GoalsWidget({ options, update }: WidgetProps) {
                 <span className="text-foreground">{goal.current}</span> / {goal.target}
                 {goal.unit && ` ${goal.unit}`}
               </span>
-              <span className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+              <span className="hover-reveal flex gap-1">
                 <button
                   type="button"
                   aria-label={`Less ${goal.label}`}

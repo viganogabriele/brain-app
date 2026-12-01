@@ -93,7 +93,13 @@ export function ChatWelcome() {
       <ul aria-label="Suggestions" data-chat-suggestions>
         {suggestions.map((suggestion) => (
           <li key={suggestion.label}>
-            <button type="button" onClick={() => dock.prefill(suggestion.prompt, dock.attachments)}>
+            <button
+              type="button"
+              onClick={() => {
+                dock.prefill(suggestion.prompt, dock.attachments);
+                document.getElementById("chat-draft")?.focus();
+              }}
+            >
               <suggestion.icon aria-hidden="true" className="size-4 shrink-0 text-primary" />
               <span className="min-w-0 flex-1">{suggestion.label}</span>
             </button>

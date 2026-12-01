@@ -3,6 +3,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, Maximize2, Minus, Plus, Search, Waypoints, X } from "lucide-react";
 import {
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -60,6 +61,22 @@ function plural(count: number, one: string, many: string) {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+function reducedMotion() {
+  return (
+    document.documentElement.dataset.motion === "none" ||
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
+  );
+}
+
+/** Wheel delta in pixels, whatever unit the device reports (lines on most mouse wheels in Firefox). */
+function wheelPixels(event: { deltaY: number; deltaMode: number }, pageHeight: number) {
+  if (event.deltaMode === 1) return event.deltaY * 16;
+
+  if (event.deltaMode === 2) return event.deltaY * pageHeight;
+
+  return event.deltaY;
+}
+
 function NodeButton({
   node,
   colour,
@@ -88,6 +105,9 @@ export function GraphPage({ focus }: { focus?: string }) {
   const [selected, setSelected] = useState<string | undefined>(focus);
   const [hovered, setHovered] = useState<string | null>(null);
   const [search, setSearch] = useState("");
+  const [activeMatch, setActiveMatch] = useState(0);
+  const [searching, setSearching] = useState(false);
+  const [focusSeen, setFocusSeen] = useState(focus);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [view, setView] = useState<View | null>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -100,6 +120,13 @@ export function GraphPage({ focus }: { focus?: string }) {
 
   const touched = useRef(false);
   const frame = useRef<number | null>(null);
+  const resultsId = useId();
+
+  // A new `focus` in the URL (the page stays mounted) selects that page.
+  if (focus !== focusSeen) {
+    setFocusSeen(focus);
+    setSelected(focus);
+  }
 
   const collections = useMemo(
     () => new Map(meta.data?.collections.map((collection) => [collection.name, collection])),
@@ -165,6 +192,11 @@ export function GraphPage({ focus }: { focus?: string }) {
     };
   }, [layout]);
 
+  // …and centres on it again, even after the user has panned.
+  useEffect(() => {
+    touched.current = false;
+  }, [focus]);
+
   useEffect(() => {
     if (!layout || !size.width || !size.height || touched.current) return;
 
@@ -188,7 +220,7 @@ export function GraphPage({ focus }: { focus?: string }) {
 
     const from = view;
 
-    if (!from || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+    if (!from || reducedMotion()) {
       setView(next);
 
       return;
@@ -214,6 +246,13 @@ export function GraphPage({ focus }: { focus?: string }) {
   function select(id: string, centre = true) {
     setSelected(id);
     const node = byId.get(id);
+
+    // A connected page can sit in a hidden collection; show it rather than select something unseen.
+    if (node && hidden.has(node.collection)) {
+      const next = new Set(hidden);
+      next.delete(node.collection);
+      setHidden(next);
+    }
 
     if (centre && node && size.width)
       flyTo(centreOn(node, size.width, size.height, Math.max(view?.k ?? 1, 1.1)));
@@ -317,7 +356,7 @@ export function GraphPage({ focus }: { focus?: string }) {
   function onWheel(event: ReactWheelEvent<HTMLDivElement>) {
     const point = localPoint(event);
 
-    zoomNow(Math.exp(-event.deltaY * 0.0015), point.x, point.y);
+    zoomNow(Math.exp(-wheelPixels(event, size.height) * 0.0015), point.x, point.y);
   }
 
   const needle = search.trim().toLocaleLowerCase();
@@ -327,6 +366,15 @@ export function GraphPage({ focus }: { focus?: string }) {
         .filter((node) => `${node.title} ${node.slug}`.toLocaleLowerCase().includes(needle))
         .slice(0, 8)
     : [];
+
+  const resultsOpen = searching && needle.length > 0;
+  const highlighted = matches.length ? Math.min(activeMatch, matches.length - 1) : -1;
+
+  function choose(id: string) {
+    select(id);
+    setSearch("");
+    setActiveMatch(0);
+  }
 
   const hubs = visibleNodes
     .toSorted((a, b) => b.linkCount - a.linkCount)
@@ -378,34 +426,73 @@ export function GraphPage({ focus }: { focus?: string }) {
               <Input
                 type="search"
                 role="combobox"
-                aria-expanded={matches.length > 0}
-                aria-controls="graph-search-results"
+                aria-autocomplete="list"
+                aria-expanded={resultsOpen}
+                aria-controls={resultsId}
+                aria-activedescendant={
+                  resultsOpen && highlighted >= 0 ? `${resultsId}-${highlighted}` : undefined
+                }
                 aria-label="Find a page in the graph"
                 placeholder="Find a page…"
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  setActiveMatch(0);
+                  setSearching(true);
+                }}
+                onFocus={() => setSearching(true)}
+                onBlur={() => setSearching(false)}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter" && matches[0]) {
-                    select(matches[0].id);
+                  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                    event.preventDefault();
+
+                    if (matches.length)
+                      setActiveMatch(
+                        (highlighted + (event.key === "ArrowDown" ? 1 : -1) + matches.length) %
+                          matches.length,
+                      );
+                  } else if (event.key === "Enter") {
+                    const match = matches[highlighted];
+
+                    if (match) choose(match.id);
+                  } else if (event.key === "Escape" && search) {
+                    event.preventDefault();
                     setSearch("");
+                    setActiveMatch(0);
                   }
                 }}
               />
-              {matches.length > 0 && (
-                <ul id="graph-search-results" role="listbox" data-graph-results>
-                  {matches.map((node) => (
-                    <li key={node.id} role="option" aria-selected={false}>
-                      <NodeButton
-                        node={node}
-                        colour={colourOf(collections, node.collection)}
-                        detail={collections.get(node.collection ?? "")?.label ?? "Notes"}
-                        onSelect={(id) => {
-                          select(id);
-                          setSearch("");
-                        }}
-                      />
+              {resultsOpen && (
+                <ul id={resultsId} role="listbox" aria-label="Matching pages" data-graph-results>
+                  {matches.length ? (
+                    matches.map((node, index) => (
+                      <li
+                        key={node.id}
+                        id={`${resultsId}-${index}`}
+                        role="option"
+                        aria-selected={index === highlighted}
+                        data-graph-node-button
+                        // Keep focus in the input so the list stays a combobox popup.
+                        onPointerDown={(event) => event.preventDefault()}
+                        onPointerEnter={() => setActiveMatch(index)}
+                        onClick={() => choose(node.id)}
+                      >
+                        <span
+                          data-graph-dot
+                          data-collection-color={colourOf(collections, node.collection)}
+                          aria-hidden="true"
+                        />
+                        <span className="min-w-0 flex-1 truncate">{node.title}</span>
+                        <span className="shrink-0 text-xs text-muted-foreground">
+                          {collections.get(node.collection ?? "")?.label ?? "Notes"}
+                        </span>
+                      </li>
+                    ))
+                  ) : (
+                    <li role="presentation" data-graph-results-empty>
+                      No visible page matches “{search.trim()}”
                     </li>
-                  ))}
+                  )}
                 </ul>
               )}
             </div>
@@ -446,6 +533,12 @@ export function GraphPage({ focus }: { focus?: string }) {
                 onPointerCancel={(event) => {
                   pointers.current.delete(event.pointerId);
                   gesture.current = { moved: true, distance: null };
+                }}
+                onPointerLeave={(event) => {
+                  // A press that leaves before a drag starts gets no pointerup here; forget it so
+                  // the next press is not taken for a second finger.
+                  if (!event.currentTarget.hasPointerCapture(event.pointerId))
+                    pointers.current.delete(event.pointerId);
                 }}
                 onWheel={onWheel}
                 onDoubleClick={(event) => {
@@ -565,7 +658,10 @@ export function GraphPage({ focus }: { focus?: string }) {
                   variant="secondary"
                   size="icon-sm"
                   aria-label="Fit graph"
-                  onClick={() => flyTo(fit(layout.bounds, size.width, size.height))}
+                  onClick={() => {
+                    if (size.width && size.height)
+                      flyTo(fit(layout.bounds, size.width, size.height));
+                  }}
                 >
                   <Maximize2 />
                 </Button>
@@ -574,7 +670,7 @@ export function GraphPage({ focus }: { focus?: string }) {
                 Drag to pan · scroll or pinch to zoom · double-click opens a page
               </p>
             </div>
-            <aside data-graph-card aria-label="Selected node">
+            <aside data-graph-card aria-label={active ? "Selected page" : "Most connected pages"}>
               {active ? (
                 <>
                   <div className="flex items-start justify-between gap-3">

@@ -1,18 +1,22 @@
-import type {
-  Collection,
-  FieldValue,
-  ItemSummary,
-  Meta,
-  YamlRecord,
-  YamlValue,
+import {
+  parseWikilinks,
+  type Collection,
+  type FieldValue,
+  type GraphNode,
+  type ItemSummary,
+  type Meta,
+  type YamlRecord,
+  type YamlValue,
 } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
 import { animate, useInView, useReducedMotion } from "motion/react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
 import { collectionDotClass } from "../../../lib/collections.ts";
+import { useLinkTargets } from "../../../lib/queries.ts";
 import { styleVars } from "../../../lib/style-vars.ts";
 import { cn } from "../../../lib/utils.ts";
+import { findTarget } from "../../edit/values.ts";
 import { fieldText } from "../../fields/field-value-view.tsx";
 import { textOf } from "./types.ts";
 
@@ -160,9 +164,29 @@ export function WidgetEmpty({ icon, children }: { icon?: ReactNode; children: Re
   );
 }
 
-export function summaryText(item: ItemSummary, collection: Collection | undefined): string {
+type Targets = Pick<GraphNode, "id" | "slug" | "title">[];
+
+/** Text with each `[[link]]` read as its alias, or the title of the note it points to. */
+function readableLinks(text: string, targets: Targets): string {
+  let out = "";
+  let end = 0;
+
+  for (const link of parseWikilinks(text)) {
+    out += text.slice(end, link.index);
+    out += link.alias ?? findTarget(link.target, targets)?.title ?? link.target;
+    end = link.index + link.raw.length;
+  }
+
+  return out + text.slice(end);
+}
+
+export function summaryText(
+  item: ItemSummary,
+  collection: Collection | undefined,
+  targets: Targets = [],
+): string {
   return (collection?.summary ?? [])
-    .map((field) => fieldText(item.fields[field]))
+    .map((field) => readableLinks(fieldText(item.fields[field]), targets))
     .filter(Boolean)
     .join(" · ");
 }
@@ -178,8 +202,9 @@ export function ItemLink({
   trailing?: ReactNode;
   className?: string;
 }) {
+  const targets = useLinkTargets();
   const collection = meta.collections.find((entry) => entry.name === item.collection);
-  const summary = summaryText(item, collection);
+  const summary = summaryText(item, collection, targets.data);
 
   return (
     <Link
@@ -219,17 +244,23 @@ export function seeded(seed: string) {
 }
 
 function isBlank(value: FieldValue | undefined): boolean {
-  return value === null || value === undefined || value === "";
+  return (
+    value === null ||
+    value === undefined ||
+    value === "" ||
+    (Array.isArray(value) && value.length === 0)
+  );
 }
 
 function matchesOne(value: FieldValue | undefined, expected: YamlValue): boolean {
+  // An empty value means "not set": an empty list counts as not set too.
+  if (expected === null || expected === "") return isBlank(value);
+
   const wanted = Array.isArray(expected)
     ? expected.map((entry) => textOf(entry))
     : [textOf(expected)];
 
   if (Array.isArray(value)) return value.some((entry) => wanted.includes(fieldText(entry)));
-
-  if (expected === null || expected === "") return isBlank(value);
 
   if (expected === true || expected === false) return value === expected;
 

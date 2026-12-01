@@ -51,6 +51,7 @@ const row = {
 /* ---- collection ---------------------------------------------------------------------------------- */
 
 export function CollectionWidget({ options, meta }: WidgetProps) {
+  const targets = useLinkTargets();
   const name = str(options.collection);
   const collection = meta.collections.find((entry) => entry.name === name);
   const items = useCollectionItems(name);
@@ -89,7 +90,7 @@ export function CollectionWidget({ options, meta }: WidgetProps) {
                   className={cn("size-1.5 rounded-full", collectionDotClass[collection.color])}
                 />
                 <span className="truncate">
-                  {summaryText(item, collection) || collection.label}
+                  {summaryText(item, collection, targets.data) || collection.label}
                 </span>
                 <ArrowUpRight className="ml-auto size-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
               </span>
@@ -256,7 +257,7 @@ export function StaleWidget({ options, meta }: WidgetProps) {
             <button
               type="button"
               aria-label={`Ask about ${entry.item.title}`}
-              className="absolute right-12 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-raised-strong text-subtle-foreground opacity-0 transition-opacity hover:text-primary group-hover:opacity-100 focus-visible:opacity-100"
+              className="absolute right-12 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-raised-strong text-subtle-foreground hover-reveal hover:text-primary"
               onClick={() =>
                 chat.prefill(
                   prompt

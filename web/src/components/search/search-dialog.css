@@ -11,6 +11,8 @@
     transform: none;
     translate: none;
     border-radius: 0;
+    padding-top: calc(1.5rem + env(safe-area-inset-top));
+    padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
   }
 
   [data-slot="dialog-content"]:has([data-search-palette]) [cmdk-list] {

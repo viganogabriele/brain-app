@@ -32,11 +32,7 @@ function BrowsePage() {
     <div className="page-content">
       <PageHeader
         title="Browse"
-        description={
-          <>
-            Your vault, <span className="text-foreground">all in one place.</span>
-          </>
-        }
+        description={meta.data?.vaultName}
         icon={<IconBadge icon={Folder} tone="muted" size="lg" />}
       />
       <ReadState pending={meta.isPending} error={meta.error} retry={() => void meta.refetch()} />

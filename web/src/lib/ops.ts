@@ -28,6 +28,8 @@ export const readKeys = new Set([
   "search",
   "problems",
   "changes",
+  // Commits per day (the activity heatmap): every vault change is a commit.
+  "activity",
 ]);
 
 function useOperation<Request>(operation: string, conflictMessage: string) {

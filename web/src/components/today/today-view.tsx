@@ -133,7 +133,7 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
   return (
     <div data-today-page className="page-content">
       <div data-today-intro>
-        <SectionLabel>Today · Your day, in view</SectionLabel>
+        <SectionLabel>Today</SectionLabel>
         <PageHeader
           title={
             <>
@@ -223,15 +223,7 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
               ) : (
                 !tasks.isPending &&
                 !tasks.isError && (
-                  <EmptyState
-                    icon={CheckCheck}
-                    title={showAll ? "No open tasks" : "Nothing due right now"}
-                    description={
-                      showAll
-                        ? "Add a next action when you need one."
-                        : "Choose a task or make room for what’s next."
-                    }
-                  />
+                  <EmptyState icon={CheckCheck} title={showAll ? "No open tasks" : "Nothing due"} />
                 )
               )}
             </CardContent>
@@ -323,10 +315,7 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
                   ))}
                 </div>
               ) : (
-                <EmptyState
-                  icon={CalendarDays}
-                  title="No upcoming dates. Your calendar is clear."
-                />
+                <EmptyState icon={CalendarDays} title="No upcoming dates." />
               )}
             </CardContent>
           </Card>

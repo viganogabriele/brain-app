@@ -73,6 +73,7 @@ import {
 } from "../ui/dropdown-menu.tsx";
 import { Skeleton } from "../ui/skeleton.tsx";
 import { Textarea } from "../ui/textarea.tsx";
+import { typing } from "../shell/shortcuts.tsx";
 import { SourceDialog } from "./source-dialog.tsx";
 import { SpaceDetailsDialog } from "./space-details-dialog.tsx";
 import { VaultIcon } from "./vault-icon.tsx";
@@ -162,7 +163,8 @@ function EditBar({
     >
       {handle}
       {size && onSize && (
-        <div className="flex items-center gap-0.5 px-1">
+        // Below 560px every widget spans the full row, so widths would change nothing there.
+        <div className="flex items-center gap-0.5 px-1 max-[559px]:hidden">
           {WIDGET_SIZES.map((entry) => (
             <button
               key={entry}
@@ -421,18 +423,25 @@ function DashboardView({
   const [settingsKey, setSettingsKey] = useState<string | null>(null);
   const [blocks, setBlocks] = useState(dashboard.blocks);
   const dragging = useRef(false);
+  const unreadable = dashboard.error !== null;
 
   useEffect(() => {
     if (!dragging.current) setBlocks(dashboard.blocks);
   }, [dashboard.blocks]);
 
   useEffect(() => {
+    // `g` starts a navigation chord (`g h`, `g t`…): the key after it is not an edit toggle.
+    let chordUntil = 0;
+
     const keydown = (event: KeyboardEvent) => {
-      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || typing(event.target))
+        return;
 
-      if (target?.closest("input, textarea, [contenteditable], [role=dialog]")) return;
+      const inChord = Date.now() < chordUntil;
 
-      if (event.key === "e" && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      chordUntil = event.key === "g" && !inChord ? Date.now() + 900 : 0;
+
+      if (event.key === "e" && !inChord && !event.defaultPrevented && !unreadable) {
         event.preventDefault();
         setEditing((value) => !value);
       }
@@ -443,7 +452,7 @@ function DashboardView({
     window.addEventListener("keydown", keydown);
 
     return () => window.removeEventListener("keydown", keydown);
-  }, []);
+  }, [unreadable]);
 
   const keyed = useMemo(() => withKeys(blocks), [blocks]);
 
@@ -453,6 +462,12 @@ function DashboardView({
   );
 
   function commit(next: DashboardBlock[]) {
+    if (unreadable) {
+      toast.error(`Fix the frontmatter of ${dashboard.path} before changing it here`);
+
+      return;
+    }
+
     setBlocks(next);
     void saveDashboard({ ...dashboard, blocks: next }).catch(() => {});
   }
@@ -527,6 +542,7 @@ function DashboardView({
           <Button
             variant={editing ? "default" : "outline"}
             size="sm"
+            disabled={unreadable}
             onClick={() => setEditing((value) => !value)}
             aria-pressed={editing}
           >
@@ -561,12 +577,16 @@ function DashboardView({
                   onSelect={async () => {
                     const lowest = Math.min(...dashboards.map((entry) => entry.meta.order));
 
-                    await saveDashboard({
-                      ...dashboard,
-                      blocks,
-                      meta: { ...dashboard.meta, order: lowest - 10 },
-                    });
-                    void navigate({ to: "/" });
+                    try {
+                      await saveDashboard({
+                        ...dashboard,
+                        blocks,
+                        meta: { ...dashboard.meta, order: lowest - 10 },
+                      });
+                      void navigate({ to: "/" });
+                    } catch {
+                      // Reported by the save.
+                    }
                   }}
                 >
                   <Home /> Make this the home page
@@ -583,8 +603,13 @@ function DashboardView({
                     )
                   )
                     return;
-                  await remove.mutateAsync(dashboard.file);
-                  void navigate({ to: "/" });
+
+                  try {
+                    await remove.mutateAsync(dashboard.file);
+                    void navigate({ to: "/" });
+                  } catch {
+                    // Reported by the mutation.
+                  }
                 }}
               >
                 <Trash2 /> Delete this space
@@ -594,6 +619,21 @@ function DashboardView({
         </div>
       </header>
 
+      {unreadable && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm"
+        >
+          <span className="min-w-0 flex-1">
+            The frontmatter of <code className="font-mono">{dashboard.path}</code> could not be read
+            ({dashboard.error}). The app will not rewrite the file until it is fixed.
+          </span>
+          <Button variant="outline" size="sm" onClick={() => setSource(true)}>
+            <FileCode2 /> Edit Markdown source
+          </Button>
+        </div>
+      )}
+
       <AnimatePresence>
         {editing && (
           <motion.p
@@ -602,12 +642,15 @@ function DashboardView({
             exit={{ opacity: 0, height: 0 }}
             className="flex items-center gap-2 overflow-hidden text-xs text-muted-foreground"
           >
-            <span className="live-dot" />
-            Editing <code className="font-mono text-foreground">{dashboard.path}</code>: drag,
-            resize, open settings. Each change is a commit.
-            {!dashboard.file.exists &&
-              " This layout was generated from your vault: the first change creates the file."}{" "}
-            <kbd className="kbd">E</kbd> toggles, <kbd className="kbd">Esc</kbd> ends.
+            <span className="live-dot shrink-0" />
+            {/* One inline run of text: the flex gap would otherwise split it around the code and keys. */}
+            <span>
+              Editing <code className="font-mono text-foreground">{dashboard.path}</code>: drag,
+              resize, open settings. Each change is a commit.
+              {!dashboard.file.exists &&
+                " This layout was generated from your vault: the first change creates the file."}{" "}
+              <kbd className="kbd">E</kbd> toggles, <kbd className="kbd">Esc</kbd> ends.
+            </span>
           </motion.p>
         )}
       </AnimatePresence>
@@ -730,8 +773,7 @@ function DashboardView({
         onSave={(next) => void saveDashboard({ ...dashboard, blocks, meta: next }).catch(() => {})}
       />
       <SourceDialog
-        path={dashboard.path}
-        source={dashboard.file.source}
+        file={dashboard.file}
         open={source}
         onOpenChange={setSource}
         help={

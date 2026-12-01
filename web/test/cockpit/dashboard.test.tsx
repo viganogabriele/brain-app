@@ -34,11 +34,11 @@ type: [broken
 
 const WORK = "---\ntitle: Work\nicon: briefcase\norder: 10\n---\n";
 
-function files() {
+function files(home = HOME) {
   return {
     theme: { path: ".brain/theme.md", source: "---\nname: Ada\n---\n", hash: "t", exists: true },
     dashboards: [
-      { path: ".brain/dashboards/home.md", source: HOME, hash: "h", exists: true },
+      { path: ".brain/dashboards/home.md", source: home, hash: "h", exists: true },
       { path: ".brain/dashboards/work.md", source: WORK, hash: "w", exists: true },
     ],
   };
@@ -55,7 +55,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setup(path: string) {
+function setup(path: string, home = HOME) {
   const writes: CockpitWriteRequest[] = [];
 
   const fetcher = vi.fn<typeof fetch>(async (input, init) => {
@@ -69,7 +69,7 @@ function setup(path: string) {
       return Response.json({ commit: "abc1234", path: body.path, hash: "next" });
     }
 
-    if (url.startsWith("/api/cockpit")) return Response.json(files());
+    if (url.startsWith("/api/cockpit")) return Response.json(files(home));
 
     if (url.startsWith("/api/meta")) return Response.json(metaFixture);
 
@@ -140,5 +140,40 @@ describe("dashboards", () => {
     expect(writes[0]?.content).toContain("type: teleporter");
     expect(writes[0]?.content).toContain("```widget\ntype: [broken\n```");
     expect(writes[0]?.content).toContain("## Focus area");
+  });
+
+  it("never rewrites a dashboard whose frontmatter it cannot read", async () => {
+    const { writes } = setup("/d/home", "---\ntitle: [unclosed\n---\n\n## Kept\n");
+
+    expect((await screen.findByRole("alert")).textContent).toContain("could not be read");
+    expect(screen.getByRole("button", { name: "Edit" }).hasAttribute("disabled")).toBe(true);
+    fireEvent.keyDown(window, { key: "e" });
+    expect(screen.queryByRole("textbox", { name: "Section Markdown" })).toBeNull();
+    expect(writes).toHaveLength(0);
+  });
+
+  it("opens only web links from a launchpad", async () => {
+    setup(
+      "/",
+      `---
+title: Home
+order: 0
+---
+
+\`\`\`widget
+type: links
+title: Launchpad
+links:
+  - "Docs | https://example.com/docs"
+  - "Trap | javascript:alert(1)"
+\`\`\`
+`,
+    );
+
+    const docs = await screen.findByRole("link", { name: /Docs/ });
+
+    expect(docs.getAttribute("href")).toBe("https://example.com/docs");
+    expect(screen.getByText("Trap").closest("a")).toBeNull();
+    expect(screen.getByText("unsupported link")).toBeTruthy();
   });
 });

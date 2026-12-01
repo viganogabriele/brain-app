@@ -366,7 +366,9 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
       >
         <ScrollArea>
           <div data-chat-column>
-            {!selectedId && messages.length === 0 && <ChatWelcome />}
+            {(selectedId
+              ? detail.data && messages.length === 0 && runs.length === 0
+              : messages.length === 0) && <ChatWelcome />}
             {selectedId && detail.isPending && <p role="status">Loading conversation…</p>}
             {detail.isError && (
               <p role="alert">

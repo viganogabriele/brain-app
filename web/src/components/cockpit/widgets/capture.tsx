@@ -19,6 +19,7 @@ import { useLinkTargets } from "../../../lib/queries.ts";
 import { useCreateTask, useTaskLists, useTasks, useUpdateTask } from "../../../lib/tasks.ts";
 import { cn } from "../../../lib/utils.ts";
 import { Markdown } from "../../markdown/markdown.tsx";
+import { NewItemFormDialog } from "../../edit/new-item-dialog.tsx";
 import { Checkbox } from "../../ui/checkbox.tsx";
 import { VaultIcon } from "../vault-icon.tsx";
 import { WidgetEmpty } from "./parts.tsx";
@@ -108,7 +109,13 @@ export function TasksWidget({ options, meta }: WidgetProps) {
     <div className="flex h-full flex-col gap-3">
       {tasks.data && visible.length === 0 ? (
         <WidgetEmpty icon={<CheckCheck className="size-6 text-primary" />}>
-          {show === "open" ? "No open tasks. Enjoy the quiet." : "Nothing due. You are ahead."}
+          {listName && !list
+            ? `No task list called “${listName}”.`
+            : show === "open"
+              ? "No open tasks."
+              : show === "today"
+                ? "Nothing due today."
+                : "Nothing due or overdue."}
         </WidgetEmpty>
       ) : (
         <ul className="-mx-3 flex flex-col">
@@ -161,18 +168,21 @@ export function TasksWidget({ options, meta }: WidgetProps) {
 
 /* ---- capture ------------------------------------------------------------------------------------- */
 
-function requiredDefaults(collection: Collection, today: string): CreateItemRequest["fields"] {
-  const fields: CreateItemRequest["fields"] = {};
+/** Required fields, other than the title, that capture cannot fill on its own (booleans start false). */
+function missingFields(collection: Collection): string[] {
+  const titleField = collection.titleField ?? "title";
 
-  for (const field of collection.fields) {
-    if (!field.required || field.name === (collection.titleField ?? "title")) continue;
+  return collection.fields
+    .filter((field) => field.required && field.name !== titleField && field.type !== "boolean")
+    .map((field) => field.name);
+}
 
-    if (field.type === "enum" && field.values?.[0]) fields[field.name] = field.values[0];
-    else if (field.type === "date") fields[field.name] = today;
-    else if (field.type === "boolean") fields[field.name] = false;
-  }
-
-  return fields;
+function booleanDefaults(collection: Collection): CreateItemRequest["fields"] {
+  return Object.fromEntries(
+    collection.fields
+      .filter((field) => field.required && field.type === "boolean")
+      .map((field) => [field.name, false]),
+  );
 }
 
 export function CaptureWidget({ options, meta, block }: WidgetProps) {
@@ -180,24 +190,34 @@ export function CaptureWidget({ options, meta, block }: WidgetProps) {
   const createItem = useCreateItem();
   const chat = useChatDock();
   const [text, setText] = useState("");
+  const [form, setForm] = useState<{ collection: Collection; title: string } | null>(null);
   const wanted = strings(options.targets);
   const collections = meta.collections.filter((collection) => !collection.doneField);
 
-  const targets = [
+  // `targets:` lists what to offer, in its order; empty offers tasks, the first collections and ask.
+  const available = [
     { id: "task", label: "Task" },
-    ...collections
-      .filter((collection) => wanted.length === 0 || wanted.includes(collection.name))
-      .slice(0, wanted.length ? undefined : 3)
-      .map((collection) => ({ id: collection.name, label: collection.label.replace(/s$/, "") })),
+    ...collections.map((collection) => ({ id: collection.name, label: collection.label })),
     ...(meta.agent.enabled ? [{ id: "ask", label: "Ask" }] : []),
-  ].filter((target) => wanted.length === 0 || wanted.includes(target.id) || target.id === "task");
+  ];
 
-  const [target, setTarget] = useState(targets[0]?.id ?? "task");
+  const targets =
+    wanted.length > 0
+      ? wanted.flatMap((id) => available.filter((entry) => entry.id === id))
+      : available.filter(
+          (entry) =>
+            entry.id === "task" ||
+            entry.id === "ask" ||
+            collections.slice(0, 3).some((collection) => collection.name === entry.id),
+        );
+
+  const [chosen, setChosen] = useState<string | null>(null);
+  const target = targets.some((entry) => entry.id === chosen) ? chosen : (targets[0]?.id ?? null);
 
   function submit() {
     const value = text.trim();
 
-    if (!value) return;
+    if (!value || !target) return;
 
     if (target === "task") {
       createTask.mutate(
@@ -216,11 +236,19 @@ export function CaptureWidget({ options, meta, block }: WidgetProps) {
       const collection = collections.find((entry) => entry.name === target);
 
       if (!collection) return;
+
+      // Values the vault requires are asked for, never guessed.
+      if (missingFields(collection).length > 0) {
+        setForm({ collection, title: value });
+
+        return;
+      }
+
       createItem.mutate(
         {
           collection: collection.name,
           fields: {
-            ...requiredDefaults(collection, meta.today),
+            ...booleanDefaults(collection),
             [collection.titleField ?? "title"]: value,
           },
         },
@@ -234,6 +262,14 @@ export function CaptureWidget({ options, meta, block }: WidgetProps) {
     }
   }
 
+  if (targets.length === 0) {
+    return (
+      <WidgetEmpty>
+        None of the targets in the settings exist: use task, ask or a collection name.
+      </WidgetEmpty>
+    );
+  }
+
   return (
     <div className="flex h-full flex-col justify-center gap-3">
       <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Capture into">
@@ -243,7 +279,7 @@ export function CaptureWidget({ options, meta, block }: WidgetProps) {
             type="button"
             role="radio"
             aria-checked={target === entry.id}
-            onClick={() => setTarget(entry.id)}
+            onClick={() => setChosen(entry.id)}
             className={cn(
               "relative isolate rounded-full px-3 py-1 text-xs transition-colors",
               target === entry.id
@@ -284,6 +320,18 @@ export function CaptureWidget({ options, meta, block }: WidgetProps) {
           <ArrowUp className="size-4" />
         </button>
       </form>
+      {form && (
+        <NewItemFormDialog
+          collection={form.collection}
+          initial={{ [form.collection.titleField ?? "title"]: form.title }}
+          open
+          onOpenChange={(open) => !open && setForm(null)}
+          onCreated={(path) => {
+            setText("");
+            toast.success(`Saved to ${path}`);
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -344,6 +392,17 @@ interface LinkEntry {
   icon: string | null;
 }
 
+/** Only web and mail links open from a dashboard; anything else (`javascript:`, `data:`…) is refused. */
+function safeUrl(url: string): string | null {
+  try {
+    const parsed = new URL(url);
+
+    return ["http:", "https:", "mailto:"].includes(parsed.protocol) ? parsed.href : null;
+  } catch {
+    return null;
+  }
+}
+
 function parseLinks(value: YamlValue | undefined): LinkEntry[] {
   if (!Array.isArray(value)) return [];
 
@@ -373,15 +432,21 @@ export function LinksWidget({ options }: WidgetProps) {
   return (
     <ul className="auto-grid-sm gap-2">
       {links.map((link) => {
-        const wiki = /^\[\[([^\]|]+)\]\]$/.exec(link.url)?.[1];
-        const node = wiki ? targets.data?.find((entry) => entry.slug === wiki) : undefined;
+        const wiki = /^\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]$/.exec(link.url)?.[1]?.trim();
+
+        const node = wiki
+          ? targets.data?.find(
+              (entry) => entry.slug === wiki || entry.id === wiki || entry.id === `${wiki}.md`,
+            )
+          : undefined;
+
+        const href = wiki ? null : safeUrl(link.url);
         let host = "";
 
-        try {
-          host = new URL(link.url).hostname.replace(/^www\./, "");
-        } catch {
-          host = node ? "note" : "";
-        }
+        if (node) host = "note";
+        else if (wiki) host = targets.data ? `no note “${wiki}”` : "";
+        else if (href) host = new URL(href).hostname.replace(/^www\./, "") || href;
+        else host = "unsupported link";
 
         const content = (
           <>
@@ -396,7 +461,7 @@ export function LinksWidget({ options }: WidgetProps) {
               <span className="block truncate text-sm">{link.label}</span>
               <span className="block truncate text-2xs text-muted-foreground">{host}</span>
             </span>
-            {!node && (
+            {href && (
               <ExternalLink className="ml-auto size-3 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
             )}
           </>
@@ -411,10 +476,14 @@ export function LinksWidget({ options }: WidgetProps) {
               <Link to="/items/$" params={{ _splat: node.id }} className={className}>
                 {content}
               </Link>
-            ) : (
-              <a href={link.url} target="_blank" rel="noreferrer noopener" className={className}>
+            ) : href ? (
+              <a href={href} target="_blank" rel="noreferrer noopener" className={className}>
                 {content}
               </a>
+            ) : (
+              <span className={cn(className, "opacity-60")} title={link.url}>
+                {content}
+              </span>
             )}
           </li>
         );

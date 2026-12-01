@@ -4,6 +4,7 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
+import { addDays, todayIn } from "@brain/shared";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import { createCockpitService } from "../../src/cockpit/service.ts";
@@ -23,7 +24,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
 });
 
-async function fixture(options: { bare?: boolean } = {}) {
+async function fixture(options: { bare?: boolean; timezone?: string } = {}) {
   const vault = await copyExampleVault({ git: true });
 
   cleanups.push(vault.cleanup);
@@ -47,6 +48,7 @@ async function fixture(options: { bare?: boolean } = {}) {
     root: vault.root,
     index,
     queue,
+    timezone: options.timezone ?? "UTC",
     changed: () => {
       changes += 1;
     },
@@ -165,5 +167,22 @@ describe("cockpit files", () => {
     expect(days).toHaveLength(7);
     expect(days.at(-1)?.date).toBe(new Date().toISOString().slice(0, 10));
     expect(days.reduce((sum, day) => sum + day.count, 0)).toBeGreaterThanOrEqual(1);
+  });
+
+  it("counts activity per day in the vault's time zone", async () => {
+    // UTC+14: its date differs from UTC's for most of the day.
+    const timezone = "Pacific/Kiritimati";
+    const { cockpit } = await fixture({ timezone });
+
+    await cockpit.write({ path: ".brain/dashboards/a.md", content: "a\n", baseHash: null });
+
+    const days = await cockpit.activity(3, false);
+
+    expect(days.map((day) => day.date)).toEqual([
+      addDays(todayIn(timezone), -2),
+      addDays(todayIn(timezone), -1),
+      todayIn(timezone),
+    ]);
+    expect(days.at(-1)?.count).toBeGreaterThanOrEqual(1);
   });
 });

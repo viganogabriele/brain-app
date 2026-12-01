@@ -24,6 +24,8 @@ const kindLabels: Record<ProblemKind, string> = {
   check: "Check",
 };
 
+const kindOrder = Object.keys(kindLabels);
+
 function slugOf(path: string) {
   return path.split("/").at(-1)?.replace(/\.md$/i, "");
 }
@@ -48,16 +50,20 @@ function location(problem: Problem) {
 export function ProblemsPage() {
   const query = useProblems();
   const meta = useMeta();
-  const [kind, setKind] = useState<ProblemKind | null>(null);
+  const [chosenKind, setKind] = useState<ProblemKind | null>(null);
   const chat = useChatDock();
   const navigate = useNavigate();
   const collections = meta.data?.collections ?? [];
   const counts = new Map<ProblemKind, number>();
   const groups = new Map<string | null, Problem[]>();
 
-  for (const problem of query.data ?? []) {
+  for (const problem of query.data ?? [])
     counts.set(problem.kind, (counts.get(problem.kind) ?? 0) + 1);
 
+  // A filter whose last problem was just fixed (live update) falls back to All.
+  const kind = chosenKind !== null && counts.has(chosenKind) ? chosenKind : null;
+
+  for (const problem of query.data ?? []) {
     if (kind === null || kind === problem.kind) {
       const rows = groups.get(problem.path) ?? [];
       rows.push(problem);
@@ -141,17 +147,19 @@ export function ProblemsPage() {
             <Button variant="ghost" aria-pressed={kind === null} onClick={() => setKind(null)}>
               All <span className="tabular-nums text-muted-foreground">{total}</span>
             </Button>
-            {[...counts].map(([name, count]) => (
-              <Button
-                key={name}
-                variant="ghost"
-                aria-pressed={kind === name}
-                onClick={() => setKind(kind === name ? null : name)}
-              >
-                {kindLabels[name]}{" "}
-                <span className="tabular-nums text-muted-foreground">{count}</span>
-              </Button>
-            ))}
+            {[...counts]
+              .toSorted(([a], [b]) => kindOrder.indexOf(a) - kindOrder.indexOf(b))
+              .map(([name, count]) => (
+                <Button
+                  key={name}
+                  variant="ghost"
+                  aria-pressed={kind === name}
+                  onClick={() => setKind(kind === name ? null : name)}
+                >
+                  {kindLabels[name]}{" "}
+                  <span className="tabular-nums text-muted-foreground">{count}</span>
+                </Button>
+              ))}
           </div>
           <div data-problems-list>
             {ordered.map(([path, rows]) => {
@@ -170,9 +178,11 @@ export function ProblemsPage() {
                       )}
                     />
                     {path ? (
-                      <Link data-problem-file-link to="/items/$" params={{ _splat: path }}>
-                        {path}
-                      </Link>
+                      <h2 className="min-w-0">
+                        <Link data-problem-file-link to="/items/$" params={{ _splat: path }}>
+                          {path}
+                        </Link>
+                      </h2>
                     ) : (
                       <h2 data-problem-file-link>Other</h2>
                     )}

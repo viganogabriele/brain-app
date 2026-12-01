@@ -298,6 +298,8 @@ describe("Threads", () => {
     fireEvent.click(screen.getByRole("button", { name: "Threads" }));
     fireEvent.click(screen.getByRole("button", { name: "New thread" }));
     await waitFor(() => expect(router.state.location.searchStr).toBe("?thread=t2"));
+    // An empty new thread starts from the vault's suggestions, not a blank pane.
+    expect(await screen.findByRole("list", { name: "Suggestions" })).toBeTruthy();
     fireEvent.change(input, { target: { value: "New question" } });
     expect(requests.some((request) => request.path.endsWith("/messages"))).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Send" }));

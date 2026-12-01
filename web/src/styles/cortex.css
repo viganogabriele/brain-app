@@ -8,7 +8,6 @@
 [class*="bg-card"],
 [data-slot="card"],
 [class*="surface-panel"],
-[class*="today-panel"],
 [class*="note-reader"],
 [class*="filter-grid"],
 [class*="app-sidebar"],
@@ -112,32 +111,41 @@
   }
 }
 
-/* grid: a horizon of perspective lines */
+/* grid: a horizon of perspective lines. The lines ride on a pseudo-element moved with a transform, so
+   the run stays on the compositor instead of repainting the background every frame. */
 @utility ambient-grid {
   position: absolute;
   inset: auto -50% -10% -50%;
   height: 70%;
-  background-image:
-    linear-gradient(
-      to right,
-      color-mix(in oklab, var(--accent-color) 28%, transparent) 1px,
-      transparent 1px
-    ),
-    linear-gradient(
-      to bottom,
-      color-mix(in oklab, var(--accent-color) 28%, transparent) 1px,
-      transparent 1px
-    );
-  background-size: 64px 64px;
+  overflow: hidden;
   transform: perspective(600px) rotateX(62deg);
   transform-origin: 50% 100%;
   mask-image: linear-gradient(to top, black 10%, transparent 85%);
-  animation: grid-run 6s linear infinite;
   opacity: 0.5;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -64px 0 0;
+    background-image:
+      linear-gradient(
+        to right,
+        color-mix(in oklab, var(--accent-color) 28%, transparent) 1px,
+        transparent 1px
+      ),
+      linear-gradient(
+        to bottom,
+        color-mix(in oklab, var(--accent-color) 28%, transparent) 1px,
+        transparent 1px
+      );
+    background-size: 64px 64px;
+    animation: grid-run 6s linear infinite;
+    will-change: transform;
+  }
 }
 @keyframes grid-run {
   to {
-    background-position: 0 64px;
+    transform: translate3d(0, 64px, 0);
   }
 }
 @utility ambient-horizon {
@@ -210,11 +218,13 @@
 }
 
 :root[data-motion="none"] [data-testid="ambient"] *,
-:root[data-motion="subtle"] [data-testid="ambient"] > :last-child {
+:root[data-motion="none"] [data-testid="ambient"] *::before,
+:root[data-motion="subtle"] [data-testid="ambient"] .ambient-grain {
   animation: none !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-testid="ambient"] * {
+  [data-testid="ambient"] *,
+  [data-testid="ambient"] *::before {
     animation: none !important;
   }
 }

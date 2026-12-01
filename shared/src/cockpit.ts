@@ -223,6 +223,15 @@ export function accentHex(value: string): string {
   return hex;
 }
 
+/** A number kept within bounds: an out-of-range value is clamped, an unreadable one falls back. */
+function clamped(min: number, max: number, fallback: number) {
+  return z.coerce
+    .number()
+    .refine(Number.isFinite)
+    .transform((value) => Math.min(max, Math.max(min, value)))
+    .catch(fallback);
+}
+
 export const ThemeSchema = z.object({
   /** How the app greets you. Empty: no name. */
   name: z.string().max(60).catch(""),
@@ -231,12 +240,12 @@ export const ThemeSchema = z.object({
   accent2: AccentSchema.optional().catch(undefined),
   background: z.enum(BACKGROUNDS).catch("aurora"),
   /** 0 – 100: how strong the ambient light is. */
-  glow: z.coerce.number().min(0).max(100).catch(60),
+  glow: clamped(0, 100, 60),
   surface: z.enum(SURFACES).catch("glass"),
   font: z.enum(FONTS).catch("geist"),
   density: z.enum(DENSITIES).catch("comfortable"),
   /** Corner radius of panels in pixels. */
-  radius: z.coerce.number().min(0).max(36).catch(22),
+  radius: clamped(0, 36, 22),
   motion: z.enum(MOTIONS).catch("full"),
   /** Grain texture on top of the background. */
   grain: z.boolean().catch(true),

@@ -6,13 +6,13 @@ import {
   createRouter,
   RouterProvider,
 } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { ProblemsPage } from "../../src/components/problems/problems-page.tsx";
 import { ChatDockProvider, useChatDock } from "../../src/lib/chat-dock.tsx";
 import { PrivateModeProvider } from "../../src/lib/private-mode.tsx";
-import { ApiProvider } from "../../src/lib/queries.ts";
+import { ApiProvider, queryKeys } from "../../src/lib/queries.ts";
 import { mediaAt } from "../fixtures.ts";
 
 const problems: Problem[] = [
@@ -72,7 +72,7 @@ function setup(fetcher: typeof fetch = async () => Response.json(problems)) {
 
   render(<RouterProvider router={router} />);
 
-  return router;
+  return { router, client };
 }
 
 beforeEach(() => vi.stubGlobal("matchMedia", mediaAt(1200)));
@@ -104,6 +104,23 @@ describe("Problems", () => {
     fireEvent.click(screen.getByRole("button", { name: "All 3" }));
     expect(screen.getByText("Check failed")).toBeTruthy();
   });
+  it("falls back to All when the filtered kind's last problem is fixed", async () => {
+    const { client } = setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Frontmatter 1" }));
+    act(() => {
+      client.setQueryData(
+        queryKeys.problems(false),
+        problems.filter((problem) => problem.kind !== "frontmatter"),
+      );
+    });
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "All 2" }).getAttribute("aria-pressed")).toBe(
+        "true",
+      ),
+    );
+    expect(screen.getByText("Missing target")).toBeTruthy();
+    expect(screen.getByText("Check failed")).toBeTruthy();
+  });
   it("Fix prefills the file slug and attachment", async () => {
     setup();
     const file = await screen.findByRole("region", { name: problems[0]?.path ?? "" });
@@ -118,7 +135,7 @@ describe("Problems", () => {
   });
   it("handles pathless Fix and opens chat on phone", async () => {
     vi.stubGlobal("matchMedia", mediaAt(390));
-    const router = setup();
+    const { router } = setup();
     fireEvent.click(
       within(await screen.findByRole("region", { name: "Other" })).getByRole("button", {
         name: "Fix",

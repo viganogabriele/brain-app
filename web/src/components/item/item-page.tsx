@@ -210,7 +210,8 @@ export function ItemPage({ path }: { path: string }) {
 
   const collections = meta.data?.collections ?? [];
   const collection = collections.find((entry) => entry.name === item.collection);
-  const today = meta.data?.today ?? new Date().toISOString().slice(0, 10);
+  // Until meta arrives, today is the browser's local date (not UTC's).
+  const today = meta.data?.today ?? new Date().toLocaleDateString("en-CA");
 
   const names = [
     ...new Set([
@@ -228,14 +229,23 @@ export function ItemPage({ path }: { path: string }) {
 
   const resolve: MarkdownProps["resolve"] = itemLinkResolver(item);
 
-  const groups = [
-    ...collections.map((entry) => ({ collection: entry, name: entry.name })),
-    { collection: undefined, name: null },
-  ].flatMap((group) => {
-    const rows = item.linked.filter((entry) => entry.item.collection === group.name);
+  // Collections in navigation order, then any the meta does not list (yet), then notes.
+  const linkedCollections = new Set(item.linked.map((entry) => entry.item.collection));
 
-    return rows.length ? [{ ...group, rows }] : [];
-  });
+  const groups = [
+    ...collections.flatMap((entry) =>
+      linkedCollections.has(entry.name) ? [{ collection: entry, name: entry.name }] : [],
+    ),
+    ...[...linkedCollections].flatMap((name) =>
+      name !== null && !collections.some((entry) => entry.name === name)
+        ? [{ collection: undefined, name }]
+        : [],
+    ),
+    ...(linkedCollections.has(null) ? [{ collection: undefined, name: null }] : []),
+  ].map((group) => ({
+    ...group,
+    rows: item.linked.filter((entry) => entry.item.collection === group.name),
+  }));
 
   const hasRepository = githubRepository(item) !== null;
 
@@ -392,14 +402,7 @@ export function ItemPage({ path }: { path: string }) {
           </section>
           <GithubActivity item={item} />
           <section aria-label="History" data-item-page-history>
-            <Disclosure
-              title={
-                <span className="text-sm font-medium">
-                  History{" "}
-                  <span className="tabular-nums text-muted-foreground">{item.history.length}</span>
-                </span>
-              }
-            >
+            <Disclosure title={<span className="text-sm font-medium">History</span>}>
               {item.history.length === 0 ? (
                 <p className="px-3 py-2 text-sm text-muted-foreground">No history</p>
               ) : (
@@ -476,7 +479,7 @@ export function ItemPage({ path }: { path: string }) {
                 <div key={group.name ?? "notes"} data-item-linked-group>
                   <h3>
                     <CollectionDot collection={group.collection} />
-                    {group.collection?.label ?? "Notes"}
+                    {group.collection?.label ?? group.name ?? "Notes"}
                     <span className="tabular-nums">{group.rows.length}</span>
                   </h3>
                   <ul>

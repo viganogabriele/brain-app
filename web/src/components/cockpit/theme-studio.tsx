@@ -7,6 +7,7 @@ import {
   SURFACES,
   THEME_PATH,
   serializeTheme,
+  themeExtras,
   type Theme,
 } from "@brain/shared";
 import { Check, FileCode2, RotateCcw, Save } from "lucide-react";
@@ -23,6 +24,7 @@ import { Input } from "../ui/input.tsx";
 import { Switch } from "../ui/switch.tsx";
 import { SourceDialog } from "./source-dialog.tsx";
 import { Segmented } from "./widget-settings.tsx";
+import { partOfDay } from "./widgets/overview.tsx";
 
 const BACKGROUND_INFO: Record<(typeof BACKGROUNDS)[number], string> = {
   aurora: "Drifting light",
@@ -70,7 +72,8 @@ function Preview({ theme }: { theme: Theme }) {
           <span className="live-dot" />
         </div>
         <p className="font-display text-4xl leading-none tracking-tight">
-          Good evening{theme.name ? "," : ""}{" "}
+          {partOfDay(new Date().getHours())}
+          {theme.name ? "," : ""}{" "}
           {theme.name && <span className="font-serif italic text-gradient">{theme.name}.</span>}
         </p>
         <div className="grid grid-cols-3 gap-2">
@@ -98,7 +101,7 @@ function Preview({ theme }: { theme: Theme }) {
 }
 
 export function ThemeStudio() {
-  const { theme, saved, body, file, preview, save } = useTheme();
+  const { theme, saved, body, error, file, preview, save } = useTheme();
   const [draft, setDraft] = useState<Theme>(saved);
   const [source, setSource] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -125,7 +128,11 @@ export function ThemeStudio() {
   };
 
   const customAccent = !(draft.accent in ACCENTS);
-  const fileText = useMemo(() => serializeTheme(draft, body), [draft, body]);
+
+  const fileText = useMemo(
+    () => serializeTheme(draft, body, file ? themeExtras(file.source) : {}),
+    [draft, body, file],
+  );
 
   async function commit() {
     setSaving(true);
@@ -134,6 +141,8 @@ export function ThemeStudio() {
       await save(latest.current);
       touched.current = false;
       toast.success(`Saved to ${THEME_PATH}`);
+    } catch {
+      // The save reported it; the draft stays so nothing is lost.
     } finally {
       setSaving(false);
     }
@@ -170,12 +179,31 @@ export function ThemeStudio() {
           >
             <RotateCcw /> Revert
           </Button>
-          <Button size="sm" disabled={!dirty || saving} onClick={() => void commit()}>
+          <Button
+            size="sm"
+            disabled={!dirty || saving || error !== null}
+            onClick={() => void commit()}
+          >
             {dirty ? <Save /> : <Check />}
             {dirty ? "Save theme" : "Saved"}
           </Button>
         </div>
       </header>
+
+      {error !== null && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-2xl border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm"
+        >
+          <span className="min-w-0 flex-1">
+            The frontmatter of <code className="font-mono">{THEME_PATH}</code> could not be read (
+            {error}). Defaults are shown, and saving is off until the file is fixed.
+          </span>
+          <Button variant="outline" size="sm" onClick={() => setSource(true)}>
+            <FileCode2 /> Edit theme.md
+          </Button>
+        </div>
+      )}
 
       <div className="studio-grid grid gap-8">
         <div className="flex flex-col gap-10">
@@ -424,8 +452,7 @@ export function ThemeStudio() {
       </div>
       {file && (
         <SourceDialog
-          path={THEME_PATH}
-          source={file.source}
+          file={file}
           open={source}
           onOpenChange={setSource}
           help="Frontmatter keys set the theme; the body is yours, for notes."

@@ -21,7 +21,7 @@ commit, `app: customize .brain/dashboards/home.md`, that Undo and git can revert
 
 ```markdown
 ---
-name: Gabriele # how the greeting addresses you
+name: Ada # how the greeting addresses you
 accent: aurora # aurora, violet, cyan, lime, mint, amber, coral, rose, ice, or a #hex colour
 accent2: "#c084fc" # optional second colour for gradients; derived from the accent when absent
 background: aurora # aurora, nebula, grid, stars, mesh, plain
@@ -95,14 +95,16 @@ buttons, settings for every option, duplicate and remove; **Edit Markdown source
 | `resurface`   | random notes, the same all day, with Shuffle                 | `count`, `collections` (`notes` = outside collections), `excerpt`           |
 | `graph`       | the link graph, with signals travelling along links          | `collections`                                                               |
 | `activity`    | vault changes per day as a heatmap, with streaks             | `days`                                                                      |
-| `capture`     | one field that saves a task, a collection item or a question | `targets` (`task`, `ask`, collection names), `placeholder`                  |
+| `capture`     | one field that saves a task, a collection item or a question | `targets` (`task`, `ask`, collection names, in order), `placeholder`        |
 | `ask`         | prompts that open the chat                                   | `prompts`                                                                   |
 | `note`        | one note, rendered                                           | `note` (a slug)                                                             |
 | `text`        | Markdown written in the block                                | `text`, `large`                                                             |
 | `links`       | tiles for sites and notes                                    | `links` (`Label \| https://…` or `Label \| [[slug]]`)                       |
-| `countdown`   | days to a date, or to the next dated item                    | `date`, `label`, `from`, or `collection` + `field`                          |
+| `countdown`   | days to (or since) a date, or to the next dated item         | `date`, `label`, `from` (fills the ring), or `collection` + `field`         |
 | `focus-timer` | pomodoro rounds with a chime                                 | `minutes`, `break`                                                          |
-| `clock`       | world clocks                                                 | `zones`, `hour24`                                                           |
+| `clock`       | world clocks (none listed: this device's zone)               | `zones` (IANA names), `hour24`                                              |
+| `habits`      | daily ticks with streaks, kept in the file under `log:`      | `habits`, `days`                                                            |
+| `goals`       | progress bars nudged with + and −, written back to the file  | `goals` (`Label \| now \| target \| unit`), `step`                          |
 | `problems`    | vault health                                                 | —                                                                           |
 
 `where:` matches every listed field: a value, a list of accepted values, `true`/`false`, or an empty value

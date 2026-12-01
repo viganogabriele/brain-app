@@ -15,10 +15,14 @@ import { num, str, type WidgetProps } from "./types.ts";
 
 export function CountdownWidget({ options, meta }: WidgetProps) {
   const collectionName = str(options.collection);
-  const field = str(options.field);
+  const collection = meta.collections.find((entry) => entry.name === collectionName);
   const items = useCollectionItems(collectionName);
   const explicit = str(options.date);
   const from = str(options.from);
+
+  // Without a `field:`, the collection's first date field is used.
+  const field =
+    str(options.field) || collection?.fields.find((entry) => entry.type === "date")?.name || "";
 
   const target = useMemo(() => {
     if (explicit && parseVaultDate(explicit)?.day) {
@@ -41,26 +45,51 @@ export function CountdownWidget({ options, meta }: WidgetProps) {
   }, [explicit, options.label, collectionName, field, items.data, meta.today]);
 
   if (!target) {
+    if (collectionName && !items.data) return null;
+
     return (
       <WidgetEmpty>
-        {collectionName ? "Nothing upcoming." : "Set a date, or a collection and a date field."}
+        {collectionName
+          ? field
+            ? `Nothing dated ahead in ${collection?.label ?? collectionName}.`
+            : `${collection?.label ?? collectionName} has no date field.`
+          : "Set a date, or a collection and a date field."}
       </WidgetEmpty>
     );
   }
 
   const left = daysBetween(meta.today, target.day);
-  const total = from ? Math.max(1, daysBetween(from, target.day)) : Math.max(left, 30);
-  const ratio = 1 - left / total;
+  const passed = left < 0;
+  // The ring shows how much of the wait has gone, so it needs a start: `from:`.
+  const span = from && parseVaultDate(from)?.day ? daysBetween(from, target.day) : null;
   const label = str(options.label) || target.title;
+
+  const count = (
+    <span className="font-display text-3xl font-light tabular-nums">{Math.abs(left)}</span>
+  );
 
   const body = (
     <div className="flex h-full items-center gap-5">
-      <Ring value={ratio} size={84} stroke={5}>
-        <span className="font-display text-2xl font-light tabular-nums">{left}</span>
-      </Ring>
+      {span !== null && span > 0 ? (
+        <Ring value={1 - left / span} size={84} stroke={5}>
+          {count}
+        </Ring>
+      ) : (
+        <span className="flex size-21 shrink-0 items-center justify-center rounded-full border">
+          {count}
+        </span>
+      )}
       <div className="min-w-0">
         <p className="text-xs uppercase tracking-eyebrow text-muted-foreground">
-          {left === 0 ? "Today" : left === 1 ? "Tomorrow" : `${left} days to go`}
+          {left === 0
+            ? "Today"
+            : left === 1
+              ? "Tomorrow"
+              : left === -1
+                ? "Yesterday"
+                : passed
+                  ? `${-left} days ago`
+                  : `${left} days to go`}
         </p>
         <p className="truncate font-display text-xl">{label}</p>
         <p className="text-sm text-muted-foreground">
@@ -68,6 +97,7 @@ export function CountdownWidget({ options, meta }: WidgetProps) {
             weekday: "long",
             day: "numeric",
             month: "long",
+            year: target.day.slice(0, 4) === meta.today.slice(0, 4) ? undefined : "numeric",
             timeZone: "UTC",
           }).format(new Date(`${target.day}T00:00:00Z`))}
         </p>
@@ -119,22 +149,31 @@ function chime() {
   }
 }
 
+function storedTimer(key: string, focus: number): TimerState {
+  try {
+    const stored = TimerStateSchema.safeParse(JSON.parse(localStorage.getItem(key) ?? "null"));
+
+    if (stored.success) return stored.data;
+  } catch {
+    // ignore unreadable storage
+  }
+
+  return { mode: "focus", endsAt: null, remaining: focus, rounds: 0 };
+}
+
 export function FocusTimerWidget({ options }: WidgetProps) {
   const focus = num(options.minutes, 25) * 60_000;
   const rest = num(options.break, 5) * 60_000;
   const key = `brain.timer.${focus}.${rest}`;
 
-  const [state, setState] = useState<TimerState>(() => {
-    try {
-      const stored = TimerStateSchema.safeParse(JSON.parse(localStorage.getItem(key) ?? "null"));
+  const [state, setState] = useState<TimerState>(() => storedTimer(key, focus));
+  const [loadedKey, setLoadedKey] = useState(key);
 
-      if (stored.success) return stored.data;
-    } catch {
-      // ignore unreadable storage
-    }
-
-    return { mode: "focus", endsAt: null, remaining: focus, rounds: 0 };
-  });
+  // New lengths in the settings start from their own saved state, not the old lengths' countdown.
+  if (loadedKey !== key) {
+    setLoadedKey(key);
+    setState(storedTimer(key, focus));
+  }
 
   const [now, setNow] = useState(Date.now());
 

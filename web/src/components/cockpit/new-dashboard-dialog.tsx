@@ -61,7 +61,7 @@ const TEMPLATES: Template[] = [
       widget("activity", { days: 91 }, { size: "xl" }),
       widget("problems", {}, { size: "m" }),
       "## Look back",
-      widget("stale", { limit: 6 }, { size: "l", height: 2 }),
+      widget("stale", { limit: 5 }, { size: "l", height: 2 }),
       widget("resurface", { count: 4 }, { size: "l", height: 2 }),
       widget(
         "ask",
@@ -103,28 +103,34 @@ export function NewDashboardDialog({ trigger }: { trigger: ReactNode }) {
   async function create() {
     if (!valid) return;
 
-    // The generated home lives only in memory until saved: keep it before adding a sibling.
-    for (const dashboard of dashboards) {
-      if (!dashboard.file.exists) {
-        await save.mutateAsync({ path: dashboard.path, content: dashboard.file.source });
+    try {
+      // The generated home lives only in memory until saved: keep it before adding a sibling.
+      for (const dashboard of dashboards) {
+        if (!dashboard.file.exists) {
+          await save.mutateAsync({ path: dashboard.path, content: dashboard.file.source });
+        }
       }
+
+      const chosen = TEMPLATES.find((entry) => entry.id === template) ?? TEMPLATES[0];
+
+      const body = (chosen?.blocks() ?? []).join("\n\n");
+
+      await save.mutateAsync({
+        path: dashboardPath(name),
+        content: joinFrontmatter(
+          {
+            title: title.trim(),
+            icon,
+            order: (dashboards.at(-1)?.meta.order ?? 0) + 10,
+          },
+          body,
+        ),
+      });
+    } catch {
+      // The save reported it; the dialog stays open.
+      return;
     }
 
-    const chosen = TEMPLATES.find((entry) => entry.id === template) ?? TEMPLATES[0];
-
-    const body = (chosen?.blocks() ?? []).join("\n\n");
-
-    await save.mutateAsync({
-      path: dashboardPath(name),
-      content: joinFrontmatter(
-        {
-          title: title.trim(),
-          icon,
-          order: (dashboards.at(-1)?.meta.order ?? 0) + 10,
-        },
-        body,
-      ),
-    });
     setOpen(false);
     setTitle("");
     void navigate({ to: "/d/$name", params: { name } });
@@ -159,6 +165,11 @@ export function NewDashboardDialog({ trigger }: { trigger: ReactNode }) {
               aria-invalid={title !== "" && !valid}
             />
             {taken && <span className="text-xs text-destructive">That name is already used</span>}
+            {title.trim() !== "" && name === "" && (
+              <span className="text-xs text-destructive">
+                The file name is made from letters a–z and digits: add some
+              </span>
+            )}
           </label>
           <fieldset className="flex flex-col gap-2">
             <legend className="mb-2 text-sm text-muted-foreground">Icon</legend>

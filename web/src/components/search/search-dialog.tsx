@@ -136,12 +136,13 @@ function SearchPalette() {
                 Could not load actions.
               </p>
             )}
-            {meta.data?.collections.map((collection) => (
-              <CommandGroup forceMount key={collection.name}>
+            {meta.data?.collections
+              .filter((collection) => matches(`go ${collection.label} ${collection.name}`))
+              .map((collection) => (
                 <CommandItem
                   forceMount
+                  key={collection.name}
                   value={`go:${collection.name}`}
-
                   onSelect={() => {
                     close();
                     void navigate({ to: "/c/$name", params: { name: collection.name } });
@@ -149,11 +150,7 @@ function SearchPalette() {
                 >
                   Go to {collection.label}
                 </CommandItem>
-                <CommandItem forceMount disabled value={`new:${collection.name}`}>
-                  New {collection.label}
-                </CommandItem>
-              </CommandGroup>
-            ))}
+              ))}
           </CommandGroup>
           <CommandGroup heading="Spaces" forceMount>
             {dashboards
@@ -201,7 +198,8 @@ function SearchPalette() {
                       const accent = AccentNameSchema.parse(name);
 
                       close();
-                      void theme.save({ ...theme.saved, accent });
+                      // A failed save is reported by the cockpit write's own toast.
+                      theme.save({ ...theme.saved, accent }).catch(() => {});
                     }}
                   >
                     <Palette />
@@ -216,7 +214,7 @@ function SearchPalette() {
                     value={`background:${background}`}
                     onSelect={() => {
                       close();
-                      void theme.save({ ...theme.saved, background });
+                      theme.save({ ...theme.saved, background }).catch(() => {});
                     }}
                   >
                     <Wand2 />
@@ -263,7 +261,7 @@ function SearchPalette() {
               }}
             >
               <Sparkles />
-              Ask: {query}
+              {query.trim() ? `Ask: ${query}` : "Open chat"}
             </CommandItem>
           </CommandGroup>
         </CommandList>

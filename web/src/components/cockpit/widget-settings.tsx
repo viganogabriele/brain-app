@@ -293,6 +293,8 @@ function linksValue(text: string): YamlValue {
 function clampNumber(text: string, min: number | undefined, max: number | undefined) {
   const number = Number(text);
 
+  if (!Number.isFinite(number)) return undefined;
+
   return Math.min(
     max ?? Number.POSITIVE_INFINITY,
     Math.max(min ?? Number.NEGATIVE_INFINITY, number),
@@ -632,9 +634,23 @@ export function WidgetSettings({
                   field={field}
                   options={block.options}
                   meta={meta}
-                  onChange={(key, value) =>
-                    onChange({ ...block, options: withOption(block.options, key, value) })
-                  }
+                  onChange={(key, value) => {
+                    let options = withOption(block.options, key, value);
+
+                    // Fields and filters chosen for another collection do not apply to the new one.
+                    if (field.kind === "collection" && value !== block.options[key]) {
+                      for (const dependent of definition?.fields ?? []) {
+                        if (
+                          (dependent.kind === "field" || dependent.kind === "where") &&
+                          dependent.collectionKey === key
+                        ) {
+                          options = withOption(options, dependent.key, undefined);
+                        }
+                      }
+                    }
+
+                    onChange({ ...block, options });
+                  }}
                 />
               ))}
             </div>

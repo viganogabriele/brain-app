@@ -662,3 +662,18 @@
     box-shadow: 0 0 12px color-mix(in oklab, var(--success) 60%, transparent);
   }
 }
+
+/* Controls shown on hover with a mouse; always visible where there is no hover (touch screens). */
+@utility hover-reveal {
+  opacity: 0;
+  transition: opacity 150ms ease-out;
+
+  :where(.group):hover &,
+  :where(.group):focus-within &,
+  &:focus-visible {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    opacity: 1;
+  }
+}

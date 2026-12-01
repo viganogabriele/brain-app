@@ -157,7 +157,7 @@ test("creates, edits and completes an internal task without changing the Markdow
 
 test("focuses a page in the graph, follows its links and opens it", async ({ page }) => {
   await page.goto("/graph?focus=contacts/marta-quiroga.md");
-  const selected = page.getByRole("complementary", { name: "Selected node" });
+  const selected = page.getByRole("complementary", { name: "Selected page" });
   await expect(selected.getByRole("heading", { name: "Marta Quiroga" })).toBeVisible();
   const connected = selected.getByRole("list").last().getByRole("button").first();
   const name = (await connected.textContent())?.trim() ?? "";
@@ -177,7 +177,7 @@ test("selects graph nodes directly, cancels gestures and opens a node by double-
   page,
 }, testInfo) => {
   await page.goto("/graph?focus=contacts/marta-quiroga.md");
-  const selected = page.getByRole("complementary", { name: "Selected node" });
+  const selected = page.getByRole("complementary", { name: "Selected page" });
   const node = page.locator('[data-node-id="contacts/marta-quiroga.md"] circle');
   await expect(node).toBeVisible();
   await page.getByRole("button", { name: "Clear selection" }).click();

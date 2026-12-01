@@ -109,6 +109,18 @@ describe("theme file", () => {
     expect(written).toContain("mine: yes");
     expect(written.endsWith("Notes\n")).toBe(true);
   });
+
+  it("clamps numbers out of range instead of dropping them", () => {
+    const { theme } = parseTheme("---\nglow: 150\nradius: -4\n---\n");
+
+    expect(theme.glow).toBe(100);
+    expect(theme.radius).toBe(0);
+    expect(parseTheme("---\nglow: lots\n---\n").theme.glow).toBe(DEFAULT_THEME.glow);
+  });
+
+  it("reports unreadable frontmatter instead of reading it as empty", () => {
+    expect(parseTheme("---\naccent: [unclosed\n---\n").error).not.toBeNull();
+  });
 });
 
 describe("cockpit paths", () => {

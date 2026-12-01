@@ -175,6 +175,24 @@ describe("application shell", () => {
     expect(screen.getByRole("dialog", { name: "Search" })).toBeTruthy();
   });
 
+  it("navigates with g chords, but not from menus, lists or repeated keys", async () => {
+    const { router } = setup();
+    await screen.findByRole("navigation", { name: "Main navigation" });
+    const listbox = document.createElement("div");
+    listbox.setAttribute("role", "listbox");
+    listbox.tabIndex = 0;
+    document.body.append(listbox);
+    fireEvent.keyDown(listbox, { key: "g" });
+    fireEvent.keyDown(listbox, { key: "t" });
+    fireEvent.keyDown(window, { key: "g", repeat: true });
+    fireEvent.keyDown(window, { key: "t" });
+    expect(router.state.location.pathname).toBe("/");
+    listbox.remove();
+    fireEvent.keyDown(window, { key: "g" });
+    fireEvent.keyDown(window, { key: "c" });
+    await waitFor(() => expect(router.state.location.pathname).toBe("/customize"));
+  });
+
   it("renders Browse on a 390px phone with collections, tabs and a private lock", async () => {
     vi.stubGlobal("matchMedia", mediaAt(390));
     setup("/browse");

@@ -301,6 +301,27 @@ describe("item page", () => {
     ).toBe(false);
   });
 
+  it("keeps linked items whose collection the meta does not list", async () => {
+    setup(async (input) =>
+      input === "/api/meta"
+        ? Response.json({
+            ...meta,
+            collections: meta.collections.filter((collection) => collection.name !== "recipes"),
+          })
+        : Response.json(item),
+    );
+    await screen.findByRole("heading", { name: item.title });
+    const linked = screen.getByRole("region", { name: "Linked" });
+    await waitFor(() =>
+      expect(
+        within(linked)
+          .getAllByRole("heading", { level: 3 })
+          .map((node) => node.textContent),
+      ).toEqual(["Books1", "recipes1", "Notes1"]),
+    );
+    expect(within(linked).getByRole("link", { name: /Sourdough/ })).toBeTruthy();
+  });
+
   it("prefills Fix and Ask with the item attached and opens chat", async () => {
     setup();
     await screen.findByRole("heading", { name: item.title });

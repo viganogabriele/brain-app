@@ -5,10 +5,12 @@ import { basename, dirname, join } from "node:path";
 import {
   DASHBOARD_DIR,
   THEME_PATH,
+  addDays,
   dashboardPath,
   defaultHomeSource,
   defaultThemeSource,
   isCockpitPath,
+  todayIn,
   type ActivityDay,
   type CockpitFile,
   type CockpitFiles,
@@ -28,6 +30,8 @@ export interface CockpitDeps {
   root: string;
   index: VaultIndex;
   queue: CockpitQueue;
+  /** The vault's time zone (TZ): activity is counted per local day, like the rest of the app. */
+  timezone: string;
   /** Called after the app wrote or removed a cockpit file. */
   changed?: () => void;
 }
@@ -214,43 +218,47 @@ export function createCockpitService(deps: CockpitDeps) {
   }
 
   async function activity(days: number, includePrivate: boolean): Promise<ActivityDay[]> {
-    const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+    const today = todayIn(deps.timezone);
+    const first = addDays(today, -(days - 1));
 
-    const result = await git(root, [
-      "--literal-pathspecs",
-      "log",
-      `--since=${since}`,
-      "-z",
-      "--name-only",
-      "--no-renames",
-      "--format=%x00%x01%ad",
-      "--date=short",
-    ]);
+    // With TZ set, git reads `--since` and prints `format-local` dates in the vault's time zone.
+    const result = await git(
+      root,
+      [
+        "--literal-pathspecs",
+        "log",
+        `--since=${first} 00:00:00`,
+        "-z",
+        "--name-only",
+        "--no-renames",
+        "--format=%x00%x01%ad",
+        "--date=format-local:%Y-%m-%d",
+      ],
+      { env: { TZ: deps.timezone } },
+    );
 
     const counts = new Map<string, number>();
 
     if (result.code === 0) {
       for (const entry of result.stdout.split("\0\x01").slice(1)) {
         const [date = "", ...rest] = entry.split("\0");
+        const day = date.trim();
         const files = rest.map((path) => path.trim()).filter(Boolean);
 
         const visible =
           includePrivate || files.length === 0 || files.some((path) => !index.isPrivatePath(path));
 
-        if (/^\d{4}-\d{2}-\d{2}$/.test(date.trim()) && visible) {
-          counts.set(date.trim(), (counts.get(date.trim()) ?? 0) + 1);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(day) && visible) {
+          counts.set(day, (counts.get(day) ?? 0) + 1);
         }
       }
     }
 
-    const out: ActivityDay[] = [];
+    return Array.from({ length: days }, (_, offset) => {
+      const date = addDays(first, offset);
 
-    for (let offset = days - 1; offset >= 0; offset -= 1) {
-      const date = new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);
-      out.push({ date, count: counts.get(date) ?? 0 });
-    }
-
-    return out;
+      return { date, count: counts.get(date) ?? 0 };
+    });
   }
 
   return { read, write, remove, activity };

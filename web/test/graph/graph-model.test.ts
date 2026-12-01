@@ -2,10 +2,10 @@ import { GraphSchema } from "@brain/shared";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  filterGraph,
-  findFocus,
+  layoutGraph,
   linkCountsByCollection,
   neighbours,
+  nodeRadius,
 } from "../../src/components/graph/graph-model.ts";
 
 const graph = GraphSchema.parse({
@@ -37,46 +37,23 @@ const graph = GraphSchema.parse({
 });
 
 describe("graph model", () => {
-  it("hides collections and removes dangling edges", () => {
-    const filtered = filterGraph(graph, new Set(["recipes"]), new Set());
-    expect(filtered.nodes.map((node) => node.id)).toEqual([
-      "books/alpha.md",
-      "gamma.md",
-      "delta.md",
-    ]);
-    expect(filtered.edges).toEqual([{ source: "gamma.md", target: "books/alpha.md" }]);
-    expect(filterGraph(graph, new Set([null]), new Set()).nodes).toHaveLength(2);
-  });
-  it("hides tags and combines both filters", () => {
-    expect(filterGraph(graph, new Set(), new Set(["quiet"])).edges).toEqual([]);
-    expect(
-      filterGraph(graph, new Set([null]), new Set(["short"])).nodes.map((node) => node.id),
-    ).toEqual(["books/alpha.md"]);
-    expect(graph.nodes).toHaveLength(4);
-  });
   it("finds neighbours in either direction without duplicates", () => {
     expect(neighbours(graph, "books/alpha.md")).toEqual(new Set(["recipes/beta.md", "gamma.md"]));
     expect(neighbours(graph, "delta.md")).toEqual(new Set());
     expect(neighbours(graph, "missing.md")).toEqual(new Set());
   });
-  it("counts incident edges by the other node's collection", () => {
+  it("counts distinct neighbours by collection, ignoring duplicate and reversed edges", () => {
     expect(linkCountsByCollection(graph, "books/alpha.md")).toEqual(
       new Map([
-        ["recipes", 2],
+        ["recipes", 1],
         [null, 1],
       ]),
     );
     expect(linkCountsByCollection(graph, "delta.md").size).toBe(0);
   });
-  it("looks up focus by full path", () => {
-    expect(findFocus(graph, "books/alpha.md")?.title).toBe("Alpha");
-    expect(findFocus(graph, "alpha")).toBeUndefined();
-    expect(findFocus(graph)).toBeUndefined();
-  });
 });
 
-it("lays out every node once with unique undirected edges and finite bounds", async () => {
-  const { layoutGraph, nodeRadius } = await import("../../src/components/graph/graph-model.ts");
+it("lays out every node once with unique undirected edges and finite bounds", () => {
   const layout = layoutGraph(graph);
 
   expect(layout.nodes.map((node) => node.id)).toEqual(graph.nodes.map((node) => node.id));
@@ -93,4 +70,11 @@ it("lays out every node once with unique undirected edges and finite bounds", as
   expect(layoutGraph(graph).nodes.map((node) => [node.x, node.y])).toEqual(
     layout.nodes.map((node) => [node.x, node.y]),
   );
+});
+
+it("gives an empty graph finite bounds", () => {
+  const { bounds } = layoutGraph({ nodes: [], edges: [] });
+
+  expect(Object.values(bounds).every(Number.isFinite)).toBe(true);
+  expect(bounds.width).toBeGreaterThan(0);
 });

@@ -17,6 +17,7 @@ const GROUPS: Array<{ title: string; keys: Array<[string, string]> }> = [
       ["⌘ K", "Search, jump, switch accent or background, add a task"],
       ["⌘ J", "Chat"],
       ["⌘ ,", "Customize"],
+      ["/", "Write in the open chat"],
       ["?", "These shortcuts"],
     ],
   },
@@ -28,6 +29,7 @@ const GROUPS: Array<{ title: string; keys: Array<[string, string]> }> = [
       ["g d", "Today"],
       ["g g", "Graph"],
       ["g n", "Notes"],
+      ["g c", "Customize"],
       ["1 – 9", "Spaces, in sidebar order"],
     ],
   },
@@ -49,11 +51,15 @@ const GO_TO = new Map<string, "/" | "/tasks" | "/today" | "/graph" | "/notes" | 
   ["c", "/customize"],
 ]);
 
-function typing(target: EventTarget | null): boolean {
+/** Single-key shortcuts stay out of fields, dialogs, menus and lists that read keys themselves. */
+/** Whether a key press belongs to a field, a dialog or a menu rather than to the page. */
+export function typing(target: EventTarget | null): boolean {
   return (
     target instanceof HTMLElement &&
     (target.isContentEditable ||
-      target.closest("input, textarea, select, [role=dialog], [cmdk-root]") !== null)
+      target.closest(
+        "input, textarea, select, [contenteditable], [role=dialog], [role=alertdialog], [role=menu], [role=listbox], [cmdk-root]",
+      ) !== null)
   );
 }
 
@@ -67,7 +73,15 @@ export function Shortcuts() {
 
   useEffect(() => {
     const keydown = (event: KeyboardEvent) => {
-      if (event.metaKey || event.ctrlKey || event.altKey || typing(event.target)) return;
+      if (
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.repeat ||
+        event.defaultPrevented ||
+        typing(event.target)
+      )
+        return;
 
       if (event.key === "?") {
         event.preventDefault();
@@ -78,6 +92,8 @@ export function Shortcuts() {
 
       if (chord.current) {
         chord.current = false;
+
+        if (pending.current !== null) window.clearTimeout(pending.current);
 
         const to = GO_TO.get(event.key.toLowerCase());
 
@@ -114,7 +130,12 @@ export function Shortcuts() {
 
     window.addEventListener("keydown", keydown);
 
-    return () => window.removeEventListener("keydown", keydown);
+    return () => {
+      window.removeEventListener("keydown", keydown);
+      chord.current = false;
+
+      if (pending.current !== null) window.clearTimeout(pending.current);
+    };
   }, [dashboards, navigate]);
 
   return (

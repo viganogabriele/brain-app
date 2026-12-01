@@ -94,9 +94,9 @@ describe("search palette", () => {
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "quiet garden" } });
     const options = screen.getAllByRole("option");
     expect(options.at(-1)?.textContent).toBe("Ask: quiet garden");
-    expect(screen.getByRole("option", { name: "New Books" }).getAttribute("aria-disabled")).toBe(
-      "true",
-    );
+    // Go-to actions follow the query, and there is no placeholder "New …" action.
+    expect(screen.queryByRole("option", { name: "Go to Books" })).toBeNull();
+    expect(screen.queryByRole("option", { name: /^New / })).toBeNull();
     fireEvent.click(screen.getByRole("option", { name: "Ask: quiet garden" }));
     expect(screen.getByLabelText("Draft").textContent).toBe("quiet garden");
     expect(screen.getByLabelText("Chat open").textContent).toBe("true");

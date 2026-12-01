@@ -96,7 +96,7 @@ const count = (value: number) => (
   <span className="text-xs tabular-nums text-muted-foreground">{formatCount(value)}</span>
 );
 
-export function CollectionLinks({ meta }: { meta: Meta }) {
+function CollectionLinks({ meta }: { meta: Meta }) {
   return (
     <>
       {meta.collections
@@ -194,7 +194,7 @@ function SpacesSection() {
             trigger={
               <button
                 type="button"
-                aria-label="New dashboard"
+                aria-label="New space"
                 className="flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-raised-strong hover:text-foreground"
               >
                 <Plus className="size-3.5" />
@@ -317,35 +317,6 @@ export function LeftNav({ meta }: { meta?: Meta }) {
         />
       </div>
     </aside>
-  );
-}
-
-export function BrowseNav({ meta }: { meta?: Meta }) {
-  return (
-    <div className="mx-auto max-w-xl space-y-2 p-4">
-      <h1 className="font-display text-3xl font-medium tracking-tight">Browse</h1>
-      <nav aria-label="Browse" className="isolate">
-        <SpacesSection />
-        <SectionTitle>Workspace</SectionTitle>
-        <TasksLink />
-        <NavLink
-          target={{ to: "/today" }}
-          icon={<CalendarClock aria-hidden="true" className="size-4" />}
-          label="Today"
-        />
-        <GraphLink />
-        <SectionTitle>Collections</SectionTitle>
-        {meta && <CollectionLinks meta={meta} />}
-        {meta && <NotesLink count={meta.notesCount} />}
-        <div className="my-2 border-t" />
-        {meta && <ProblemsLink count={meta.problemCount} />}
-        <NavLink
-          target={{ to: "/customize" }}
-          icon={<Paintbrush aria-hidden="true" className="size-4" />}
-          label="Customize"
-        />
-      </nav>
-    </div>
   );
 }
 

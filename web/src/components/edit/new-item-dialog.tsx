@@ -22,10 +22,12 @@ type Values = Record<string, WritableValue>;
 
 function NewItemForm({
   collection,
+  initial,
   close,
   onCreated,
 }: {
   collection: Collection;
+  initial?: Values;
   close: () => void;
   onCreated?: (path: string) => void;
 }) {
@@ -47,9 +49,12 @@ function NewItemForm({
     ...collection.fields.filter((field) => field.required && field.name !== titleField),
   ];
 
-  const [values, setValues] = useState<Values>(() =>
-    Object.fromEntries(defs.flatMap((def) => (def.type === "boolean" ? [[def.name, false]] : []))),
-  );
+  const [values, setValues] = useState<Values>(() => ({
+    ...Object.fromEntries(
+      defs.flatMap((def) => (def.type === "boolean" ? [[def.name, false]] : [])),
+    ),
+    ...initial,
+  }));
 
   const [missing, setMissing] = useState<string[]>([]);
 
@@ -112,6 +117,43 @@ function NewItemForm({
         </DialogFooter>
       </div>
     </form>
+  );
+}
+
+/** The new-item form in a dialog opened by its caller, with some values already filled in. */
+export function NewItemFormDialog({
+  collection,
+  initial,
+  open,
+  onOpenChange,
+  onCreated,
+}: {
+  collection: Collection;
+  initial?: Values;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCreated?: (path: string) => void;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent data-item-dialog>
+        <DialogHeader>
+          <div className="flex items-center gap-3">
+            <IconBadge icon={Plus} tone="muted" />
+            <DialogTitle>New {collection.label}</DialogTitle>
+          </div>
+          <DialogDescription>Fill in the required fields to create the item.</DialogDescription>
+        </DialogHeader>
+        {open && (
+          <NewItemForm
+            collection={collection}
+            initial={initial}
+            close={() => onOpenChange(false)}
+            onCreated={onCreated}
+          />
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
