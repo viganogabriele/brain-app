@@ -491,9 +491,12 @@ it("quick-adds an app-owned task without a vault operation", async () => {
   setup(<QuickAdd />, fetcher);
   await userEvent.type(screen.getByRole("textbox", { name: "Quick add" }), "Quick note");
   fireEvent.click(screen.getByRole("button", { name: "Add" }));
-  await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
-  expect(fetcher.mock.calls[0]?.[0]).toBe("/api/tasks");
-  expect(JSON.parse(z.string().parse(fetcher.mock.calls[0]?.[1]?.body))).toEqual({
+  // The field also reads the vault's date and the task lists; only the creation is a write.
+  const creation = () => fetcher.mock.calls.find(([, init]) => init?.method === "POST");
+
+  await waitFor(() => expect(creation()).toBeDefined());
+  expect(creation()?.[0]).toBe("/api/tasks");
+  expect(JSON.parse(z.string().parse(creation()?.[1]?.body))).toEqual({
     title: "Quick note",
     notes: "",
     due: null,

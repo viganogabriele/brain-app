@@ -424,7 +424,8 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
         }}
         modelOptions={models.data?.map((choice) => ({
           value: choice.value,
-          label: `${choice.provider === "codex" ? "OpenAI" : "Claude"} / ${choice.label}`,
+          label: choice.label,
+          group: choice.provider === "codex" ? "OpenAI" : "Claude",
         }))}
         onModel={(choice) => {
           void changeModel(choice);

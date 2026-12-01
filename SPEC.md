@@ -165,7 +165,8 @@ Every change, whatever its origin, follows the same steps:
    identity. Commit messages carry the origin as a prefix (`app:`, `agent:`, `sync:`, `external:`), which is
    how the UI tells sources apart; no AI attribution trailers, ever.
 3. The watcher re-indexes and notifies clients. Clients never patch their own state optimistically beyond a
-   pending indicator: what they show always comes from the index.
+   pending indicator: what they show always comes from the index. (A card dropped on another board lane
+   or calendar day waits there, marked pending, until the index confirms the write or it is refused.)
 
 Consistency rules:
 - **Optimistic concurrency.** Every dashboard write carries the content hash of the file the user was
@@ -394,7 +395,7 @@ Writer rules:
 | `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL` | git config | identity of every commit |
 | `ALLOWED_USER` | none | required Tailscale login |
 | `AGENT_PROVIDERS` | `claude,codex` | providers in fallback order; empty disables the chat |
-| `CLAUDE_MODEL`, `CLAUDE_DEEP_MODEL` | `sonnet`, `opus` | the two composer choices |
+| `CLAUDE_MODEL`, `CLAUDE_DEEP_MODEL` | `sonnet`, `opus` | the default and deep composer choices; the newest model of every other family the CLIs report is listed too |
 | `CODEX_MODEL` | Codex default | |
 | `AGENT_REVIEW` | `guarded` | `guarded` (§4.4) or `always` |
 | `TZ`, `PORT` | system, `3000` | |

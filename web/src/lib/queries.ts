@@ -9,8 +9,15 @@ import {
   SearchResultSchema,
   TodaySchema,
 } from "@brain/shared";
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
+import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  createContext,
+  createElement,
+  useCallback,
+  useContext,
+  useMemo,
+  type ReactNode,
+} from "react";
 import type { z } from "zod";
 
 import { createApiClient, itemApiPath } from "./api.ts";
@@ -164,4 +171,46 @@ export function useLinkTargets() {
   const { isPrivate } = usePrivateMode();
 
   return useRead(queryKeys.linkTargets(isPrivate), "link-targets", GraphSchema.shape.nodes);
+}
+
+/** A page the navigation can warm before it is opened. */
+export type PrefetchTarget =
+  | { to: string; params?: undefined }
+  | { to: "/c/$name"; params: { name: string } };
+
+/**
+ * Starts loading the data a page reads first, so following a link shows it at once instead of a
+ * loading state. Queries already in the cache are left alone (they stay fresh through server events).
+ */
+export function usePrefetchPage() {
+  const client = useQueryClient();
+  const fetcher = useTransport();
+  const { isPrivate } = usePrivateMode();
+
+  return useCallback(
+    (target: PrefetchTarget) => {
+      const api = createApiClient({ fetch: fetcher, isPrivate: () => isPrivate });
+
+      const warm = <T>(key: readonly unknown[], path: string, schema: z.ZodType<T>) =>
+        void client.prefetchQuery({
+          queryKey: key,
+          queryFn: () => api.get(path, schema),
+          staleTime: Number.POSITIVE_INFINITY,
+        });
+
+      if (target.to === "/c/$name" && target.params)
+        warm(
+          queryKeys.collectionItems(target.params.name, isPrivate),
+          `collections/${encodeURIComponent(target.params.name)}/items`,
+          ItemSummarySchema.array(),
+        );
+      else if (target.to === "/today") warm(queryKeys.today(isPrivate), "today", TodaySchema);
+      else if (target.to === "/graph") warm(queryKeys.graph(isPrivate), "graph", GraphSchema);
+      else if (target.to === "/notes")
+        warm(queryKeys.notes(isPrivate), "notes", ItemSummarySchema.array());
+      else if (target.to === "/problems")
+        warm(queryKeys.problems(isPrivate), "problems", ProblemSchema.array());
+    },
+    [client, fetcher, isPrivate],
+  );
 }

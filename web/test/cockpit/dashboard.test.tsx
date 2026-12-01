@@ -113,6 +113,23 @@ describe("dashboards", () => {
     expect(screen.getByRole("link", { name: "Work" }).getAttribute("href")).toBe("/d/work");
   });
 
+  it("floats the page actions over the greeting only when it opens the page", async () => {
+    const greeting = "```widget\ntype: hero\nsize: full\n```\n";
+    const card = "```widget\ntype: text\ntitle: Mantra\ntext: Breathe.\n```\n";
+
+    setup("/", `---\ntitle: Home\norder: 0\n---\n\n${card}\n${greeting}`);
+
+    // A framed card first: the title row stays, so the actions cannot cover the card's edge.
+    expect(await screen.findByRole("heading", { level: 1, name: "Home" })).toBeTruthy();
+    expect(document.querySelector("header[data-hero]")).toBeNull();
+    cleanup();
+
+    setup("/", `---\ntitle: Home\norder: 0\n---\n\n${greeting}\n${card}`);
+    await screen.findByRole("region", { name: "Mantra" });
+    expect(document.querySelector("header[data-hero]")).not.toBeNull();
+    expect(screen.queryByRole("heading", { level: 1, name: "Home" })).toBeNull();
+  });
+
   it("opens other spaces by name", async () => {
     setup("/d/work");
 

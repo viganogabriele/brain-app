@@ -12,6 +12,34 @@
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>brain</title>
+    <style>
+      /* Painted before any script or stylesheet arrives: no white flash, a quiet pulse while loading. */
+      /* On body only, like index.css: it then paints the canvas, behind the fixed ambient light. A
+         background on html as well would make body paint its own box over that light. */
+      html {
+        color-scheme: dark;
+      }
+      body {
+        margin: 0;
+        background: #05060a;
+      }
+      #root:empty {
+        position: fixed;
+        inset: 0;
+        background: radial-gradient(40% 30% at 50% 45%, rgb(124 108 255 / 14%), transparent 70%);
+        animation: boot 1.6s ease-in-out infinite alternate;
+      }
+      @keyframes boot {
+        from {
+          opacity: 0.35;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #root:empty {
+          animation: none;
+        }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>

@@ -6,10 +6,11 @@ export const ProviderNameSchema = z.enum(["claude", "codex", "fake"]);
 
 export type ProviderName = z.infer<typeof ProviderNameSchema>;
 
-/** Configured Claude choices or a model reported by the local Codex installation. */
+/** Configured Claude choices, or a model reported by the local Claude Code or Codex installation. */
 export const ModelChoiceSchema = z.union([
   z.enum(["default", "deep", "codex"]),
   z.string().regex(/^codex:[a-zA-Z0-9_.-]{1,100}$/),
+  z.string().regex(/^claude:claude-[a-z0-9-]{1,100}$/),
 ]);
 
 export const ChatModelSchema = z.object({

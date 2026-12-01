@@ -117,6 +117,8 @@ test("creates, edits and completes an internal task without changing the Markdow
   page,
   request,
 }, testInfo) => {
+  // The first visit compiles the Tasks page in the dev server.
+  test.setTimeout(60_000);
   const title = `Native task ${testInfo.project.name} ${testInfo.repeatEachIndex}.${testInfo.retry}`;
   await page.goto("/tasks");
   await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
@@ -136,7 +138,12 @@ test("creates, edits and completes an internal task without changing the Markdow
   const row = page.locator("[data-task-row]").filter({ hasText: title });
   await expect(row).toBeVisible();
   await expect(row.getByText("High priority")).toBeVisible();
-  await row.getByRole("button", { name: `Edit task: ${title}`, exact: true }).click();
+
+  // Phones show one actions menu per row instead of the hover buttons.
+  if (testInfo.project.name === "phone") {
+    await row.getByRole("button", { name: `Task actions: ${title}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  } else await row.getByRole("button", { name: `Edit task: ${title}`, exact: true }).click();
   dialog = page.getByRole("dialog", { name: "Edit task", exact: true });
   await dialog.getByRole("textbox", { name: "Task notes" }).fill("Updated context");
   await dialog.getByRole("button", { name: "Save task", exact: true }).click();
@@ -177,6 +184,8 @@ test("selects graph nodes directly, cancels gestures and opens a node by double-
   page,
 }, testInfo) => {
   await page.goto("/graph?focus=contacts/marta-quiroga.md");
+  // These gestures belong to the flat view; the 3D view is WebGL.
+  await page.getByRole("group", { name: "View" }).getByRole("button", { name: "2D" }).click();
   const selected = page.getByRole("complementary", { name: "Selected page" });
   const node = page.locator('[data-node-id="contacts/marta-quiroga.md"] circle');
   await expect(node).toBeVisible();
@@ -300,7 +309,9 @@ test("renames and deletes conversations, and lists actual configured OpenAI mode
     page.getByRole("heading", { name: "Renamed conversation", exact: true }),
   ).toBeVisible();
   await page.getByRole("combobox", { name: "Chat model", exact: true }).click();
-  await expect(page.getByRole("option", { name: /OpenAI/ }).first()).toBeVisible();
+  await expect(
+    page.getByRole("group", { name: "OpenAI" }).getByRole("option").first(),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await page
     .getByRole("button", { name: "Conversation actions: Renamed conversation", exact: true })

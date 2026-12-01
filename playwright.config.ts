@@ -41,12 +41,14 @@ export default defineConfig({
       url: `http://127.0.0.1:${serverPort}/api/meta`,
       env: { VAULT_PATH: vault, DATA_PATH: dataPath, PORT: serverPort, TZ: "UTC" },
       reuseExistingServer: false,
+      timeout: 180_000,
     },
     {
       command: `pnpm --filter @brain/web exec vp dev --port ${webPort} --strictPort`,
       url: `http://127.0.0.1:${webPort}`,
       env: { PORT: serverPort, BRAIN_E2E: "1" },
       reuseExistingServer: false,
+      timeout: 180_000,
     },
   ],
 });

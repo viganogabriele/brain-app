@@ -72,8 +72,8 @@ export const boardSteps = { ArrowRight: 1, ArrowLeft: -1 };
 export const calendarSteps = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 7, ArrowUp: -7 };
 
 /**
- * One field write started by a drag. A toast previews the write while it is pending; the item itself
- * stays where it was until the index shows the change (SPEC §3.2).
+ * One field write started by a drag. A toast previews the write while it is pending and the promise
+ * says whether it was saved, so a caller can show the item in its new place until the index catches up.
  */
 export function useFieldMove() {
   const setField = useSetField();
@@ -85,20 +85,22 @@ export function useFieldMove() {
     from: string,
     to: string,
     value: WritableValue,
-  ) {
+  ): Promise<boolean> {
     const toastId = toast.loading(`${key}: ${from} → ${to}`);
 
     setPending((paths) => [...paths, item.path]);
 
-    void setField
+    return setField
       .mutateAsync({ path: item.path, key, value, baseHash: item.hash })
       .then(
-        () => undefined,
-        () => undefined,
+        () => true,
+        () => false,
       )
-      .then(() => {
+      .then((saved) => {
         toast.dismiss(toastId);
         setPending((paths) => paths.filter((path) => path !== item.path));
+
+        return saved;
       });
   }
 

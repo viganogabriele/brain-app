@@ -141,8 +141,7 @@ export class RunManager {
   updateThread(id: string, patch: UpdateThreadRequest): Thread {
     const changes: ThreadPatch = { updatedAt: this.iso() };
 
-    if (patch.model?.startsWith("codex") && !this.deps.providers.has("codex"))
-      throw new ChatError("invalid", "Codex is not configured");
+    if (patch.model) this.assertModelAvailable(patch.model);
 
     if (patch.title !== undefined) changes.title = patch.title;
 
@@ -174,8 +173,7 @@ export class RunManager {
     const now = this.iso();
     const model: ModelChoice = request.model ?? thread.model;
 
-    if (model.startsWith("codex") && !this.deps.providers.has("codex"))
-      throw new ChatError("invalid", "Codex is not configured");
+    this.assertModelAvailable(model);
     const latest = store.listRuns(threadId).at(-1);
     const continued = latest?.status === "needs_review" ? latest : null;
 
@@ -421,8 +419,18 @@ export class RunManager {
     return names.length ? names : [...this.deps.providers.keys()];
   }
 
+  private assertModelAvailable(model: ModelChoice): void {
+    if (model.startsWith("codex") && !this.deps.providers.has("codex"))
+      throw new ChatError("invalid", "Codex is not configured");
+
+    if (model.startsWith("claude:") && !this.deps.providers.has("claude"))
+      throw new ChatError("invalid", "Claude is not configured");
+  }
+
   private chooseProvider(thread: Thread): ProviderName {
     if (thread.model.startsWith("codex") && this.deps.providers.has("codex")) return "codex";
+
+    if (thread.model.startsWith("claude:") && this.deps.providers.has("claude")) return "claude";
     const pinned = thread.pinnedProvider;
     const until = thread.pinnedUntil === null ? Infinity : Date.parse(thread.pinnedUntil);
 
@@ -437,7 +445,11 @@ export class RunManager {
 
   private modelFor(provider: ProviderName, choice: ModelChoice): string | null {
     if (provider === "claude")
-      return choice === "deep" ? this.deps.config.claudeDeepModel : this.deps.config.claudeModel;
+      return choice.startsWith("claude:")
+        ? choice.slice(7)
+        : choice === "deep"
+          ? this.deps.config.claudeDeepModel
+          : this.deps.config.claudeModel;
 
     return provider === "codex"
       ? choice.startsWith("codex:")

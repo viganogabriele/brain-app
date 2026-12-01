@@ -6,6 +6,7 @@ import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { Toaster } from "./components/ui/sonner.tsx";
 import { applyStoredTheme } from "./lib/cockpit.tsx";
 import { registerServiceWorker } from "./lib/pwa.ts";
 import { routeTree } from "./routeTree.gen.ts";
@@ -24,7 +25,21 @@ const queryClient = new QueryClient({
   },
 });
 
-const router = createRouter({ routeTree, context: { queryClient } });
+const router = createRouter({
+  routeTree,
+  context: { queryClient },
+  // Load a page's code when a link is hovered or focused, so the click does not wait for it.
+  defaultPreload: "intent",
+  defaultPreloadDelay: 40,
+});
+
+/** Once the first page has painted, fetch the code of the main pages while the browser is idle. */
+function preloadPages() {
+  for (const to of ["/tasks", "/today", "/graph", "/notes", "/problems", "/chat"] as const)
+    void router.preloadRoute({ to }).catch(() => undefined);
+  void router.preloadRoute({ to: "/c/$name", params: { name: "_" } }).catch(() => undefined);
+  void router.preloadRoute({ to: "/items/$", params: { _splat: "_" } }).catch(() => undefined);
+}
 
 declare module "@tanstack/react-router" {
   interface Register {
@@ -41,9 +56,16 @@ if (root) {
     <StrictMode>
       <QueryClientProvider client={queryClient}>
         <RouterProvider router={router} />
+        <Toaster position="bottom-center" />
       </QueryClientProvider>
     </StrictMode>,
   );
 }
 
 void registerServiceWorker();
+
+// Only built bundles: in development every preload would make Vite compile that page on the spot.
+if (import.meta.env.PROD) {
+  if ("requestIdleCallback" in window) window.requestIdleCallback(preloadPages, { timeout: 4000 });
+  else setTimeout(preloadPages, 2500);
+}

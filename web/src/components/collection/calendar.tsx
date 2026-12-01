@@ -202,7 +202,7 @@ export function MonthCalendar({
   }
 
   function moveEntry(entry: AgendaEntry, day: string) {
-    if (day !== entry.day) move(entry.item, entry.field, entry.day, day, day);
+    if (day !== entry.day) void move(entry.item, entry.field, entry.day, day, day);
   }
 
   const announcements: Announcements = {

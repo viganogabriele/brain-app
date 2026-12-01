@@ -8,16 +8,18 @@ import {
   ListChecks,
   Hourglass,
   Activity,
+  Sparkles,
 } from "lucide-react";
-import { useState, type FormEvent } from "react";
+import { useState } from "react";
 import { collectionDotClass } from "../../lib/collections.ts";
 import { cn } from "../../lib/utils.ts";
 import { useChatDock } from "../../lib/chat-dock.tsx";
 import { formatDay, relativeAge } from "../../lib/format.ts";
-import { useTasks, useCreateTask } from "../../lib/tasks.ts";
+import { useTasks } from "../../lib/tasks.ts";
 import { useAgenda } from "../../lib/queries.ts";
 import { MonthCalendar, monthBounds } from "../collection/calendar.tsx";
 import { ReadState } from "../collection/read-state.tsx";
+import { TaskQuickAdd } from "../tasks/quick-add.tsx";
 import { TaskList } from "../tasks/task-list.tsx";
 import { TaskDialog } from "../tasks/task-dialog.tsx";
 import { Card, CardHeader, CardContent, CardFooter } from "../ui/card.tsx";
@@ -30,7 +32,6 @@ import { EmptyState } from "../ui/empty-state.tsx";
 import { OriginBadge } from "../ui/origin-badge.tsx";
 import { PageHeader } from "../ui/page-header.tsx";
 import { Button } from "../ui/button.tsx";
-import { Input } from "../ui/input.tsx";
 import { Disclosure } from "../ui/disclosure.tsx";
 import { UndoButton } from "../edit/undo-button.tsx";
 
@@ -61,35 +62,9 @@ function TodayCalendar({ today, collections }: { today: string; collections: Col
   );
 }
 
+/** Today's quick add: the same smart field as the Tasks page (dates, !priority, #list). */
 export function QuickAdd() {
-  const [title, setTitle] = useState("");
-  const create = useCreateTask();
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-
-    if (!title.trim() || create.isPending) return;
-    create.mutate(
-      { title: title.trim(), notes: "", due: null, priority: "normal", listId: null },
-      { onSuccess: () => setTitle("") },
-    );
-  }
-
-  return (
-    <form data-today-quick-add onSubmit={submit}>
-      <Input
-        aria-label="Quick add"
-        placeholder="Add a task…"
-        value={title}
-        onChange={(event) => setTitle(event.target.value)}
-        disabled={create.isPending}
-        maxLength={500}
-      />
-      <Button type="submit" variant="outline" disabled={create.isPending || !title.trim()}>
-        {create.isPending ? "Adding…" : "Add"}
-      </Button>
-    </form>
-  );
+  return <TaskQuickAdd label="Quick add" />;
 }
 
 export function TodayView({ data, collections }: { data: Today; collections: Collection[] }) {
@@ -373,8 +348,9 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
                           </p>
                         </div>
                         <Button
-                          variant="outline"
+                          variant="ghost"
                           size="sm"
+                          data-today-ask
                           aria-label={`Ask about ${entry.item.title}`}
                           onClick={() => {
                             chat.prefill(
@@ -387,6 +363,7 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
                               void navigate({ to: "/chat" });
                           }}
                         >
+                          <Sparkles aria-hidden="true" />
                           Ask
                         </Button>
                       </li>
