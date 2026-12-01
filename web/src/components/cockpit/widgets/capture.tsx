@@ -1,10 +1,19 @@
-import type { AppTask, Collection, CreateItemRequest, YamlValue } from "@brain/shared";
+import {
+  parseTaskInput,
+  rankTasks,
+  taskBucket,
+  type AppTask,
+  type Collection,
+  type CreateItemRequest,
+  type YamlValue,
+} from "@brain/shared";
 import { Link } from "@tanstack/react-router";
 import {
   ArrowUp,
   CheckCheck,
   CornerDownLeft,
   ExternalLink,
+  Flag,
   ListChecks,
   Sparkles,
 } from "lucide-react";
@@ -13,14 +22,15 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { useChatDock } from "../../../lib/chat-dock.tsx";
-import { formatDay } from "../../../lib/format.ts";
 import { useCreateItem } from "../../../lib/ops.ts";
 import { useLinkTargets } from "../../../lib/queries.ts";
-import { useCreateTask, useTaskLists, useTasks, useUpdateTask } from "../../../lib/tasks.ts";
+import { useCreateTask, useTaskActions, useTaskLists, useTasks } from "../../../lib/tasks.ts";
 import { cn } from "../../../lib/utils.ts";
 import { Markdown } from "../../markdown/markdown.tsx";
 import { NewItemFormDialog } from "../../edit/new-item-dialog.tsx";
-import { Checkbox } from "../../ui/checkbox.tsx";
+import { SmartTaskField, TaskChips, useTaskDraft } from "../../tasks/smart-input.tsx";
+import { TaskCheck } from "../../tasks/task-check.tsx";
+import { dueText } from "../../tasks/task-format.ts";
 import { VaultIcon } from "../vault-icon.tsx";
 import { WidgetEmpty } from "./parts.tsx";
 import { bool, num, record, str, strings, type WidgetProps } from "./types.ts";
@@ -28,43 +38,41 @@ import { bool, num, record, str, strings, type WidgetProps } from "./types.ts";
 /* ---- tasks --------------------------------------------------------------------------------------- */
 
 function TaskRow({ task, today }: { task: AppTask; today: string }) {
-  const update = useUpdateTask();
-  const overdue = task.due !== null && task.due < today;
+  const actions = useTaskActions();
+  const bucket = taskBucket(task, today);
 
   return (
     <motion.li
       layout
       initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, x: 24, filter: "blur(4px)", transition: { duration: 0.28 } }}
+      exit={{ opacity: 0, x: 24, transition: { duration: 0.24 } }}
+      data-widget-task
+      data-priority={task.priority}
       className="group flex min-h-11 items-center gap-3 rounded-2xl px-3 py-1.5 transition-colors hover:bg-raised"
     >
-      <Checkbox
-        aria-label={`Complete ${task.title}`}
+      <TaskCheck
         checked={task.done}
-        onCheckedChange={(checked) =>
-          update.mutate({ id: task.id, version: task.version, done: checked === true })
-        }
+        priority={task.priority}
+        label={`Complete ${task.title}`}
+        onChange={(done) => actions.toggle(task, done)}
       />
-      <span
+      <Link
+        to="/tasks"
         className={cn(
-          "min-w-0 flex-1 truncate text-sm",
+          "min-w-0 flex-1 truncate text-sm transition-colors hover:text-primary",
           task.done && "text-muted-foreground line-through",
         )}
+        title={task.notes ? `${task.title}\n\n${task.notes}` : task.title}
       >
         {task.title}
-      </span>
+      </Link>
       {task.priority === "high" && (
-        <span className="size-1.5 rounded-full bg-destructive" title="High priority" />
+        <Flag aria-label="High priority" className="size-3.5 shrink-0 text-destructive" />
       )}
       {task.due && (
-        <span
-          className={cn(
-            "shrink-0 text-xs tabular-nums",
-            overdue ? "text-warning" : "text-muted-foreground",
-          )}
-        >
-          {formatDay(task.due, today)}
+        <span data-widget-task-due data-bucket={bucket} className="shrink-0 text-xs tabular-nums">
+          {dueText(task.due, today)}
         </span>
       )}
     </motion.li>
@@ -75,12 +83,16 @@ export function TasksWidget({ options, meta }: WidgetProps) {
   const tasks = useTasks();
   const lists = useTaskLists();
   const create = useCreateTask();
-  const [draft, setDraft] = useState("");
   const show = str(options.show, "open");
   const limit = num(options.limit, 7);
   const listName = str(options.list);
   const list = lists.data?.find((entry) => entry.name.toLowerCase() === listName.toLowerCase());
   const today = meta.today;
+
+  const draft = useTaskDraft({
+    listId: list?.id ?? null,
+    due: show === "open" ? null : today,
+  });
 
   const visible = useMemo(() => {
     const all = (tasks.data ?? [])
@@ -94,13 +106,8 @@ export function TasksWidget({ options, meta }: WidgetProps) {
             : true,
       );
 
-    return all
-      .toSorted(
-        (a, b) =>
-          (a.due ?? "9999").localeCompare(b.due ?? "9999") ||
-          (a.priority === "high" ? -1 : 0) - (b.priority === "high" ? -1 : 0),
-      )
-      .slice(0, limit);
+    // Most pressing first: overdue, due soon, high priority, then what has waited longest.
+    return rankTasks(all, today).slice(0, limit);
   }, [tasks.data, show, today, limit, listName, list]);
 
   const total = (tasks.data ?? []).filter((task) => !task.done).length;
@@ -126,41 +133,48 @@ export function TasksWidget({ options, meta }: WidgetProps) {
           </AnimatePresence>
         </ul>
       )}
-      <div className="mt-auto flex items-center gap-2">
-        <form
-          className="field-shell flex min-w-0 flex-1 items-center gap-2 rounded-full px-4"
-          onSubmit={(event) => {
-            event.preventDefault();
+      <div className="relative mt-auto flex flex-col gap-2">
+        <div className="flex items-center gap-2">
+          <form
+            data-widget-quick-add
+            className="field-shell flex min-w-0 flex-1 items-center gap-2 rounded-full px-4"
+            onSubmit={(event) => {
+              event.preventDefault();
 
-            if (!draft.trim()) return;
-            create.mutate(
-              {
-                title: draft.trim(),
-                notes: "",
-                due: show === "open" ? null : today,
-                priority: "normal",
-                listId: list?.id ?? null,
-              },
-              { onSuccess: () => setDraft("") },
-            );
-          }}
-        >
-          <input
-            aria-label="Quick add task"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="Add a task…"
-            className="h-10 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-          />
-          <CornerDownLeft className="size-3.5 text-muted-foreground" />
-        </form>
-        <Link
-          to="/tasks"
-          className="flex h-10 items-center gap-1.5 rounded-full px-3 text-xs text-muted-foreground transition-colors hover:bg-raised hover:text-foreground"
-        >
-          <ListChecks className="size-3.5" />
-          {total}
-        </Link>
+              if (!draft.input) return;
+              const text = draft.text;
+
+              // Optimistic: the task shows at once; a failure puts the text back.
+              create.mutate(draft.input, { onError: () => draft.setText(text) });
+              draft.reset();
+            }}
+          >
+            <SmartTaskField
+              draft={draft}
+              label="Quick add task"
+              placeholder="Add a task… try “tomorrow !high”"
+              className="min-w-0 flex-1"
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && draft.text) draft.reset();
+              }}
+            />
+            <CornerDownLeft aria-hidden="true" className="size-3.5 text-muted-foreground" />
+          </form>
+          <Link
+            to="/tasks"
+            aria-label={`All tasks, ${total} open`}
+            className="flex h-10 items-center gap-1.5 rounded-full px-3 text-xs text-muted-foreground transition-colors hover:bg-raised hover:text-foreground"
+          >
+            <ListChecks className="size-3.5" />
+            {total}
+          </Link>
+        </div>
+        {/* Above the field, so what was understood never changes the widget's height. */}
+        {draft.parsed.tokens.length > 0 && (
+          <div data-widget-chips>
+            <TaskChips draft={draft} />
+          </div>
+        )}
       </div>
     </div>
   );
@@ -187,6 +201,7 @@ function booleanDefaults(collection: Collection): CreateItemRequest["fields"] {
 
 export function CaptureWidget({ options, meta, block }: WidgetProps) {
   const createTask = useCreateTask();
+  const taskLists = useTaskLists();
   const createItem = useCreateItem();
   const chat = useChatDock();
   const [text, setText] = useState("");
@@ -220,15 +235,22 @@ export function CaptureWidget({ options, meta, block }: WidgetProps) {
     if (!value || !target) return;
 
     if (target === "task") {
+      // The same phrases as the Tasks page: "tomorrow", "venerdì", "!high", "#list".
+      const parsed = parseTaskInput(value, { today: meta.today, lists: taskLists.data ?? [] });
+
+      const when = parsed.due ? ` · ${dueText(parsed.due, meta.today)}` : "";
+
       createTask.mutate(
-        { title: value, notes: "", due: null, priority: "normal", listId: null },
         {
-          onSuccess: () => {
-            setText("");
-            toast.success("Task captured");
-          },
+          title: (parsed.title || value).slice(0, 500),
+          notes: "",
+          due: parsed.due,
+          priority: parsed.priority ?? "normal",
+          listId: parsed.listId,
         },
+        { onSuccess: () => toast.success(`Task captured${when}`) },
       );
+      setText("");
     } else if (target === "ask") {
       chat.prefill(value);
       setText("");

@@ -67,7 +67,9 @@ export function useSSE(factory: EventSourceFactory = createEventSource) {
         listener(data);
       }
 
-      if (data.type === "tasks") void client.invalidateQueries({ queryKey: ["tasks"] });
+      // Optimistic task writes refresh the list themselves once the last one settles.
+      if (data.type === "tasks" && client.isMutating({ mutationKey: ["tasks"] }) === 0)
+        void client.invalidateQueries({ queryKey: ["tasks"] });
 
       // While the app is saving a cockpit file the save itself refreshes it when it settles.
       if (data.type === "cockpit" && client.isMutating({ mutationKey: ["cockpit-write"] }) === 0) {

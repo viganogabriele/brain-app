@@ -11,8 +11,11 @@ export function isPlaceholder(value: FieldValue | undefined): boolean {
   );
 }
 
+/** `due_date` → "Due date": sentence case, like every other label in the app. */
 export function fieldLabel(name: string): string {
-  return name.replaceAll("_", " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+  const words = name.replaceAll("_", " ").replaceAll("-", " ").trim();
+
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
 /** The date field that places items on the agenda, if the collection has one. */

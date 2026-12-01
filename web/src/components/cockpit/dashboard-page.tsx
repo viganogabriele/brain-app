@@ -499,7 +499,10 @@ function DashboardView({
     commit(arrayMove(blocks, from, to));
   }
 
-  const hasHero = blocks.some((block) => block.kind === "widget" && block.type === "hero");
+  // The actions float over the greeting only when it opens the page; over any other first block
+  // (a framed card, Markdown) they would cover its edge.
+  const firstBlock = blocks[0];
+  const hasHero = firstBlock?.kind === "widget" && firstBlock.type === "hero";
   const settingsIndex = keyed.findIndex((entry) => entry.key === settingsKey);
   const settingsBlock = settingsIndex >= 0 ? keyed[settingsIndex]?.block : undefined;
 

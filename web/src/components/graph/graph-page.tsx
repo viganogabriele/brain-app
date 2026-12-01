@@ -2,13 +2,15 @@ import type { Collection, GraphNode } from "@brain/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, Maximize2, Minus, Plus, Search, Waypoints, X } from "lucide-react";
 import {
-  useEffect,
+  Component,
+  lazy,
+  Suspense,
+  useCallback,
   useId,
   useMemo,
   useRef,
   useState,
-  type PointerEvent as ReactPointerEvent,
-  type WheelEvent as ReactWheelEvent,
+  type ReactNode,
 } from "react";
 import "./graph.css";
 
@@ -18,40 +20,9 @@ import { Button } from "../ui/button.tsx";
 import { EmptyState } from "../ui/empty-state.tsx";
 import { Input } from "../ui/input.tsx";
 import { PageHeader } from "../ui/page-header.tsx";
-import {
-  layoutGraph,
-  linkCountsByCollection,
-  neighbours,
-  type GraphLayout,
-  type PlacedNode,
-} from "./graph-model.ts";
-
-interface View {
-  x: number;
-  y: number;
-  k: number;
-}
-
-const minZoom = 0.15;
-const maxZoom = 4;
-
-function clampZoom(k: number) {
-  return Math.min(maxZoom, Math.max(minZoom, k));
-}
-
-function fit(bounds: GraphLayout["bounds"], width: number, height: number): View {
-  const k = clampZoom(Math.min(width / bounds.width, height / bounds.height, 1.6));
-
-  return {
-    k,
-    x: width / 2 - (bounds.x + bounds.width / 2) * k,
-    y: height / 2 - (bounds.y + bounds.height / 2) * k,
-  };
-}
-
-function centreOn(node: PlacedNode, width: number, height: number, k: number): View {
-  return { k, x: width / 2 - node.x * k, y: height / 2 - node.y * k };
-}
+import Graph2D from "./graph-2d.tsx";
+import { layoutGraph, linkCountsByCollection, neighbours } from "./graph-model.ts";
+import { webglAvailable, type GraphMode, type GraphViewHandle } from "./graph-view.ts";
 
 function colourOf(collections: Map<string, Collection>, name: string | null) {
   return collections.get(name ?? "")?.color ?? "white";
@@ -61,20 +32,45 @@ function plural(count: number, one: string, many: string) {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-function reducedMotion() {
-  return (
-    document.documentElement.dataset.motion === "none" ||
-    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-  );
+const Graph3D = lazy(() => import("./graph-3d.tsx"));
+const modeKey = "brain.graph.view";
+
+function storedMode(): GraphMode | null {
+  try {
+    const value = window.localStorage.getItem(modeKey);
+
+    return value === "2d" || value === "3d" ? value : null;
+  } catch {
+    return null;
+  }
 }
 
-/** Wheel delta in pixels, whatever unit the device reports (lines on most mouse wheels in Firefox). */
-function wheelPixels(event: { deltaY: number; deltaMode: number }, pageHeight: number) {
-  if (event.deltaMode === 1) return event.deltaY * 16;
+function storeMode(mode: GraphMode) {
+  try {
+    window.localStorage.setItem(modeKey, mode);
+  } catch {
+    // Private windows and blocked storage: the choice lasts until reload.
+  }
+}
 
-  if (event.deltaMode === 2) return event.deltaY * pageHeight;
+/** Falls back to the SVG view when the 3D chunk fails to load or throws while rendering. */
+class RendererBoundary extends Component<
+  { onFail: () => void; children: ReactNode },
+  { failed: boolean }
+> {
+  override state = { failed: false };
 
-  return event.deltaY;
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  override componentDidCatch() {
+    this.props.onFail();
+  }
+
+  override render() {
+    return this.state.failed ? null : this.props.children;
+  }
 }
 
 function NodeButton({
@@ -103,24 +99,16 @@ export function GraphPage({ focus }: { focus?: string }) {
   const navigate = useNavigate();
   const [hidden, setHidden] = useState<ReadonlySet<string | null>>(new Set());
   const [selected, setSelected] = useState<string | undefined>(focus);
-  const [hovered, setHovered] = useState<string | null>(null);
+  const [centre, setCentre] = useState<{ id: string; nonce: number } | undefined>();
   const [search, setSearch] = useState("");
   const [activeMatch, setActiveMatch] = useState(0);
   const [searching, setSearching] = useState(false);
   const [focusSeen, setFocusSeen] = useState(focus);
-  const [size, setSize] = useState({ width: 0, height: 0 });
-  const [view, setView] = useState<View | null>(null);
-  const stage = useRef<HTMLDivElement>(null);
-  const pointers = useRef(new Map<number, { x: number; y: number }>());
-
-  const gesture = useRef<{ moved: boolean; distance: number | null }>({
-    moved: false,
-    distance: null,
-  });
-
-  const touched = useRef(false);
-  const frame = useRef<number | null>(null);
+  const [canUse3d, setCanUse3d] = useState(webglAvailable);
+  const [chosenMode, setChosenMode] = useState<GraphMode | null>(storedMode);
+  const renderer = useRef<GraphViewHandle>(null);
   const resultsId = useId();
+  const mode: GraphMode = canUse3d && chosenMode !== "2d" ? "3d" : "2d";
 
   // A new `focus` in the URL (the page stays mounted) selects that page.
   if (focus !== focusSeen) {
@@ -131,6 +119,11 @@ export function GraphPage({ focus }: { focus?: string }) {
   const collections = useMemo(
     () => new Map(meta.data?.collections.map((collection) => [collection.name, collection])),
     [meta.data],
+  );
+
+  const colourFor = useCallback(
+    (name: string | null) => colourOf(collections, name),
+    [collections],
   );
 
   const layout = useMemo(() => (query.data ? layoutGraph(query.data) : null), [query.data]);
@@ -158,93 +151,24 @@ export function GraphPage({ focus }: { focus?: string }) {
     ];
   }, [query.data, meta.data]);
 
-  const visibleNodes = layout?.nodes.filter((node) => !hidden.has(node.collection)) ?? [];
-  const visibleIds = new Set(visibleNodes.map((node) => node.id));
+  const visibleNodes = useMemo(
+    () => layout?.nodes.filter((node) => !hidden.has(node.collection)) ?? [],
+    [layout, hidden],
+  );
 
-  const visibleEdges =
-    layout?.edges.filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target)) ??
-    [];
+  const visibleIds = useMemo(() => new Set(visibleNodes.map((node) => node.id)), [visibleNodes]);
+
+  const visibleEdgeCount =
+    layout?.edges.filter((edge) => visibleIds.has(edge.source) && visibleIds.has(edge.target))
+      .length ?? 0;
 
   const active = selected && visibleIds.has(selected) ? byId.get(selected) : undefined;
   const adjacent = active && query.data ? neighbours(query.data, active.id) : new Set<string>();
-  const hoverAdjacent = hovered && query.data ? neighbours(query.data, hovered) : new Set<string>();
 
-  useEffect(() => {
-    const element = stage.current;
-
-    if (!element) return undefined;
-
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry) setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
-    });
-
-    observer.observe(element);
-
-    // React wheel listeners are passive; cancel native scrolling on the stage itself.
-    const preventScroll = (event: WheelEvent) => event.preventDefault();
-    element.addEventListener("wheel", preventScroll, { passive: false });
-
-    return () => {
-      observer.disconnect();
-      element.removeEventListener("wheel", preventScroll);
-
-      if (frame.current !== null) cancelAnimationFrame(frame.current);
-    };
-  }, [layout]);
-
-  // …and centres on it again, even after the user has panned.
-  useEffect(() => {
-    touched.current = false;
-  }, [focus]);
-
-  useEffect(() => {
-    if (!layout || !size.width || !size.height || touched.current) return;
-
-    const target = focus ? byId.get(focus) : undefined;
-
-    setView(
-      target
-        ? centreOn(target, size.width, size.height, 1.2)
-        : fit(layout.bounds, size.width, size.height),
-    );
-  }, [layout, size, focus, byId]);
-
-  function stopFlight() {
-    if (frame.current !== null) cancelAnimationFrame(frame.current);
-    frame.current = null;
-  }
-
-  function flyTo(next: View) {
-    touched.current = true;
-    stopFlight();
-
-    const from = view;
-
-    if (!from || reducedMotion()) {
-      setView(next);
-
-      return;
-    }
-
-    const start = performance.now();
-
-    const step = (now: number) => {
-      const progress = Math.min(1, (now - start) / 420);
-      const eased = 1 - (1 - progress) ** 3;
-
-      setView({
-        x: from.x + (next.x - from.x) * eased,
-        y: from.y + (next.y - from.y) * eased,
-        k: from.k + (next.k - from.k) * eased,
-      });
-      frame.current = progress < 1 ? requestAnimationFrame(step) : null;
-    };
-
-    frame.current = requestAnimationFrame(step);
-  }
-
-  function select(id: string, centre = true) {
+  function select(id: string | undefined, bringIntoView = false) {
     setSelected(id);
+
+    if (!id) return;
     const node = byId.get(id);
 
     // A connected page can sit in a hidden collection; show it rather than select something unseen.
@@ -254,111 +178,18 @@ export function GraphPage({ focus }: { focus?: string }) {
       setHidden(next);
     }
 
-    if (centre && node && size.width)
-      flyTo(centreOn(node, size.width, size.height, Math.max(view?.k ?? 1, 1.1)));
+    if (bringIntoView) setCentre((previous) => ({ id, nonce: (previous?.nonce ?? 0) + 1 }));
   }
 
-  function zoomed(factor: number, originX = size.width / 2, originY = size.height / 2) {
-    if (!view) return null;
+  const showInView = (id: string) => select(id, true);
+  const open = (id: string) => void navigate({ to: "/items/$", params: { _splat: id } });
 
-    const k = clampZoom(view.k * factor);
-    const ratio = k / view.k;
-
-    return { k, x: originX - (originX - view.x) * ratio, y: originY - (originY - view.y) * ratio };
+  function chooseMode(next: GraphMode) {
+    setChosenMode(next);
+    storeMode(next);
   }
 
-  function zoomNow(factor: number, originX?: number, originY?: number) {
-    const next = zoomed(factor, originX, originY);
-
-    if (!next) return;
-    touched.current = true;
-    stopFlight();
-    setView(next);
-  }
-
-  function localPoint(event: { clientX: number; clientY: number }) {
-    const rect = stage.current?.getBoundingClientRect();
-
-    return { x: event.clientX - (rect?.left ?? 0), y: event.clientY - (rect?.top ?? 0) };
-  }
-
-  function onPointerDown(event: ReactPointerEvent<HTMLDivElement>) {
-    if (event.button !== 0) return;
-    stopFlight();
-    pointers.current.set(event.pointerId, localPoint(event));
-
-    if (pointers.current.size === 1) gesture.current = { moved: false, distance: null };
-    else {
-      const [a, b] = [...pointers.current.values()];
-
-      if (a && b) gesture.current = { moved: true, distance: Math.hypot(a.x - b.x, a.y - b.y) };
-    }
-  }
-
-  function onPointerMove(event: ReactPointerEvent<HTMLDivElement>) {
-    const previous = pointers.current.get(event.pointerId);
-
-    if (!previous || !view) return;
-
-    const point = localPoint(event);
-
-    if (pointers.current.size === 2) {
-      pointers.current.set(event.pointerId, point);
-      const [a, b] = [...pointers.current.values()];
-
-      if (!a || !b) return;
-
-      const distance = Math.hypot(a.x - b.x, a.y - b.y);
-
-      if (gesture.current.distance)
-        zoomNow(distance / gesture.current.distance, (a.x + b.x) / 2, (a.y + b.y) / 2);
-
-      gesture.current = { moved: true, distance };
-
-      return;
-    }
-
-    const dx = point.x - previous.x;
-    const dy = point.y - previous.y;
-
-    if (Math.abs(dx) + Math.abs(dy) > 0) {
-      if (!gesture.current.moved && Math.hypot(dx, dy) < 2) return;
-      // Capture only once a drag starts so clicks and double-clicks keep their node target.
-      event.currentTarget.setPointerCapture(event.pointerId);
-      pointers.current.set(event.pointerId, point);
-      gesture.current.moved = true;
-      touched.current = true;
-      setView({ ...view, x: view.x + dx, y: view.y + dy });
-    }
-  }
-
-  function onPointerUp(event: ReactPointerEvent<HTMLDivElement>) {
-    if (!pointers.current.delete(event.pointerId)) return;
-
-    if (event.currentTarget.hasPointerCapture(event.pointerId))
-      event.currentTarget.releasePointerCapture(event.pointerId);
-
-    if (pointers.current.size < 2) gesture.current.distance = null;
-
-    if (gesture.current.moved) return;
-
-    const target = event.target;
-
-    const id =
-      target instanceof Element
-        ? target.closest("[data-node-id]")?.getAttribute("data-node-id")
-        : null;
-
-    if (id) select(id, false);
-    else setSelected(undefined);
-  }
-
-  function onWheel(event: ReactWheelEvent<HTMLDivElement>) {
-    const point = localPoint(event);
-
-    zoomNow(Math.exp(-wheelPixels(event, size.height) * 0.0015), point.x, point.y);
-  }
-
+  const fallBack = useCallback(() => setCanUse3d(false), []);
   const needle = search.trim().toLocaleLowerCase();
 
   const matches = needle
@@ -371,7 +202,7 @@ export function GraphPage({ focus }: { focus?: string }) {
   const highlighted = matches.length ? Math.min(activeMatch, matches.length - 1) : -1;
 
   function choose(id: string) {
-    select(id);
+    showInView(id);
     setSearch("");
     setActiveMatch(0);
   }
@@ -390,10 +221,30 @@ export function GraphPage({ focus }: { focus?: string }) {
         .toSorted((a, b) => a.title.localeCompare(b.title))
     : [];
 
-  const showLabels = (view?.k ?? 1) >= 1.3;
+  const view = layout && {
+    nodes: layout.nodes,
+    edges: layout.edges,
+    visible: visibleIds,
+    colourOf: colourFor,
+    selected: active?.id,
+    focus,
+    centre,
+    onSelect: select,
+    onOpen: open,
+  };
 
   return (
-    <div className="page-content" data-graph-page>
+    <div
+      className="page-content"
+      data-graph-page
+      onKeyDown={(event) => {
+        const typing = event.target instanceof HTMLInputElement;
+
+        if (event.key === "Escape" && selected && !typing && !event.defaultPrevented) {
+          setSelected(undefined);
+        }
+      }}
+    >
       <PageHeader
         title="Graph"
         icon={<Waypoints aria-hidden="true" className="size-6 text-primary" />}
@@ -418,7 +269,7 @@ export function GraphPage({ focus }: { focus?: string }) {
           description="Pages appear here once the vault has Markdown files."
         />
       )}
-      {layout && layout.nodes.length > 0 && (
+      {layout && view && layout.nodes.length > 0 && (
         <>
           <div data-graph-toolbar>
             <div data-graph-search>
@@ -479,7 +330,7 @@ export function GraphPage({ focus }: { focus?: string }) {
                       >
                         <span
                           data-graph-dot
-                          data-collection-color={colourOf(collections, node.collection)}
+                          data-collection-color={colourFor(node.collection)}
                           aria-hidden="true"
                         />
                         <span className="min-w-0 flex-1 truncate">{node.title}</span>
@@ -513,7 +364,7 @@ export function GraphPage({ focus }: { focus?: string }) {
                 >
                   <span
                     data-graph-dot
-                    data-collection-color={colourOf(collections, group.name)}
+                    data-collection-color={colourFor(group.name)}
                     aria-hidden="true"
                   />
                   {group.label}
@@ -523,122 +374,41 @@ export function GraphPage({ focus }: { focus?: string }) {
             </div>
           </div>
           <div data-graph-layout>
-            <div data-graph-canvas>
-              <div
-                ref={stage}
-                data-graph-stage
-                onPointerDown={onPointerDown}
-                onPointerMove={onPointerMove}
-                onPointerUp={onPointerUp}
-                onPointerCancel={(event) => {
-                  pointers.current.delete(event.pointerId);
-                  gesture.current = { moved: true, distance: null };
-                }}
-                onPointerLeave={(event) => {
-                  // A press that leaves before a drag starts gets no pointerup here; forget it so
-                  // the next press is not taken for a second finger.
-                  if (!event.currentTarget.hasPointerCapture(event.pointerId))
-                    pointers.current.delete(event.pointerId);
-                }}
-                onWheel={onWheel}
-                onDoubleClick={(event) => {
-                  const target = event.target;
-
-                  const id =
-                    target instanceof Element
-                      ? target.closest("[data-node-id]")?.getAttribute("data-node-id")
-                      : null;
-
-                  if (id) void navigate({ to: "/items/$", params: { _splat: id } });
-                }}
-              >
-                <svg
-                  role="img"
-                  aria-label={`Graph of ${plural(visibleNodes.length, "page", "pages")} and ${plural(visibleEdges.length, "link", "links")}`}
-                  width="100%"
-                  height="100%"
-                >
-                  {view && (
-                    <g
-                      data-graph-world
-                      transform={`translate(${view.x} ${view.y}) scale(${view.k})`}
-                    >
-                      <g data-graph-edges>
-                        {visibleEdges.map((edge) => {
-                          const source = byId.get(edge.source);
-                          const target = byId.get(edge.target);
-
-                          if (!source || !target) return null;
-
-                          const lit =
-                            (active && (edge.source === active.id || edge.target === active.id)) ||
-                            (hovered && (edge.source === hovered || edge.target === hovered));
-
-                          return (
-                            <line
-                              key={`${edge.source}|${edge.target}`}
-                              x1={source.x}
-                              y1={source.y}
-                              x2={target.x}
-                              y2={target.y}
-                              data-lit={lit ? "" : undefined}
-                              data-dim={active && !lit ? "" : undefined}
-                            />
-                          );
-                        })}
-                      </g>
-                      <g data-graph-nodes>
-                        {visibleNodes.map((node) => {
-                          const focused = node.id === active?.id;
-                          const near = adjacent.has(node.id) || hoverAdjacent.has(node.id);
-                          const dim = active && !focused && !adjacent.has(node.id);
-
-                          const label =
-                            focused ||
-                            near ||
-                            node.id === hovered ||
-                            showLabels ||
-                            node.radius >= 14;
-
-                          return (
-                            <g
-                              key={node.id}
-                              data-node-id={node.id}
-                              data-focused={focused ? "" : undefined}
-                              data-dim={dim ? "" : undefined}
-                              transform={`translate(${node.x} ${node.y})`}
-                              onPointerEnter={() => setHovered(node.id)}
-                              onPointerLeave={() => setHovered(null)}
-                            >
-                              <circle
-                                r={node.radius}
-                                data-collection-color={colourOf(collections, node.collection)}
-                              />
-                              {label && (
-                                <text y={node.radius + 14} textAnchor="middle">
-                                  {node.title.length > 32
-                                    ? `${node.title.slice(0, 31)}…`
-                                    : node.title}
-                                </text>
-                              )}
-                            </g>
-                          );
-                        })}
-                      </g>
-                    </g>
-                  )}
-                </svg>
+            <div data-graph-canvas data-mode={mode}>
+              {mode === "3d" ? (
+                <RendererBoundary onFail={fallBack}>
+                  <Suspense fallback={<p data-graph-loading>Waking the graph…</p>}>
+                    <Graph3D {...view} ref={renderer} onFail={fallBack} />
+                  </Suspense>
+                </RendererBoundary>
+              ) : (
+                <Graph2D {...view} ref={renderer} />
+              )}
+              {mode === "3d" && (
+                <p className="sr-only" role="status">
+                  {`3D graph of ${plural(visibleNodes.length, "page", "pages")} and ${plural(visibleEdgeCount, "link", "links")}`}
+                </p>
+              )}
+              <div data-graph-mode role="group" aria-label="View">
+                {(["2d", "3d"] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    aria-pressed={mode === option}
+                    disabled={option === "3d" && !canUse3d}
+                    title={option === "3d" && !canUse3d ? "3D needs WebGL" : undefined}
+                    onClick={() => chooseMode(option)}
+                  >
+                    {option.toUpperCase()}
+                  </button>
+                ))}
               </div>
               <div data-graph-zoom role="group" aria-label="Zoom">
                 <Button
                   variant="secondary"
                   size="icon-sm"
                   aria-label="Zoom in"
-                  onClick={() => {
-                    const next = zoomed(1.3);
-
-                    if (next) flyTo(next);
-                  }}
+                  onClick={() => renderer.current?.zoomBy(1.3)}
                 >
                   <Plus />
                 </Button>
@@ -646,11 +416,7 @@ export function GraphPage({ focus }: { focus?: string }) {
                   variant="secondary"
                   size="icon-sm"
                   aria-label="Zoom out"
-                  onClick={() => {
-                    const next = zoomed(1 / 1.3);
-
-                    if (next) flyTo(next);
-                  }}
+                  onClick={() => renderer.current?.zoomBy(1 / 1.3)}
                 >
                   <Minus />
                 </Button>
@@ -658,16 +424,15 @@ export function GraphPage({ focus }: { focus?: string }) {
                   variant="secondary"
                   size="icon-sm"
                   aria-label="Fit graph"
-                  onClick={() => {
-                    if (size.width && size.height)
-                      flyTo(fit(layout.bounds, size.width, size.height));
-                  }}
+                  onClick={() => renderer.current?.fit()}
                 >
                   <Maximize2 />
                 </Button>
               </div>
               <p data-graph-hint>
-                Drag to pan · scroll or pinch to zoom · double-click opens a page
+                {mode === "3d"
+                  ? "Drag to orbit · right-drag to pan · scroll to zoom · click a selected page to open it"
+                  : "Drag to pan · scroll or pinch to zoom · double-click opens a page"}
               </p>
             </div>
             <aside data-graph-card aria-label={active ? "Selected page" : "Most connected pages"}>
@@ -678,7 +443,7 @@ export function GraphPage({ focus }: { focus?: string }) {
                       <p data-graph-card-collection>
                         <span
                           data-graph-dot
-                          data-collection-color={colourOf(collections, active.collection)}
+                          data-collection-color={colourFor(active.collection)}
                           aria-hidden="true"
                         />
                         {collections.get(active.collection ?? "")?.label ?? "Notes"}
@@ -707,7 +472,7 @@ export function GraphPage({ focus }: { focus?: string }) {
                           <dt>
                             <span
                               data-graph-dot
-                              data-collection-color={colourOf(collections, name)}
+                              data-collection-color={colourFor(name)}
                               aria-hidden="true"
                             />
                             {collections.get(name ?? "")?.label ?? "Notes"}
@@ -725,8 +490,8 @@ export function GraphPage({ focus }: { focus?: string }) {
                           <li key={node.id}>
                             <NodeButton
                               node={node}
-                              colour={colourOf(collections, node.collection)}
-                              onSelect={select}
+                              colour={colourFor(node.collection)}
+                              onSelect={showInView}
                             />
                           </li>
                         ))}
@@ -753,9 +518,9 @@ export function GraphPage({ focus }: { focus?: string }) {
                         <li key={node.id}>
                           <NodeButton
                             node={node}
-                            colour={colourOf(collections, node.collection)}
+                            colour={colourFor(node.collection)}
                             detail={plural(node.linkCount, "link", "links")}
-                            onSelect={select}
+                            onSelect={showInView}
                           />
                         </li>
                       ))}

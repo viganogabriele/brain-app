@@ -79,7 +79,7 @@ Environment variables (SPEC §7):
 | `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL` | git config      | identity of every commit                                      |
 | `ALLOWED_USER`                        | none            | required `Tailscale-User-Login`; other requests get 401       |
 | `AGENT_PROVIDERS`                     | `claude,codex`  | providers in fallback order; empty disables the chat          |
-| `CLAUDE_MODEL`, `CLAUDE_DEEP_MODEL`   | `sonnet`,`opus` | the two choices of the composer's model chip                  |
+| `CLAUDE_MODEL`, `CLAUDE_DEEP_MODEL`   | `sonnet`,`opus` | the default and deep Claude choices of the composer           |
 | `CODEX_MODEL`                         | Codex's default | model for Codex runs                                          |
 | `AGENT_REVIEW`                        | `guarded`       | `guarded` (small safe changes apply on their own) or `always` |
 | `TZ`, `PORT`                          | system, `3000`  | timezone for Today; HTTP port                                 |
@@ -112,9 +112,13 @@ Task lists (for example Home, Work, or Instagram) live alongside tasks in `DATA_
 Deleting a list moves its tasks to Inbox. Renaming or deleting a conversation changes only app data;
 conversations with running work or changes awaiting review must be resolved first.
 
-The chat model picker reads the configured Claude models and the local Codex model cache. OpenAI
-choices run through the installed Codex CLI and its existing sign-in. No separate API key is required
-for that path. If the cache is not available, the configured Codex default remains selectable.
+The chat model picker lists the newest model of every family the installed CLIs know about, and
+follows them as they update: Claude families (Mythos, Fable, Opus, Sonnet, Haiku…) from Claude Code's
+`~/.claude.json` (or `$CLAUDE_CONFIG_DIR/.claude.json`), OpenAI families (Sol, Astra, Terra, Luna…) from
+Codex's `models_cache.json`. Older versions are not listed. `CLAUDE_MODEL` and `CLAUDE_DEEP_MODEL` name the
+families used by default; any other Claude choice falls back to `CLAUDE_MODEL` if it is unavailable.
+OpenAI choices run through the installed Codex CLI and its existing sign-in. No separate API key is
+required for that path. Without the CLIs' caches, the configured models remain selectable.
 
 Project pages detect GitHub repositories from explicit repository fields or one unambiguous GitHub
 reference in the Markdown. A project can also save a repository URL into its file. Open PRs and issues

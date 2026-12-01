@@ -112,6 +112,140 @@
     radial-gradient(var(--grid-dot) 1px, transparent 1px) 0 0 / 22px 22px,
     var(--card);
 }
+[data-graph-canvas][data-mode="3d"] {
+  background:
+    radial-gradient(
+      ellipse 70% 60% at 50% 45%,
+      color-mix(in oklab, var(--accent-color-2) 9%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      ellipse 55% 45% at 48% 52%,
+      color-mix(in oklab, var(--accent-color) 10%, transparent),
+      transparent 75%
+    ),
+    radial-gradient(ellipse at 50% 120%, rgb(0 0 0 / 45%), transparent 60%), var(--card);
+}
+[data-graph-3d],
+[data-graph-3d-host] {
+  position: absolute;
+  inset: 0;
+}
+[data-graph-3d-host] {
+  cursor: grab;
+  touch-action: none;
+}
+[data-graph-3d-host]:active {
+  cursor: grabbing;
+}
+[data-graph-3d-host] canvas {
+  display: block;
+  outline: none;
+}
+[data-graph-3d-host] canvas.clickable {
+  cursor: pointer;
+}
+/* 3d-force-graph's own tooltip and status line; the page draws its own labels. */
+[data-graph-3d-host] .float-tooltip-kap,
+[data-graph-3d-host] .graph-info-msg {
+  display: none;
+}
+[data-graph-labels] {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+[data-graph-label] {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: 16rem;
+  overflow: hidden;
+  color: color-mix(in oklab, var(--foreground) 78%, transparent);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-shadow:
+    0 0 6px rgb(0 0 0 / 90%),
+    0 1px 2px rgb(0 0 0 / 90%);
+  will-change: transform, opacity;
+}
+[data-graph-label][data-kind="hub"] {
+  color: color-mix(in oklab, var(--foreground) 62%, transparent);
+}
+[data-graph-label][data-kind="selected"],
+[data-graph-label][data-kind="hovered"] {
+  padding: 3px 10px;
+  border: 1px solid color-mix(in oklab, var(--accent-color) 35%, transparent);
+  border-radius: 999px;
+  background: rgb(8 9 16 / 72%);
+  color: var(--foreground);
+  font-size: 12.5px;
+  text-shadow: none;
+  box-shadow: 0 0 24px color-mix(in oklab, var(--accent-color) 25%, transparent);
+}
+[data-graph-loading] {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  animation: graph-loading 1.4s ease-in-out infinite alternate;
+}
+@keyframes graph-loading {
+  from {
+    opacity: 0.35;
+  }
+  to {
+    opacity: 1;
+  }
+}
+[data-graph-mode] {
+  position: absolute;
+  top: 16px;
+  left: 16px;
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: rgb(8 9 16 / 55%);
+  backdrop-filter: blur(var(--surface-blur));
+}
+[data-graph-mode] button {
+  min-width: 40px;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  font-family: var(--font-code);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  transition:
+    background-color 180ms ease-out,
+    color 180ms ease-out;
+}
+[data-graph-mode] button:hover:not(:disabled) {
+  color: var(--foreground);
+}
+[data-graph-mode] button[aria-pressed="true"] {
+  background: var(--primary-soft);
+  color: var(--primary);
+}
+[data-graph-mode] button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+[data-graph-mode] button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
 [data-graph-stage] {
   position: absolute;
   inset: 0;
@@ -265,6 +399,7 @@
 
 :root[data-motion="none"] [data-graph-page] * {
   transition: none;
+  animation: none;
 }
 
 @media (width < 1100px) {

@@ -1,4 +1,14 @@
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./select.tsx";
+import { Fragment } from "react";
+
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "./select.tsx";
 
 export function SelectField({
   label,
@@ -10,7 +20,8 @@ export function SelectField({
 }: {
   label: string;
   value: string;
-  options: { value: string; label: string }[];
+  /** Options sharing a `group` are listed together under that heading, in first-seen order. */
+  options: { value: string; label: string; group?: string }[];
   onChange: (value: string) => void;
   disabled?: boolean;
   invalid?: boolean;
@@ -29,11 +40,24 @@ export function SelectField({
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper" align="start">
-        {options.map((option) => (
-          <SelectItem key={option.value} value={option.value || empty}>
-            {option.label}
-          </SelectItem>
-        ))}
+        {[...new Set(options.map((option) => option.group))].map((group) => {
+          const items = options
+            .filter((option) => option.group === group)
+            .map((option) => (
+              <SelectItem key={option.value} value={option.value || empty}>
+                {option.label}
+              </SelectItem>
+            ));
+
+          return group === undefined ? (
+            <Fragment key="__ungrouped">{items}</Fragment>
+          ) : (
+            <SelectGroup key={group}>
+              <SelectLabel>{group}</SelectLabel>
+              {items}
+            </SelectGroup>
+          );
+        })}
       </SelectContent>
     </Select>
   );

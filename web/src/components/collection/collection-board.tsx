@@ -5,14 +5,22 @@ import {
   useDroppable,
   type Announcements,
   type DragEndEvent,
+  type DropAnimation,
 } from "@dnd-kit/core";
 import type { Collection, GraphNode, ItemSummary, WritableValue } from "@brain/shared";
-import { GripVertical, Lock } from "lucide-react";
+import { Check, ChevronDown, GripVertical, Lock } from "lucide-react";
 import { useState } from "react";
 
 import { boardSteps, detectCollision, useFieldMove, useDragSensors } from "../edit/dnd.ts";
 import { fieldText } from "../fields/field-value-view.tsx";
 import { Badge } from "../ui/badge.tsx";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "../ui/dropdown-menu.tsx";
 import { ItemCard } from "./item-card.tsx";
 
 interface Column {
@@ -24,7 +32,12 @@ interface Column {
 }
 
 const instructions =
-  "Press space to pick up a card, the left and right arrow keys to choose a column, space to drop it and escape to cancel.";
+  "Press space to pick up a card, the left and right arrow keys to choose a column, space to drop it and escape to cancel. Or use the card's column menu.";
+
+const dropAnimation: DropAnimation = {
+  duration: 220,
+  easing: "cubic-bezier(0.22, 1, 0.36, 1)",
+};
 
 function BoardColumn({
   column,
@@ -35,17 +48,20 @@ function BoardColumn({
   count: number;
   children: React.ReactNode;
 }) {
-  const { setNodeRef, isOver } = useDroppable({
+  const { setNodeRef, isOver, active } = useDroppable({
     id: column.id,
     disabled: column.drop === undefined,
   });
+
+  const origin = active?.data.current?.["origin"];
 
   return (
     <section
       ref={setNodeRef}
       aria-label={column.label}
       data-board-lane
-      data-over={isOver}
+      data-over={isOver && origin !== column.id}
+      data-dragging={active ? (column.drop === undefined ? "closed" : "open") : undefined}
       className="w-72 shrink-0 space-y-3 rounded-3xl p-4"
     >
       <h2 className="flex items-center justify-between gap-3 px-1 pb-3 font-medium">
@@ -56,24 +72,76 @@ function BoardColumn({
         <Badge variant="outline">{count}</Badge>
       </h2>
       {children}
+      {count === 0 && (
+        <p data-board-lane-empty>
+          {column.drop === undefined ? "Nothing here" : "Drop a card here"}
+        </p>
+      )}
     </section>
+  );
+}
+
+function MoveMenu({
+  item,
+  current,
+  columns,
+  onMove,
+}: {
+  item: ItemSummary;
+  current: Column | undefined;
+  columns: Column[];
+  onMove: (target: Column) => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          data-board-move
+          aria-label={`Move ${item.title}: now in ${current?.label ?? "no column"}`}
+        >
+          <span data-board-lane-dot className="size-1.5 shrink-0 rounded-full" aria-hidden="true" />
+          <span className="min-w-0 truncate">{current?.label ?? "(empty)"}</span>
+          <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <DropdownMenuLabel>Move to</DropdownMenuLabel>
+        {columns
+          .filter((column) => column.drop !== undefined)
+          .map((column) => (
+            <DropdownMenuItem
+              key={column.id}
+              disabled={column === current}
+              onSelect={() => onMove(column)}
+            >
+              {column === current ? <Check /> : <span className="size-4" aria-hidden="true" />}
+              {column.label}
+            </DropdownMenuItem>
+          ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
 function BoardCard({
   item,
   collection,
+  field,
   today,
   targets,
   origin,
   pending,
+  menu,
 }: {
   item: ItemSummary;
   collection: Collection;
+  field: string;
   today: string;
   targets?: GraphNode[];
   origin: string;
   pending: boolean;
+  menu: React.ReactNode;
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
     id: item.path,
@@ -81,20 +149,29 @@ function BoardCard({
     data: { origin },
   });
 
+  // The whole card picks up with a pointer (after a short move, or a long press on touch screens) so
+  // its links and buttons keep working; the grip is the keyboard handle.
+  const { onKeyDown, ...pointer } = listeners ?? {};
+
   return (
     <div
       ref={setNodeRef}
+      {...(item.readonly ? {} : pointer)}
       aria-busy={pending}
-      className={isDragging ? "opacity-40" : pending ? "opacity-70" : undefined}
+      data-board-card
+      data-dragging={isDragging || undefined}
+      data-pending={pending || undefined}
     >
       <ItemCard
         item={item}
         collection={collection}
         today={today}
         targets={targets}
+        omitField={field}
+        footerAction={item.readonly ? undefined : menu}
         handle={
           item.readonly ? (
-            <span className="inline-flex min-h-11 min-w-11 items-center justify-center">
+            <span className="inline-flex min-h-11 min-w-11 items-center justify-center md:min-h-8 md:min-w-8">
               <Lock className="size-4 text-muted-foreground" aria-label="Read-only" />
             </span>
           ) : (
@@ -102,11 +179,11 @@ function BoardCard({
               type="button"
               ref={setActivatorNodeRef}
               {...attributes}
-              {...listeners}
+              onKeyDown={(event) => onKeyDown?.(event)}
               aria-label={`Move ${item.title}`}
-              className="inline-flex min-h-11 min-w-11 shrink-0 cursor-grab items-center justify-center rounded-full hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring md:h-8 md:min-h-0 md:min-w-0 md:w-8"
+              data-board-grip
             >
-              <GripVertical aria-hidden="true" className="size-4 text-muted-foreground" />
+              <GripVertical aria-hidden="true" className="size-4" />
             </button>
           )
         }
@@ -131,6 +208,11 @@ export function CollectionBoard({
   const definition = collection.fields.find((candidate) => candidate.name === field);
   const { move, isPending } = useFieldMove();
   const [dragging, setDragging] = useState<ItemSummary | null>(null);
+
+  // Cards dropped on another lane wait there until the index shows the new value (or the write fails).
+  const [placed, setPlaced] = useState<ReadonlyMap<string, { column: string; hash: string }>>(
+    new Map(),
+  );
 
   const sensors = useDragSensors(boardSteps);
 
@@ -161,12 +243,41 @@ export function CollectionBoard({
   if (items.some((item) => !fieldText(item.fields[field])))
     columns.push({ id: "column-empty", label: "(empty)", values: [""], drop: null });
 
-  function columnOf(item: ItemSummary) {
+  function storedColumnOf(item: ItemSummary) {
     return columns.find((column) => column.values.includes(fieldText(item.fields[field])));
+  }
+
+  function columnOf(item: ItemSummary) {
+    const waiting = placed.get(item.path);
+
+    // A newer version of the file means the index has caught up: show what it says.
+    if (waiting && waiting.hash === item.hash)
+      return columns.find((column) => column.id === waiting.column) ?? storedColumnOf(item);
+
+    return storedColumnOf(item);
   }
 
   function itemFor(id: string | number) {
     return items.find((item) => item.path === id);
+  }
+
+  function moveTo(item: ItemSummary, target: Column) {
+    const from = columnOf(item);
+
+    if (target.drop === undefined || from === target) return;
+
+    setPlaced((current) => new Map(current).set(item.path, { column: target.id, hash: item.hash }));
+
+    void move(item, field, from?.label ?? "(empty)", target.label, target.drop).then((saved) => {
+      if (saved) return;
+
+      setPlaced((current) => {
+        const next = new Map(current);
+        next.delete(item.path);
+
+        return next;
+      });
+    });
   }
 
   const announcements: Announcements = {
@@ -186,9 +297,7 @@ export function CollectionBoard({
     const item = itemFor(active.id);
     const target = columns.find((column) => column.id === over?.id);
 
-    if (!item || !target || target.drop === undefined || columnOf(item) === target) return;
-
-    move(item, field, columnOf(item)?.label ?? "(empty)", target.label, target.drop);
+    if (item && target) moveTo(item, target);
   }
 
   return (
@@ -212,20 +321,40 @@ export function CollectionBoard({
                   key={item.path}
                   item={item}
                   collection={collection}
+                  field={field}
                   today={today}
                   targets={targets}
                   origin={column.id}
                   pending={isPending(item.path)}
+                  menu={
+                    <MoveMenu
+                      item={item}
+                      current={column}
+                      columns={columns}
+                      onMove={(target) => moveTo(item, target)}
+                    />
+                  }
                 />
               ))}
             </BoardColumn>
           );
         })}
       </div>
-      <DragOverlay>
+      <DragOverlay dropAnimation={dropAnimation}>
         {dragging && (
-          <div className="rounded-lg border bg-card p-3 font-semibold shadow-lg">
-            {dragging.title}
+          <div data-board-overlay>
+            <ItemCard
+              item={dragging}
+              collection={collection}
+              today={today}
+              targets={targets}
+              omitField={field}
+              handle={
+                <span data-board-grip aria-hidden="true">
+                  <GripVertical className="size-4" />
+                </span>
+              }
+            />
           </div>
         )}
       </DragOverlay>

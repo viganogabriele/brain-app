@@ -5,8 +5,7 @@ import { SectionLabel } from "../ui/section-label.tsx";
 import type { AppTask, TaskPriority } from "@brain/shared";
 import { useState, type FormEvent } from "react";
 import { z } from "zod";
-import { useCreateTask, useUpdateTask, useTaskLists, useRemoveTask } from "../../lib/tasks.ts";
-import { ConfirmAction } from "../ui/confirm-action.tsx";
+import { useCreateTask, useUpdateTask, useTaskLists, useTaskActions } from "../../lib/tasks.ts";
 import { Button } from "../ui/button.tsx";
 import { DatePicker } from "../ui/date-picker.tsx";
 import { Input } from "../ui/input.tsx";
@@ -32,7 +31,7 @@ function TaskForm({
   close: () => void;
 }) {
   const lists = useTaskLists();
-  const remove = useRemoveTask();
+  const actions = useTaskActions();
   const [listId, setListId] = useState(task?.listId ?? defaultListId ?? null);
   const [baseVersion] = useState(task?.version ?? 0);
   const [title, setTitle] = useState(task?.title ?? "");
@@ -63,8 +62,10 @@ function TaskForm({
 
     const input = { title: title.trim(), notes, due: due || null, priority, listId };
 
-    if (task) update.mutate({ ...input, id: task.id, version: baseVersion }, { onSuccess: close });
-    else create.mutate(input, { onSuccess: close });
+    // Saves are optimistic: the list shows the change at once and a failure comes back as a toast.
+    if (task) update.mutate({ ...input, id: task.id, version: baseVersion });
+    else create.mutate(input);
+    close();
   }
 
   return (
@@ -139,20 +140,17 @@ function TaskForm({
       )}
       <DialogFooter>
         {task && (
-          <ConfirmAction
-            title="Delete task?"
-            description={task.title}
+          <Button
+            type="button"
+            variant="ghost"
             disabled={pending}
-            trigger={
-              <Button type="button" variant="ghost">
-                Delete task
-              </Button>
-            }
-            onConfirm={async () => {
-              await remove.mutateAsync({ id: task.id, version: baseVersion });
+            onClick={() => {
+              actions.remove(task);
               close();
             }}
-          />
+          >
+            Delete task
+          </Button>
         )}
         <Button type="button" variant="outline" onClick={close} disabled={pending}>
           Cancel
@@ -168,24 +166,39 @@ function TaskForm({
 export function TaskDialog({
   task,
   defaultListId,
+  open: controlledOpen,
+  onOpenChange,
+  trigger = true,
 }: {
   task?: AppTask;
   defaultListId?: string | null;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  /** False when something else (a row's title or menu) opens the dialog. */
+  trigger?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const [localOpen, setLocalOpen] = useState(false);
+  const open = controlledOpen ?? localOpen;
+
+  const setOpen = (next: boolean) => {
+    setLocalOpen(next);
+    onOpenChange?.(next);
+  };
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button
-          type="button"
-          variant={task ? "ghost" : "default"}
-          size={task ? "sm" : "default"}
-          aria-label={task ? `Edit task: ${task.title}` : "New task"}
-        >
-          {task ? "Edit" : "+ New task"}
-        </Button>
-      </DialogTrigger>
+      {trigger && (
+        <DialogTrigger asChild>
+          <Button
+            type="button"
+            variant={task ? "ghost" : "default"}
+            size={task ? "sm" : "default"}
+            aria-label={task ? `Edit task: ${task.title}` : "New task"}
+          >
+            {task ? "Edit" : "+ New task"}
+          </Button>
+        </DialogTrigger>
+      )}
       <DialogContent>
         <DialogHeader>
           <div data-task-dialog-intro>

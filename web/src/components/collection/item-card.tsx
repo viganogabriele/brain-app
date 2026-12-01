@@ -28,6 +28,7 @@ export function ItemCard({
   targets,
   handle,
   omitField,
+  footerAction,
 }: {
   item: ItemSummary;
   collection: Collection;
@@ -35,6 +36,8 @@ export function ItemCard({
   targets?: GraphNode[];
   handle?: ReactNode;
   omitField?: string;
+  /** Shown in the footer before the edit button (the board's column menu). */
+  footerAction?: ReactNode;
 }) {
   const fields = overviewFields(collection, omitField);
 
@@ -60,11 +63,16 @@ export function ItemCard({
         <div className="min-w-0 flex-1">
           <ItemTitle item={item} />
         </div>
-        <ArrowUpRight
+        {/* The title is the link for keyboards and screen readers; this is a larger pointer target. */}
+        <Link
+          to="/items/$"
+          params={{ _splat: item.path }}
+          tabIndex={-1}
           aria-hidden="true"
           data-collection-card-arrow
-          className="size-4 shrink-0 text-muted-foreground"
-        />
+        >
+          <ArrowUpRight className="size-4" />
+        </Link>
       </div>
       <dl className="mt-4 space-y-3 text-sm text-subtle-foreground">
         {fields.map((field) => (
@@ -86,11 +94,18 @@ export function ItemCard({
         ))}
       </dl>
       <footer data-item-card-footer>
-        <span className="flex items-center gap-2 text-xs text-muted-foreground">
+        <span
+          data-item-card-links
+          className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs tabular-nums text-muted-foreground"
+        >
           <Network aria-hidden="true" className="size-3.5" />
-          {item.linkCount} {item.linkCount === 1 ? "link" : "links"}
+          {item.linkCount}
+          <span data-item-card-links-word> {item.linkCount === 1 ? "link" : "links"}</span>
         </span>
-        <EditItemDialog item={item} collection={collection} />
+        <span className="flex min-w-0 items-center gap-1.5">
+          {footerAction}
+          <EditItemDialog item={item} collection={collection} />
+        </span>
       </footer>
     </article>
   );

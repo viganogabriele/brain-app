@@ -22,6 +22,7 @@ import { collectionTextClass } from "../../lib/collections.ts";
 import { useDashboards, useTheme } from "../../lib/cockpit.tsx";
 import { useChatDock } from "../../lib/chat-dock.tsx";
 import { formatCount } from "../../lib/format.ts";
+import { usePrefetchPage } from "../../lib/queries.ts";
 import { useSearchDialog } from "../../lib/search-dialog.tsx";
 import { useTasks } from "../../lib/tasks.ts";
 import { VaultIcon } from "../cockpit/vault-icon.tsx";
@@ -72,9 +73,21 @@ function NavLink({
   trailing?: ReactNode;
   ariaLabel?: string;
 }) {
+  const prefetchData = usePrefetchPage();
+
+  const prefetch = (page: NavTarget) => {
+    prefetchData(page);
+
+    // The 3D graph is its own, larger chunk, loaded by the page only once it renders.
+    if (page.to === "/graph") void import("../graph/graph-3d.tsx").catch(() => undefined);
+  };
+
   return (
     <Link
       {...target}
+      onPointerEnter={() => prefetch(target)}
+      onFocus={() => prefetch(target)}
+      onTouchStart={() => prefetch(target)}
       aria-label={ariaLabel}
       activeOptions={{ exact: exact ?? false }}
       className={rowClass}

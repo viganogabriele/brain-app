@@ -20,3 +20,7 @@ export * from "./github.ts";
 export * from "./cockpit.ts";
 
 export * from "./cockpit-defaults.ts";
+
+export * from "./task-parse.ts";
+
+export * from "./task-rank.ts";

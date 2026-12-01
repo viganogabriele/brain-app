@@ -30,11 +30,9 @@ describe("Chat composer", () => {
     const { requests } = setupChat();
     await composer();
     fireEvent.click(screen.getByRole("button", { name: "Prefill" }));
-    await chooseOption("Chat model", "Claude / Opus");
+    await chooseOption("Chat model", "Opus");
     await waitFor(() =>
-      expect(screen.getByRole("combobox", { name: "Chat model" }).textContent).toContain(
-        "Claude / Opus",
-      ),
+      expect(screen.getByRole("combobox", { name: "Chat model" }).textContent).toContain("Opus"),
     );
     expect(requests).toContainEqual({
       path: "/api/threads/t1",
@@ -338,11 +336,9 @@ describe("Chat integration edges", () => {
   it("creates a conversation before the first send and saves its chosen model", async () => {
     const { requests, router } = setupChat({ path: "/chat" });
     await composer();
-    await chooseOption("Chat model", "Claude / Opus");
+    await chooseOption("Chat model", "Opus");
     await waitFor(() =>
-      expect(screen.getByRole("combobox", { name: "Chat model" }).textContent).toContain(
-        "Claude / Opus",
-      ),
+      expect(screen.getByRole("combobox", { name: "Chat model" }).textContent).toContain("Opus"),
     );
     expect(router.state.location.searchStr).toBe("?thread=t2");
     expect(requests).toContainEqual({

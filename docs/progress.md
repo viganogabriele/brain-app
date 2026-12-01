@@ -205,3 +205,27 @@ Permission behavior follows the installed CLI contract and the official
 - Validation: `pnpm check` clean; unit tests pass (new: shared parser round-trips, server cockpit
   service, dashboard rendering and write-back); Playwright 25 passed and 1 skipped after fixing a
   320px overflow.
+
+## Polish: smarter tasks, 3D graph, models, board, speed
+
+- Tasks: a quick-add parser in `shared/` (English and Italian dates, `!high`/`!low`, `#list`) with
+  live, removable chips on the Tasks page, Today, the dashboard widget and quick capture; a ranking
+  (overdue, due soon, priority, age) that drives "Next up", the widget order and the groups (Overdue,
+  Today, Tomorrow, This week, Later, No date, Completed); optimistic complete / reschedule / priority /
+  list / delete with Undo; row actions on hover and focus; links in notes.
+- Graph: WebGL 3D view (3d-force-graph + three, loaded only on `/graph`) with bloom, glowing nodes
+  coloured by collection, travelling sparks on links, star dust, idle rotation and camera flights that
+  frame a page with its neighbours; the 2D view stays as a toggle and the fallback without WebGL.
+- Chat models: the newest model of every Claude and Codex family the local CLIs report
+  (`~/.claude.json`, Codex `models_cache.json`), grouped by provider; `claude:<id>` choices.
+- Boards: whole-card drag (long press on touch), a "Move to" menu on every card, and the dropped card
+  waits in its new lane, marked pending, until the index confirms it (SPEC §3.2 updated).
+- Speed: the ambient light no longer uses CSS blurs (soft gradients and a mask instead) and its grain
+  is a static, plain layer; cards no longer use `backdrop-filter` (the moving light forced a re-blur
+  of every card on every frame); entrances animate only opacity and transform. Measured in headless
+  Chromium without a GPU on the production build: idle home 6 → 30 fps, while navigating 5 → 20 fps.
+  Pages and their data are preloaded on hover/focus (the 3D graph chunk too) and, in production, the
+  main pages' code on idle; no white flash before the app.
+- Details: dashboard actions no longer overlap a first block that is not the greeting, sentence-case
+  field labels, hover-revealed table row actions, distinct board lane tones, a real link on card
+  arrows, a nicer "Ask" on stale items.

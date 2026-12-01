@@ -1,7 +1,8 @@
 import { ScrollArea } from "../components/ui/scroll-area.tsx";
 import { z } from "zod";
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { taskBucket } from "@brain/shared";
 import { ListChecks, Inbox, Search } from "lucide-react";
 import { PageHeader } from "../components/ui/page-header.tsx";
 import { Card, CardHeader, CardContent } from "../components/ui/card.tsx";
@@ -13,6 +14,9 @@ import { Button } from "../components/ui/button.tsx";
 import { ReadState } from "../components/collection/read-state.tsx";
 import { TaskDialog } from "../components/tasks/task-dialog.tsx";
 import { TaskList } from "../components/tasks/task-list.tsx";
+import { TaskQuickAdd } from "../components/tasks/quick-add.tsx";
+import { NextUp } from "../components/tasks/next-up.tsx";
+import { typing } from "../components/shell/shortcuts.tsx";
 import { useMeta } from "../lib/queries.ts";
 import { ListDialog, RemoveList } from "../components/tasks/list-dialog.tsx";
 import { useTasks, useTaskLists } from "../lib/tasks.ts";
@@ -41,6 +45,37 @@ function TasksPage() {
   const today = meta.data?.today ?? new Date().toLocaleDateString("en-CA");
   const all = query.data ?? [];
 
+  const quickAdd = useRef<HTMLInputElement>(null);
+
+  // `n` jumps to the quick add (the global `g n` chord claims the key first when it is pending).
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => {
+      if (
+        event.key !== "n" ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.defaultPrevented ||
+        typing(event.target)
+      )
+        return;
+      event.preventDefault();
+      quickAdd.current?.focus();
+    };
+
+    window.addEventListener("keydown", keydown);
+
+    return () => window.removeEventListener("keydown", keydown);
+  }, []);
+
+  const inScope = all.filter(
+    (task) => scope === "all" || (scope === "inbox" ? task.listId === null : task.listId === scope),
+  );
+
+  const open = inScope.filter((task) => !task.done);
+  const overdue = open.filter((task) => taskBucket(task, today) === "overdue").length;
+  const dueToday = open.filter((task) => taskBucket(task, today) === "today").length;
+
   const tasks = all.filter(
     (task) =>
       (scope === "all" || (scope === "inbox" ? task.listId === null : task.listId === scope)) &&
@@ -56,9 +91,17 @@ function TasksPage() {
           title="Tasks"
           count={all.filter((task) => !task.done).length}
           description={
-            <>
-              Your next actions, <span className="text-foreground">one at a time.</span>
-            </>
+            overdue || dueToday ? (
+              <span data-tasks-summary>
+                {overdue > 0 && <span data-tone="overdue">{overdue} overdue</span>}
+                {dueToday > 0 && <span data-tone="today">{dueToday} due today</span>}
+                <span>{open.length} open</span>
+              </span>
+            ) : (
+              <>
+                Your next actions, <span className="text-foreground">one at a time.</span>
+              </>
+            )
           }
         >
           <TaskDialog defaultListId={defaultListId} />
@@ -125,6 +168,19 @@ function TasksPage() {
             </CardHeader>
             <CardContent>
               <div className="space-y-6">
+                <TaskQuickAdd
+                  defaultListId={defaultListId}
+                  inputRef={quickAdd}
+                  shortcut="N"
+                  placeholder={
+                    selectedList
+                      ? `Add to ${selectedList.name}… e.g. “Call Anna tomorrow !high”`
+                      : "Add a task… e.g. “Call Anna tomorrow 3pm !high #work”"
+                  }
+                />
+                {status !== "completed" && !search && open.length > 1 && (
+                  <NextUp tasks={open} today={today} />
+                )}
                 <div data-tasks-board-toolbar>
                   <div data-task-status aria-label="Task status">
                     {["open", "completed", "all"].map((value) => (
@@ -135,6 +191,11 @@ function TasksPage() {
                         onClick={() => setStatus(value)}
                       >
                         {value.charAt(0).toUpperCase() + value.slice(1)}
+                        {value !== "all" && (
+                          <span data-task-status-count aria-hidden="true">
+                            {value === "open" ? open.length : inScope.length - open.length}
+                          </span>
+                        )}
                       </Button>
                     ))}
                   </div>
@@ -154,7 +215,13 @@ function TasksPage() {
                   retry={() => void query.refetch()}
                 />
                 {tasks.length ? (
-                  <TaskList tasks={tasks} today={today} grouped />
+                  <TaskList
+                    tasks={tasks}
+                    today={today}
+                    grouped
+                    showList={scope === "all"}
+                    collapseCompleted={status === "all"}
+                  />
                 ) : (
                   !query.isPending &&
                   !query.isError && (

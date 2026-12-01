@@ -38,7 +38,7 @@ export function Composer({
   pending: boolean;
   onSend: () => void;
   onModel: (model: ModelChoice) => void;
-  modelOptions?: { value: string; label: string }[];
+  modelOptions?: { value: string; label: string; group?: string }[];
   visible: boolean;
 }) {
   const dock = useChatDock();
@@ -190,10 +190,7 @@ export function Composer({
             options={
               modelOptions.some((option) => option.value === model)
                 ? modelOptions
-                : [
-                    { value: model, label: model === "default" ? "Configured model" : model },
-                    ...modelOptions,
-                  ]
+                : [{ value: model, label: fallbackModelLabel(model) }, ...modelOptions]
             }
             disabled={pending || Boolean(active)}
             onChange={(value) => onModel(ModelChoiceSchema.parse(value))}
@@ -256,4 +253,15 @@ export function Composer({
       )}
     </form>
   );
+}
+
+/** A thread can keep a model that is no longer listed (an older version, a removed provider). */
+function fallbackModelLabel(model: string) {
+  if (model === "default") return "Configured model";
+
+  if (model === "deep") return "Configured deep model";
+
+  if (model === "codex") return "Codex default";
+
+  return model.replace(/^(?:claude|codex):/, "");
 }
