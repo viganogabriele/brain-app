@@ -12,11 +12,14 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BrowseRouteImport } from './routes/browse'
 import { Route as ChatRouteImport } from './routes/chat'
+import { Route as CustomizeRouteImport } from './routes/customize'
 import { Route as GraphRouteImport } from './routes/graph'
 import { Route as NotesRouteImport } from './routes/notes'
 import { Route as ProblemsRouteImport } from './routes/problems'
 import { Route as TasksRouteImport } from './routes/tasks'
+import { Route as TodayRouteImport } from './routes/today'
 import { Route as CNameRouteImport } from './routes/c.$name'
+import { Route as DNameRouteImport } from './routes/d.$name'
 import { Route as ItemsSplatRouteImport } from './routes/items.$'
 
 const IndexRoute = IndexRouteImport.update({
@@ -32,6 +35,11 @@ const BrowseRoute = BrowseRouteImport.update({
 const ChatRoute = ChatRouteImport.update({
   id: '/chat',
   path: '/chat',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CustomizeRoute = CustomizeRouteImport.update({
+  id: '/customize',
+  path: '/customize',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GraphRoute = GraphRouteImport.update({
@@ -54,9 +62,19 @@ const TasksRoute = TasksRouteImport.update({
   path: '/tasks',
   getParentRoute: () => rootRouteImport,
 } as any)
+const TodayRoute = TodayRouteImport.update({
+  id: '/today',
+  path: '/today',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const CNameRoute = CNameRouteImport.update({
   id: '/c/$name',
   path: '/c/$name',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DNameRoute = DNameRouteImport.update({
+  id: '/d/$name',
+  path: '/d/$name',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ItemsSplatRoute = ItemsSplatRouteImport.update({
@@ -69,22 +87,28 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
   '/chat': typeof ChatRoute
+  '/customize': typeof CustomizeRoute
   '/graph': typeof GraphRoute
   '/notes': typeof NotesRoute
   '/problems': typeof ProblemsRoute
   '/tasks': typeof TasksRoute
+  '/today': typeof TodayRoute
   '/c/$name': typeof CNameRoute
+  '/d/$name': typeof DNameRoute
   '/items/$': typeof ItemsSplatRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
   '/chat': typeof ChatRoute
+  '/customize': typeof CustomizeRoute
   '/graph': typeof GraphRoute
   '/notes': typeof NotesRoute
   '/problems': typeof ProblemsRoute
   '/tasks': typeof TasksRoute
+  '/today': typeof TodayRoute
   '/c/$name': typeof CNameRoute
+  '/d/$name': typeof DNameRoute
   '/items/$': typeof ItemsSplatRoute
 }
 export interface FileRoutesById {
@@ -92,11 +116,14 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
   '/chat': typeof ChatRoute
+  '/customize': typeof CustomizeRoute
   '/graph': typeof GraphRoute
   '/notes': typeof NotesRoute
   '/problems': typeof ProblemsRoute
   '/tasks': typeof TasksRoute
+  '/today': typeof TodayRoute
   '/c/$name': typeof CNameRoute
+  '/d/$name': typeof DNameRoute
   '/items/$': typeof ItemsSplatRoute
 }
 export interface FileRouteTypes {
@@ -105,33 +132,42 @@ export interface FileRouteTypes {
     | '/'
     | '/browse'
     | '/chat'
+    | '/customize'
     | '/graph'
     | '/notes'
     | '/problems'
     | '/tasks'
+    | '/today'
     | '/c/$name'
+    | '/d/$name'
     | '/items/$'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/browse'
     | '/chat'
+    | '/customize'
     | '/graph'
     | '/notes'
     | '/problems'
     | '/tasks'
+    | '/today'
     | '/c/$name'
+    | '/d/$name'
     | '/items/$'
   id:
     | '__root__'
     | '/'
     | '/browse'
     | '/chat'
+    | '/customize'
     | '/graph'
     | '/notes'
     | '/problems'
     | '/tasks'
+    | '/today'
     | '/c/$name'
+    | '/d/$name'
     | '/items/$'
   fileRoutesById: FileRoutesById
 }
@@ -139,11 +175,14 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BrowseRoute: typeof BrowseRoute
   ChatRoute: typeof ChatRoute
+  CustomizeRoute: typeof CustomizeRoute
   GraphRoute: typeof GraphRoute
   NotesRoute: typeof NotesRoute
   ProblemsRoute: typeof ProblemsRoute
   TasksRoute: typeof TasksRoute
+  TodayRoute: typeof TodayRoute
   CNameRoute: typeof CNameRoute
+  DNameRoute: typeof DNameRoute
   ItemsSplatRoute: typeof ItemsSplatRoute
 }
 
@@ -168,6 +207,13 @@ declare module '@tanstack/react-router' {
       path: '/chat'
       fullPath: '/chat'
       preLoaderRoute: typeof ChatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/customize': {
+      id: '/customize'
+      path: '/customize'
+      fullPath: '/customize'
+      preLoaderRoute: typeof CustomizeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/graph': {
@@ -198,11 +244,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof TasksRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/today': {
+      id: '/today'
+      path: '/today'
+      fullPath: '/today'
+      preLoaderRoute: typeof TodayRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/c/$name': {
       id: '/c/$name'
       path: '/c/$name'
       fullPath: '/c/$name'
       preLoaderRoute: typeof CNameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/d/$name': {
+      id: '/d/$name'
+      path: '/d/$name'
+      fullPath: '/d/$name'
+      preLoaderRoute: typeof DNameRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/items/$': {
@@ -219,11 +279,14 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BrowseRoute: BrowseRoute,
   ChatRoute: ChatRoute,
+  CustomizeRoute: CustomizeRoute,
   GraphRoute: GraphRoute,
   NotesRoute: NotesRoute,
   ProblemsRoute: ProblemsRoute,
   TasksRoute: TasksRoute,
+  TodayRoute: TodayRoute,
   CNameRoute: CNameRoute,
+  DNameRoute: DNameRoute,
   ItemsSplatRoute: ItemsSplatRoute,
 }
 export const routeTree = rootRouteImport

@@ -19,6 +19,8 @@ import { readLog } from "./git/log.ts";
 import { createApp } from "./http/app.ts";
 import { registerChatRoutes } from "./http/routes/chat.ts";
 import { registerOpsRoutes } from "./http/routes/ops.ts";
+import { registerCockpitRoutes } from "./http/routes/cockpit.ts";
+import { createCockpitService } from "./cockpit/service.ts";
 import { registerUndoRoute } from "./http/routes/undo.ts";
 import { VaultIndex } from "./index/vault-index.ts";
 import { watchVault } from "./index/watcher.ts";
@@ -30,7 +32,7 @@ const config = loadConfig();
 const index = await VaultIndex.open(config.vaultPath, { timezone: config.timezone });
 const hub = new EventHub();
 const unsubscribe = publishIndexChanges(index, hub);
-const watcher = watchVault(index);
+const watcher = watchVault(index, { onCockpit: () => hub.publish({ type: "cockpit" }) });
 
 const isRepository =
   (await git(config.vaultPath, ["rev-parse", "--is-inside-work-tree"])).stdout.trim() === "true";
@@ -108,6 +110,15 @@ const app = createApp({
     registerChatRoutes(routes, { manager, store });
     registerUndoRoute(routes, { manager });
     registerOpsRoutes(routes, { root: config.vaultPath, index, queue });
+    registerCockpitRoutes(
+      routes,
+      createCockpitService({
+        root: config.vaultPath,
+        index,
+        queue,
+        changed: () => hub.publish({ type: "cockpit" }),
+      }),
+    );
   },
 });
 

@@ -288,12 +288,16 @@
   background: var(--lane-tone);
 }
 [data-board-lane] [data-item-card] {
-  background: var(--raised);
-  border-color: transparent;
+  background: color-mix(in oklab, var(--card-solid) 82%, transparent);
+  border-color: var(--border);
   box-shadow: var(--surface-shadow);
+  transition:
+    border-color 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
 }
 [data-board-lane] [data-item-card]:hover {
-  background: var(--raised-strong);
+  border-color: color-mix(in oklab, var(--lane-tone) 40%, var(--border-strong));
+  transform: translateY(-2px);
 }
 [data-board-lane] [data-item-card] dl > div {
   grid-template-columns: 68px minmax(0, 1fr);

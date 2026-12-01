@@ -1,0 +1,257 @@
+import { createHash, randomBytes } from "node:crypto";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
+
+import {
+  DASHBOARD_DIR,
+  THEME_PATH,
+  dashboardPath,
+  defaultHomeSource,
+  defaultThemeSource,
+  isCockpitPath,
+  type ActivityDay,
+  type CockpitFile,
+  type CockpitFiles,
+  type CockpitRemoveRequest,
+  type CockpitWriteRequest,
+  type CockpitWriteResult,
+} from "@brain/shared";
+
+import type { GitQueue } from "../git/queue.ts";
+import type { VaultIndex } from "../index/vault-index.ts";
+
+import { git } from "../git/run.ts";
+
+export type CockpitQueue = Pick<GitQueue, "blocked" | "pull" | "push" | "runAtomic">;
+
+export interface CockpitDeps {
+  root: string;
+  index: VaultIndex;
+  queue: CockpitQueue;
+  /** Called after the app wrote or removed a cockpit file. */
+  changed?: () => void;
+}
+
+export type CockpitOutcome =
+  | { ok: true; result: CockpitWriteResult }
+  | { ok: false; status: 404 | 409 | 422 | 423; message: string };
+
+const sha256 = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
+
+async function readIfPresent(full: string): Promise<Buffer | null> {
+  try {
+    return await readFile(full);
+  } catch {
+    return null;
+  }
+}
+
+async function writeAtomic(full: string, content: string): Promise<void> {
+  await mkdir(dirname(full), { recursive: true });
+  const temporary = join(dirname(full), `.${basename(full)}.${randomBytes(6).toString("hex")}.tmp`);
+
+  try {
+    await writeFile(temporary, content, { flag: "wx", mode: 0o644 });
+    await rename(temporary, full);
+  } catch (error) {
+    await rm(temporary, { force: true });
+
+    throw error;
+  }
+}
+
+class Refused extends Error {
+  readonly status: 404 | 409 | 422 | 423;
+
+  constructor(status: 404 | 409 | 422 | 423, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function createCockpitService(deps: CockpitDeps) {
+  const { root, index, queue } = deps;
+
+  async function file(path: string, fallback: () => string): Promise<CockpitFile> {
+    const bytes = await readIfPresent(join(root, path));
+
+    return bytes
+      ? { path, source: bytes.toString("utf8"), hash: sha256(bytes), exists: true }
+      : { path, source: fallback(), hash: null, exists: false };
+  }
+
+  async function read(): Promise<CockpitFiles> {
+    const author = await git(root, ["config", "user.name"]).catch(() => null);
+    const firstName = author?.code === 0 ? (author.stdout.trim().split(/\s+/)[0] ?? "") : "";
+    const theme = await file(THEME_PATH, () => defaultThemeSource(firstName));
+    let names: string[] = [];
+
+    try {
+      names = (await readdir(join(root, DASHBOARD_DIR)))
+        .filter((name) => name.endsWith(".md"))
+        .map((name) => `${DASHBOARD_DIR}/${name}`)
+        .filter(isCockpitPath)
+        .toSorted();
+    } catch {
+      names = [];
+    }
+
+    const dashboards = await Promise.all(names.map((path) => file(path, () => "")));
+
+    return {
+      theme,
+      dashboards:
+        dashboards.length > 0
+          ? dashboards
+          : [
+              {
+                path: dashboardPath("home"),
+                source: defaultHomeSource(index.collections({ includePrivate: false })),
+                hash: null,
+                exists: false,
+              },
+            ],
+    };
+  }
+
+  async function attempt(
+    label: string,
+    job: (
+      commit: (path: string, verb: string) => Promise<string | null>,
+    ) => Promise<CockpitWriteResult>,
+  ): Promise<CockpitOutcome> {
+    try {
+      if (queue.blocked) throw new Refused(423, "Sync conflict: resolve it before writing");
+
+      try {
+        await queue.pull();
+      } catch (error) {
+        console.error("Pull before cockpit write failed; continuing offline", error);
+      }
+
+      if (queue.blocked) throw new Refused(423, "Sync conflict: resolve it before writing");
+
+      const result = await queue.runAtomic(label, (transaction) =>
+        job((path, verb) => transaction.commitPaths([path], `app: ${verb} ${path}`)),
+      );
+
+      deps.changed?.();
+      void queue.push().catch(() => {});
+
+      return { ok: true, result };
+    } catch (error) {
+      if (error instanceof Refused)
+        return { ok: false, status: error.status, message: error.message };
+
+      throw error;
+    }
+  }
+
+  function write(request: CockpitWriteRequest): Promise<CockpitOutcome> {
+    if (!isCockpitPath(request.path)) {
+      return Promise.resolve({ ok: false, status: 422, message: "Not a cockpit file" });
+    }
+
+    return attempt("cockpit write", async (queueCommit) => {
+      const full = join(root, request.path);
+      const current = await readIfPresent(full);
+      const currentHash = current ? sha256(current) : null;
+
+      if (currentHash !== request.baseHash) {
+        throw new Refused(409, "The file changed since it was read");
+      }
+
+      const content = request.content.endsWith("\n") ? request.content : `${request.content}\n`;
+
+      if (current && current.toString("utf8") === content) {
+        return { commit: null, path: request.path, hash: currentHash };
+      }
+
+      await writeAtomic(full, content);
+      let commit: string | null = null;
+
+      try {
+        commit = await queueCommit(request.path, current ? "customize" : "create");
+      } catch (error) {
+        if (current) await writeFile(full, current);
+        else await rm(full, { force: true });
+
+        throw error;
+      }
+
+      return { commit, path: request.path, hash: sha256(content) };
+    });
+  }
+
+  function remove(request: CockpitRemoveRequest): Promise<CockpitOutcome> {
+    if (!isCockpitPath(request.path) || request.path === THEME_PATH) {
+      return Promise.resolve({ ok: false, status: 422, message: "Only dashboards can be removed" });
+    }
+
+    return attempt("cockpit remove", async (queueCommit) => {
+      const full = join(root, request.path);
+      const current = await readIfPresent(full);
+
+      if (!current) throw new Refused(404, "Dashboard not found");
+
+      if (sha256(current) !== request.baseHash) {
+        throw new Refused(409, "The file changed since it was read");
+      }
+
+      await rm(full, { force: true });
+      let commit: string | null = null;
+
+      try {
+        commit = await queueCommit(request.path, "remove");
+      } catch (error) {
+        await writeFile(full, current);
+
+        throw error;
+      }
+
+      return { commit, path: request.path, hash: null };
+    });
+  }
+
+  async function activity(days: number, includePrivate: boolean): Promise<ActivityDay[]> {
+    const since = new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
+
+    const result = await git(root, [
+      "--literal-pathspecs",
+      "log",
+      `--since=${since}`,
+      "-z",
+      "--name-only",
+      "--no-renames",
+      "--format=%x00%x01%ad",
+      "--date=short",
+    ]);
+
+    const counts = new Map<string, number>();
+
+    if (result.code === 0) {
+      for (const entry of result.stdout.split("\0\x01").slice(1)) {
+        const [date = "", ...rest] = entry.split("\0");
+        const files = rest.map((path) => path.trim()).filter(Boolean);
+
+        const visible =
+          includePrivate || files.length === 0 || files.some((path) => !index.isPrivatePath(path));
+
+        if (/^\d{4}-\d{2}-\d{2}$/.test(date.trim()) && visible) {
+          counts.set(date.trim(), (counts.get(date.trim()) ?? 0) + 1);
+        }
+      }
+    }
+
+    const out: ActivityDay[] = [];
+
+    for (let offset = days - 1; offset >= 0; offset -= 1) {
+      const date = new Date(Date.now() - offset * 86_400_000).toISOString().slice(0, 10);
+      out.push({ date, count: counts.get(date) ?? 0 });
+    }
+
+    return out;
+  }
+
+  return { read, write, remove, activity };
+}

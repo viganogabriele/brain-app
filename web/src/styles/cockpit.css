@@ -1,0 +1,664 @@
+/* Dashboards: a 12-column bento grid of widgets, plus the theme studio. State is in data attributes. */
+
+@utility dash-grid {
+  --row: calc(9.5rem * var(--density));
+  --gap: calc(1rem * var(--density));
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-flow: row dense;
+  gap: var(--gap);
+}
+
+@utility dash-cell {
+  min-width: 0;
+  grid-column: span 4;
+
+  &[data-size="s"] {
+    grid-column: span 3;
+  }
+  &[data-size="m"],
+  &[data-size="add"] {
+    grid-column: span 4;
+  }
+  &[data-size="l"] {
+    grid-column: span 6;
+  }
+  &[data-size="xl"] {
+    grid-column: span 8;
+  }
+  &[data-size="full"],
+  &[data-size="section"] {
+    grid-column: 1 / -1;
+  }
+  &:not([data-size="section"]) {
+    min-height: var(--row);
+  }
+  &[data-height="2"] {
+    grid-row: span 2;
+    min-height: calc(var(--row) * 2 + var(--gap));
+  }
+  &[data-height="3"] {
+    grid-row: span 3;
+    min-height: calc(var(--row) * 3 + var(--gap) * 2);
+  }
+  &[data-height="4"] {
+    grid-row: span 4;
+    min-height: calc(var(--row) * 4 + var(--gap) * 3);
+  }
+  &[data-dragging] {
+    z-index: 30;
+    cursor: grabbing;
+  }
+  [data-editing] > & {
+    animation: settle 260ms var(--ease-out);
+  }
+
+  @media (width < 1280px) {
+    &[data-size="s"] {
+      grid-column: span 4;
+    }
+    &[data-size="m"],
+    &[data-size="l"] {
+      grid-column: span 6;
+    }
+    &[data-size="xl"] {
+      grid-column: span 12;
+    }
+  }
+  @media (width < 900px) {
+    &[data-size="s"] {
+      grid-column: span 6;
+    }
+    &[data-size="m"],
+    &[data-size="l"],
+    &[data-size="add"] {
+      grid-column: span 12;
+    }
+  }
+  @media (width < 560px) {
+    &[data-size] {
+      grid-column: 1 / -1;
+    }
+    &[data-height] {
+      grid-row: auto;
+      min-height: 0;
+    }
+  }
+}
+@keyframes settle {
+  from {
+    scale: 0.985;
+  }
+}
+
+/* ---- widget frame ------------------------------------------------------------------------------- */
+@utility widget-card {
+  position: relative;
+  height: 100%;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: linear-gradient(180deg, rgb(255 255 255 / 3.5%), transparent 40%), var(--card);
+  box-shadow: var(--surface-shadow);
+  backdrop-filter: blur(var(--surface-blur)) saturate(1.35);
+  -webkit-backdrop-filter: blur(var(--surface-blur)) saturate(1.35);
+  padding: calc(1.25rem * var(--density)) calc(1.4rem * var(--density));
+  gap: calc(0.9rem * var(--density));
+  transition:
+    border-color 300ms var(--ease-out),
+    box-shadow 300ms var(--ease-out),
+    scale 300ms var(--ease-out);
+
+  &:hover {
+    border-color: var(--border-strong);
+  }
+  &[data-editing] {
+    border-style: dashed;
+    border-color: color-mix(in oklab, var(--accent-color) 30%, transparent);
+  }
+  [data-dragging] > & {
+    box-shadow:
+      0 30px 80px rgb(0 0 0 / 55%),
+      0 0 0 1px color-mix(in oklab, var(--accent-color) 50%, transparent);
+    scale: 1.02;
+  }
+}
+@utility widget-bare {
+  position: relative;
+  height: 100%;
+  padding: calc(0.5rem * var(--density)) calc(0.25rem * var(--density));
+
+  &[data-editing] {
+    border-radius: var(--radius);
+    outline: 1px dashed var(--border-strong);
+    outline-offset: 4px;
+  }
+}
+@utility widget-body {
+  [data-editing] > & {
+    pointer-events: none;
+    user-select: none;
+  }
+}
+@utility edit-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  color: var(--subtle-foreground);
+  transition:
+    background 150ms ease-out,
+    color 150ms ease-out;
+
+  &:hover {
+    background: var(--raised-strong);
+    color: var(--foreground);
+  }
+  &[data-danger]:hover {
+    color: var(--destructive);
+  }
+}
+
+@utility dash-heading {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  padding-top: calc(1rem * var(--density));
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--subtle-foreground);
+
+  &::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, var(--border-strong), transparent);
+  }
+  :root[data-font="editorial"] & {
+    font-size: 1.6rem;
+    font-style: italic;
+    color: var(--foreground);
+  }
+}
+
+@utility dash-header {
+  &[data-hero] {
+    position: relative;
+    z-index: 5;
+    margin-bottom: calc(-1 * (1.75rem * var(--density)) - 0.5rem);
+  }
+}
+
+@utility widget-prose {
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--subtle-foreground);
+
+  & .markdown-body {
+    font-size: 14px;
+    line-height: 1.7;
+  }
+  & h1,
+  & h2,
+  & h3 {
+    color: var(--foreground);
+    border: 0;
+    margin-top: 0.5rem;
+  }
+  &[data-large] .markdown-body {
+    font-family: var(--font-display);
+    font-size: clamp(1.25rem, 2vw, 1.75rem);
+    line-height: 1.35;
+    color: var(--foreground);
+  }
+}
+
+/* ---- hero --------------------------------------------------------------------------------------- */
+@utility clock-colon {
+  animation: blink 2s steps(1) infinite;
+
+  :root[data-motion="none"] & {
+    animation: none;
+  }
+}
+@keyframes blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+@utility ring-arc {
+  transition: stroke-dashoffset 900ms var(--ease-out);
+
+  [data-running] & {
+    filter: drop-shadow(0 0 6px var(--accent-color));
+  }
+}
+@utility ring-box {
+  width: var(--size);
+  height: var(--size);
+}
+
+/* ---- rows, cards, fields ------------------------------------------------------------------------ */
+@utility lift {
+  transition:
+    background 200ms var(--ease-out),
+    transform 200ms var(--ease-out);
+
+  &:hover {
+    transform: translateY(-2px);
+  }
+}
+@utility spark-bar {
+  height: var(--h, 8%);
+  min-width: 3px;
+  background: linear-gradient(
+    180deg,
+    var(--accent-color),
+    color-mix(in oklab, var(--accent-color) 30%, transparent)
+  );
+  transform-origin: bottom;
+  animation: grow-up 700ms var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 30ms + 150ms);
+
+  &[data-empty] {
+    background: var(--raised-strong);
+  }
+}
+@keyframes grow-up {
+  from {
+    transform: scaleY(0);
+  }
+}
+@utility field-shell {
+  background: var(--raised);
+  border: 1px solid var(--border);
+  transition:
+    border-color 200ms ease-out,
+    box-shadow 200ms ease-out;
+
+  &:focus-within {
+    border-color: color-mix(in oklab, var(--accent-color) 55%, transparent);
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent-color) 12%, transparent);
+  }
+}
+@utility stale-bar {
+  width: calc((100% - 1.5rem) * var(--ratio, 0));
+  background: linear-gradient(90deg, transparent, var(--warning));
+  opacity: 0.45;
+}
+@utility segment {
+  background: var(--tone);
+
+  &[data-tone="0"] {
+    --tone: var(--accent-color);
+  }
+  &[data-tone="1"] {
+    --tone: var(--accent-color-2);
+  }
+  &[data-tone="2"] {
+    --tone: var(--accent-color-3);
+  }
+  &[data-tone="3"] {
+    --tone: var(--collection-amber);
+  }
+  &[data-tone="4"] {
+    --tone: var(--collection-pink);
+  }
+  &[data-tone="5"] {
+    --tone: var(--collection-teal);
+  }
+  &[data-tone="6"] {
+    --tone: var(--collection-blue);
+  }
+  &[data-tone="7"] {
+    --tone: var(--muted-foreground);
+  }
+}
+
+/* ---- agenda timeline ---------------------------------------------------------------------------- */
+@utility timeline {
+  &::before {
+    content: "";
+    position: absolute;
+    left: 4px;
+    top: 6px;
+    bottom: 6px;
+    width: 1px;
+    background: linear-gradient(180deg, var(--accent-color), var(--border) 40%, transparent);
+  }
+}
+@utility timeline-node {
+  position: absolute;
+  left: -20px;
+  top: 5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--background);
+  border: 1.5px solid var(--border-strong);
+
+  &[data-now] {
+    border-color: var(--accent-color);
+    background: var(--accent-color);
+    box-shadow: 0 0 12px var(--accent-color);
+  }
+}
+
+/* ---- heatmap ------------------------------------------------------------------------------------ */
+@utility heatmap-grid {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, auto);
+  grid-auto-columns: minmax(11px, 1fr);
+  gap: 4px;
+  width: 100%;
+  max-width: 64rem;
+}
+@utility heatmap-cell {
+  aspect-ratio: 1;
+  border-radius: 25%;
+  background: var(--raised-strong);
+  animation: cell-in 500ms var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 12ms);
+
+  &[data-pad] {
+    visibility: hidden;
+  }
+  &[data-level="1"] {
+    background: color-mix(in oklab, var(--accent-color) 30%, transparent);
+  }
+  &[data-level="2"] {
+    background: color-mix(in oklab, var(--accent-color) 55%, transparent);
+  }
+  &[data-level="3"] {
+    background: color-mix(in oklab, var(--accent-color) 80%, transparent);
+  }
+  &[data-level="4"] {
+    background: var(--accent-color);
+    box-shadow: 0 0 8px color-mix(in oklab, var(--accent-color) 70%, transparent);
+  }
+  :root[data-motion="none"] & {
+    animation: none;
+  }
+}
+@keyframes cell-in {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+/* ---- mini graph --------------------------------------------------------------------------------- */
+@utility graph-edge {
+  stroke: color-mix(in oklab, var(--foreground) 22%, transparent);
+  stroke-width: 1.2;
+  transition: stroke 200ms ease-out;
+
+  &[data-signal] {
+    stroke: color-mix(in oklab, var(--accent-color) 70%, transparent);
+    stroke-dasharray: 6 240;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    animation: signal 4.5s linear infinite;
+    animation-delay: var(--d, 0s);
+  }
+  &[data-lit] {
+    stroke: var(--accent-color);
+    stroke-width: 1.6;
+    stroke-dasharray: none;
+  }
+  :root[data-motion="none"] & {
+    animation: none;
+  }
+}
+@keyframes signal {
+  from {
+    stroke-dashoffset: 246;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@utility graph-node {
+  cursor: pointer;
+  fill: var(--node, var(--collection-white));
+  stroke: var(--background);
+  stroke-width: 2;
+  transition:
+    opacity 200ms ease-out,
+    filter 200ms ease-out;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: node-in 700ms var(--ease-spring) both;
+  animation-delay: calc(var(--i, 0) * 8ms);
+
+  &:hover {
+    filter: drop-shadow(0 0 6px var(--node));
+  }
+  &[data-dim] {
+    opacity: 0.18;
+  }
+  &[data-tone="teal"] {
+    --node: var(--collection-teal);
+  }
+  &[data-tone="blue"] {
+    --node: var(--collection-blue);
+  }
+  &[data-tone="violet"] {
+    --node: var(--collection-violet);
+  }
+  &[data-tone="pink"] {
+    --node: var(--collection-pink);
+  }
+  &[data-tone="amber"] {
+    --node: var(--collection-amber);
+  }
+  &[data-tone="lime"] {
+    --node: var(--collection-lime);
+  }
+  :root[data-motion="none"] & {
+    animation: none;
+  }
+}
+@keyframes node-in {
+  from {
+    transform: scale(0);
+  }
+}
+
+/* ---- dialogs and sheets: more opaque glass ------------------------------------------------------ */
+[data-slot="dialog-content"],
+[data-slot="sheet-content"],
+[data-slot="popover-content"],
+[data-slot="dropdown-menu-content"],
+[data-slot="select-content"] {
+  background: color-mix(in oklab, var(--popover) 94%, transparent) !important;
+  backdrop-filter: blur(24px) saturate(1.4);
+}
+[data-slot="dialog-content"][data-wide] {
+  width: min(760px, calc(100vw - 32px));
+  max-width: 760px;
+}
+[data-slot="sheet-content"][data-wide] {
+  width: min(26rem, calc(100vw - 1.5rem));
+  max-width: 28rem;
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+/* ---- studio ------------------------------------------------------------------------------------- */
+@utility preview-glow {
+  position: absolute;
+  inset: -40%;
+  background:
+    radial-gradient(
+      40% 40% at 20% 10%,
+      color-mix(in oklab, var(--accent-color) 35%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      40% 40% at 90% 30%,
+      color-mix(in oklab, var(--accent-color-2) 30%, transparent),
+      transparent 70%
+    );
+  filter: blur(30px);
+  opacity: calc(var(--glow-strength) + 0.2);
+}
+@utility range {
+  width: 100%;
+  accent-color: var(--accent-color);
+}
+@utility bg-swatch {
+  position: relative;
+  min-height: 7.5rem;
+  background: var(--raised);
+
+  &[aria-pressed="true"] {
+    box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent-color) 60%, transparent);
+  }
+}
+@utility swatch-art {
+  position: absolute;
+  inset: 0;
+  opacity: 0.9;
+
+  [data-swatch="aurora"] > & {
+    background:
+      radial-gradient(
+        60% 80% at 20% 0%,
+        color-mix(in oklab, var(--accent-color) 60%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        50% 70% at 90% 10%,
+        color-mix(in oklab, var(--accent-color-2) 50%, transparent),
+        transparent 70%
+      );
+  }
+  [data-swatch="nebula"] > & {
+    background:
+      radial-gradient(1px 1px at 20% 30%, white, transparent),
+      radial-gradient(1px 1px at 70% 20%, white, transparent),
+      radial-gradient(1px 1px at 50% 60%, white, transparent),
+      radial-gradient(
+        70% 70% at 30% 20%,
+        color-mix(in oklab, var(--accent-color) 45%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        60% 60% at 80% 60%,
+        color-mix(in oklab, var(--accent-color-2) 40%, transparent),
+        transparent 70%
+      );
+  }
+  [data-swatch="grid"] > & {
+    background:
+      linear-gradient(
+        to top,
+        color-mix(in oklab, var(--accent-color) 30%, transparent),
+        transparent 60%
+      ),
+      repeating-linear-gradient(
+        90deg,
+        color-mix(in oklab, var(--accent-color) 30%, transparent) 0 1px,
+        transparent 1px 16px
+      ),
+      repeating-linear-gradient(
+        0deg,
+        color-mix(in oklab, var(--accent-color) 30%, transparent) 0 1px,
+        transparent 1px 16px
+      );
+    mask-image: linear-gradient(to top, black, transparent 80%);
+  }
+  [data-swatch="stars"] > & {
+    background:
+      radial-gradient(1.5px 1.5px at 15% 25%, var(--accent-color), transparent),
+      radial-gradient(1px 1px at 35% 65%, white, transparent),
+      radial-gradient(1px 1px at 65% 35%, white, transparent),
+      radial-gradient(1.5px 1.5px at 80% 55%, var(--accent-color), transparent),
+      radial-gradient(1px 1px at 50% 15%, white, transparent),
+      radial-gradient(
+        60% 60% at 50% 0%,
+        color-mix(in oklab, var(--accent-color) 25%, transparent),
+        transparent 70%
+      );
+  }
+  [data-swatch="mesh"] > & {
+    background:
+      radial-gradient(
+        60% 70% at 10% 10%,
+        color-mix(in oklab, var(--accent-color) 50%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        60% 70% at 90% 20%,
+        color-mix(in oklab, var(--accent-color-2) 45%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(
+        60% 70% at 60% 100%,
+        color-mix(in oklab, var(--accent-color-3) 35%, transparent),
+        transparent 70%
+      );
+  }
+  [data-swatch="plain"] > & {
+    background: radial-gradient(80% 80% at 50% 0%, rgb(255 255 255 / 5%), transparent 70%);
+  }
+}
+@utility font-sample {
+  font-family: var(--sample-font);
+}
+@utility draggable {
+  transform: var(--drag, none);
+  transition: var(--drag-transition, none);
+}
+
+/* ---- habits and goals --------------------------------------------------------------------------- */
+@utility habit-grid {
+  display: grid;
+  grid-template-columns: minmax(6rem, 1fr) repeat(var(--days, 7), 1.75rem) 2.5rem;
+  align-items: center;
+  gap: 0.375rem 0.25rem;
+}
+@utility habit-cell {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 999px;
+  background: var(--raised);
+  border: 1px solid transparent;
+  transition:
+    background 150ms ease-out,
+    border-color 150ms ease-out;
+
+  &:hover {
+    background: var(--raised-strong);
+  }
+  &[data-today] {
+    border-color: color-mix(in oklab, var(--accent-color) 45%, transparent);
+  }
+  &[aria-pressed="true"] {
+    background: color-mix(in oklab, var(--accent-color) 18%, transparent);
+  }
+}
+@utility habit-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 999px;
+  background: var(--accent-color);
+  box-shadow: 0 0 10px color-mix(in oklab, var(--accent-color) 70%, transparent);
+}
+@utility goal-bar {
+  background: linear-gradient(90deg, var(--accent-color), var(--accent-color-2));
+
+  &[data-done] {
+    background: linear-gradient(90deg, var(--success), var(--accent-color-3));
+    box-shadow: 0 0 12px color-mix(in oklab, var(--success) 60%, transparent);
+  }
+}

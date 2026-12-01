@@ -3,6 +3,7 @@ import { createRootRouteWithContext, useNavigate } from "@tanstack/react-router"
 
 import { AppShell } from "../components/shell/app-shell.tsx";
 import { ChatDockProvider } from "../lib/chat-dock.tsx";
+import { ThemeProvider } from "../lib/cockpit.tsx";
 import { PrivateModeProvider } from "../lib/private-mode.tsx";
 import { SearchDialogProvider } from "../lib/search-dialog.tsx";
 
@@ -19,17 +20,19 @@ function RootLayout() {
 
   return (
     <PrivateModeProvider>
-      <ChatDockProvider
-        onPrefill={() => {
-          if (window.matchMedia("(max-width: 767px)").matches) {
-            void navigate({ to: "/chat" });
-          }
-        }}
-      >
-        <SearchDialogProvider>
-          <AppShell />
-        </SearchDialogProvider>
-      </ChatDockProvider>
+      <ThemeProvider>
+        <ChatDockProvider
+          onPrefill={() => {
+            if (window.matchMedia("(max-width: 767px)").matches) {
+              void navigate({ to: "/chat" });
+            }
+          }}
+        >
+          <SearchDialogProvider>
+            <AppShell />
+          </SearchDialogProvider>
+        </ChatDockProvider>
+      </ThemeProvider>
     </PrivateModeProvider>
   );
 }

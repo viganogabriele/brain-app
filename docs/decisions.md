@@ -30,3 +30,9 @@ Where SPEC.md is silent, the simplest option that respects its principles (§1).
 - A reviewed run and its follow-ups land as one commit named after the original request, so Undo reverses the entire change.
 - Direct writes hold the shared git queue from hash validation through replacement, commit and rollback; queue transactions expose operations that do not enqueue another job.
 - An open editor retains the content hash from the start of its draft; live updates cannot replace an unsaved source draft or silently approve an overwrite.
+- The look and the dashboards are Markdown in the vault (`.brain/theme.md`, `.brain/dashboards/*.md`), not app settings: they sync, diff and revert like notes, and an agent can edit them. Missing files are generated in memory and written on the first change, so a vault without them is untouched until the owner customizes something.
+- Cockpit writes go through their own whitelisted route (theme plus `[a-z0-9-]` dashboard names) rather than `write-source`, which only serves indexed items; dot-folders stay outside the index.
+- Agent edits to `.brain/` keep the existing "touches a dot path" review rule: display configuration is low risk, but the guard predates it and stays strict.
+- Widget options are read from hand-written YAML through zod with per-key fallbacks; a block that cannot be read is shown with its error and written back verbatim.
+- Runtime style values go through CSS custom properties set by a ref (`styleVars`), never inline styles, to satisfy the shadcn lint; state uses `data-*` attributes.
+- The PWA still starts at `/chat` (SPEC §5.1); the phone dock now leads with Home.

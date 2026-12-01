@@ -62,10 +62,12 @@ describe("SSE", () => {
     );
     expect(invalidate).toHaveBeenCalledTimes(1);
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 5 })));
-    expect(invalidate).toHaveBeenCalledTimes(2);
+    // A reconnect refreshes tasks and the cockpit files, which the index version does not cover.
+    expect(invalidate).toHaveBeenCalledTimes(3);
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["cockpit"] });
     expect(invalidate).toHaveBeenLastCalledWith({ queryKey: ["tasks"] });
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 6 })));
-    expect(invalidate).toHaveBeenCalledTimes(4);
+    expect(invalidate).toHaveBeenCalledTimes(6);
   });
 
   it("compares the initial hello with the meta version", () => {
@@ -73,7 +75,13 @@ describe("SSE", () => {
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 4 })));
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ["tasks"] });
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 7 })));
-    expect(invalidate).toHaveBeenCalledTimes(3);
+    expect(invalidate).toHaveBeenCalledTimes(5);
+  });
+
+  it("refreshes the cockpit files when one changes", () => {
+    const { source, invalidate } = setup();
+    act(() => source.emit("cockpit", JSON.stringify({ type: "cockpit" })));
+    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["cockpit"] });
   });
 
   it("updates meta sync without invalidating", () => {

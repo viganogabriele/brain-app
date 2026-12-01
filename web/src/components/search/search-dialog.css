@@ -18,3 +18,14 @@
     max-height: none;
   }
 }
+
+/* On desktop Escape and the scrim close the palette; the explicit button is for touch. */
+@media (width >= 48rem) {
+  [data-search-palette] > [data-slot="button"]:first-child {
+    display: none;
+  }
+
+  [data-slot="dialog-content"]:has([data-search-palette]) [cmdk-list] {
+    max-height: min(62dvh, 36rem);
+  }
+}

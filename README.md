@@ -11,6 +11,10 @@ A self-hosted, chat-first interface to a second brain kept as markdown files in 
   agent) shows on every open page within seconds.
 - **The files stay the source of truth for your vault.** Notes, profiles and collection items remain Markdown files. Tasks are stored inside Brain-app’s SQLite database (`DATA_PATH/app.db`), alongside chat history. Back up this database to preserve tasks. Every vault change is a git commit with your identity and an origin prefix (`app:`, `agent:`,
   `external:`), and no AI attribution.
+- **Your cockpit, in Markdown.** The home page, any number of extra "spaces" and the whole look (accent,
+  ambient background, fonts, density, motion) live in `.brain/dashboards/*.md` and `.brain/theme.md`. Edit
+  them in the app (drag, resize, settings, a live theme studio), in any editor, or by asking the agent; every
+  change is a commit. See [`docs/cockpit.md`](docs/cockpit.md).
 - **Generic.** It knows nothing about your vault. Collections, field types, titles and links are inferred
   from the files; one optional JSON file refines them.
 
@@ -58,6 +62,8 @@ Any folder of markdown files in a git repository works. What the app reads:
   enums, required fields, staleness, views (table, board, calendar), navigation order, `ignore` /
   `private` / `readonly` globs and a `check` command whose output appears in Problems. Example in
   [`examples/vault/.brain/schema.json`](examples/vault/.brain/schema.json); every key in SPEC §2.3.
+- **`.brain/theme.md`, `.brain/dashboards/*.md`** (optional): the look and the dashboards, generated from
+  the vault until you change them ([`docs/cockpit.md`](docs/cockpit.md)).
 - **`AGENTS.md`** at the root (and a `CLAUDE.md` saying "Read AGENTS.md") tells agents how your vault is
   organised. The app adds only a few generic rules.
 

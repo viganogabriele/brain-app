@@ -1,5 +1,16 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowUpRight, FileText, Folder, GitFork, ListChecks, TriangleAlert } from "lucide-react";
+import {
+  ArrowUpRight,
+  CalendarClock,
+  FileText,
+  Folder,
+  GitFork,
+  ListChecks,
+  Paintbrush,
+  TriangleAlert,
+} from "lucide-react";
+import { useDashboards } from "../lib/cockpit.tsx";
+import { VaultIcon } from "../components/cockpit/vault-icon.tsx";
 import { useMeta } from "../lib/queries.ts";
 import { formatCount } from "../lib/format.ts";
 import { CollectionIdentity } from "../components/collection/collection-identity.tsx";
@@ -14,6 +25,7 @@ export const Route = createFileRoute("/browse")({ component: BrowsePage });
 
 function BrowsePage() {
   const meta = useMeta();
+  const { dashboards } = useDashboards();
   const collections = meta.data?.collections.filter((collection) => !collection.doneField) ?? [];
 
   return (
@@ -29,9 +41,28 @@ function BrowsePage() {
       />
       <ReadState pending={meta.isPending} error={meta.error} retry={() => void meta.refetch()} />
       <nav aria-label="Browse" data-browse-nav>
+        {dashboards.map((dashboard, index) => (
+          <Link
+            key={dashboard.path}
+            to={index === 0 ? "/" : "/d/$name"}
+            params={index === 0 ? {} : { name: dashboard.name }}
+            data-browse-workspace-link
+          >
+            <span className="flex size-10 items-center justify-center rounded-full bg-primary-soft text-primary">
+              <VaultIcon name={dashboard.meta.icon} className="size-4" />
+            </span>
+            <span className="flex-1">{dashboard.meta.title}</span>
+            <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
+          </Link>
+        ))}
         <Link to="/tasks" data-browse-workspace-link data-browse-task>
           <IconBadge icon={ListChecks} tone="muted" />
           <span className="flex-1">Tasks</span>
+          <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
+        </Link>
+        <Link to="/today" data-browse-workspace-link>
+          <IconBadge icon={CalendarClock} tone="muted" />
+          <span className="flex-1">Today</span>
           <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
         </Link>
         <div data-browse-library className="space-y-4">
@@ -109,6 +140,11 @@ function BrowsePage() {
             <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
           </Link>
         )}
+        <Link to="/customize" data-browse-workspace-link>
+          <IconBadge icon={Paintbrush} tone="muted" />
+          <span className="flex-1">Customize</span>
+          <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
+        </Link>
       </nav>
     </div>
   );

@@ -13,21 +13,13 @@
   isolation: isolate;
 }
 .app-main {
-  background-image: radial-gradient(ellipse at 65% 0%, var(--glow), transparent 48%);
+  background: transparent;
 }
-.app-sidebar nav > a {
-  margin-block: 4px;
-}
-.app-sidebar nav > a[aria-current="page"] {
-  box-shadow: inset 0 1px 0 var(--glass-highlight);
-}
-.app-sidebar nav > a[aria-current="page"] > svg {
-  color: var(--primary);
-}
-.shell-chat {
-  box-shadow:
-    var(--surface-shadow),
-    inset 0 1px 0 var(--glass-highlight);
+.app-sidebar {
+  background: var(--chrome);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--surface-shadow);
 }
 .shell-topbar [data-size="icon"] {
   border: 1px solid var(--border-strong);
@@ -75,6 +67,7 @@
     border: 1px solid var(--border-strong);
     border-radius: 999px;
     background: var(--chrome);
+    backdrop-filter: blur(24px) saturate(1.4);
     box-shadow: var(--floating-shadow);
   }
   .shell-dock svg {

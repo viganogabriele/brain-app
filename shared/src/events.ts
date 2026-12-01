@@ -14,6 +14,8 @@ import { SyncStatusSchema } from "./vault.ts";
 export const ServerEventSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("tasks") }),
   z.object({ type: z.literal("threads") }),
+  /** A cockpit file (`.brain/theme.md`, `.brain/dashboards/*.md`) changed. */
+  z.object({ type: z.literal("cockpit") }),
   z.object({ type: z.literal("hello"), version: z.number() }),
   z.object({ type: z.literal("index"), version: z.number(), changed: z.array(z.string()) }),
   z.object({ type: z.literal("sync"), sync: SyncStatusSchema }),

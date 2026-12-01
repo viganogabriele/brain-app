@@ -20,9 +20,22 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+const cockpitFixture = {
+  theme: { path: ".brain/theme.md", source: "", hash: null, exists: false },
+  dashboards: [
+    {
+      path: ".brain/dashboards/home.md",
+      source: "---\ntitle: Home\n---\n",
+      hash: null,
+      exists: false,
+    },
+  ],
+};
+
 function setup(
   path = "/",
-  fetcher: typeof fetch = async () => Response.json(metaFixture),
+  fetcher: typeof fetch = async (input) =>
+    Response.json(input === "/api/cockpit" ? cockpitFixture : metaFixture),
   seed?: (client: QueryClient) => void,
 ) {
   const fetchSpy = vi.fn(fetcher);
@@ -58,20 +71,21 @@ describe("application shell", () => {
     const nav = await screen.findByRole("navigation", { name: "Main navigation" });
     const links = within(nav).getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual([
-      "Today",
+      "Home",
       "Tasks",
+      "Today",
       "Graph",
       "Books4",
       "Recipes3",
       "Notes6",
-      "Problems2",
     ]);
     expect(links[0]?.getAttribute("aria-current")).toBe("page");
+    expect(screen.getByRole("link", { name: /Customize/ }).getAttribute("href")).toBe("/customize");
     expect(within(nav).getByRole("link", { name: "Books 4" }).getAttribute("href")).toBe(
       "/c/books",
     );
     expect(
-      within(nav).getByRole("link", { name: "Problems 2" }).querySelector('[data-slot="badge"]')
+      screen.getByRole("link", { name: "Problems 2" }).querySelector('[data-slot="badge"]')
         ?.textContent,
     ).toBe("2");
   });
@@ -139,13 +153,13 @@ describe("application shell", () => {
     await screen.findByRole("complementary", { name: "Chat pane" });
     fireEvent.keyDown(window, { key: "j", metaKey: true });
     expect(screen.queryByRole("complementary", { name: "Chat pane" })).toBeNull();
-    expect(screen.getByRole("heading", { name: "Today" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
     fireEvent.keyDown(window, { key: "j", ctrlKey: true });
     expect(screen.getByRole("complementary", { name: "Chat pane" })).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Expand chat pane" }));
-    expect(screen.queryByRole("heading", { name: "Today" })).toBeNull();
+    expect(screen.queryByRole("heading", { name: "Home" })).toBeNull();
     fireEvent.keyDown(window, { key: "j", metaKey: true });
-    expect(screen.getByRole("heading", { name: "Today" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
   });
 
   it("opens search with the shortcut and search button and closes with Escape", async () => {
@@ -169,7 +183,17 @@ describe("application shell", () => {
       within(nav)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Tasks", "Books4", "Recipes3", "Notes6", "Graph", "Problems2"]);
+    ).toEqual([
+      "Home",
+      "Tasks",
+      "Today",
+      "Books4",
+      "Recipes3",
+      "Notes6",
+      "Graph",
+      "Problems2",
+      "Customize",
+    ]);
     expect(screen.queryByRole("navigation", { name: "Main navigation" })).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Chat pane" })).toBeNull();
     const tabs = screen.getByRole("navigation", { name: "Bottom tabs" });
@@ -177,7 +201,7 @@ describe("application shell", () => {
       within(tabs)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Chat", "Today", "Tasks", "Browse"]);
+    ).toEqual(["Home", "Chat", "Tasks", "Browse"]);
     expect(within(tabs).getByRole("link", { name: "Browse" }).getAttribute("aria-current")).toBe(
       "page",
     );
@@ -341,7 +365,7 @@ const metaOnly: typeof fetch = async (input) =>
   input === "/api/meta" ? Response.json(metaFixture) : new Response("{}", { status: 500 });
 
 describe("breadcrumb", () => {
-  it("shows Today, the collection label and the cached item title on an item page", async () => {
+  it("shows Home, the collection label and the cached item title on an item page", async () => {
     const path = "reading/books/the-quiet-garden.md";
 
     const { client } = setup(`/items/${path}`, metaOnly, (query) =>
@@ -354,7 +378,7 @@ describe("breadcrumb", () => {
         within(crumbs)
           .getAllByRole("link")
           .map((link) => link.textContent),
-      ).toEqual(["Today", "Books"]),
+      ).toEqual(["Home", "Books"]),
     );
     expect(within(crumbs).getByRole("link", { name: "Books" }).getAttribute("href")).toBe(
       "/c/books",
@@ -386,7 +410,7 @@ describe("breadcrumb", () => {
     expect(within(crumbs).getByText("The Quiet Garden")).toBeTruthy();
   });
 
-  it("shows Today and the collection label on a collection page", async () => {
+  it("shows Home and the collection label on a collection page", async () => {
     setup("/c/books", metaOnly);
     const crumbs = await screen.findByRole("navigation", { name: "Breadcrumb" });
     await waitFor(() =>
@@ -396,6 +420,6 @@ describe("breadcrumb", () => {
       within(crumbs)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Today"]);
+    ).toEqual(["Home"]);
   });
 });

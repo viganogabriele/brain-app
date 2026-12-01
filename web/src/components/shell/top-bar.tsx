@@ -45,7 +45,7 @@ export function TopBar({ meta }: { meta?: Meta }) {
       <div className="flex-1" />
       <button
         type="button"
-        className="shell-search flex h-11 min-w-11 items-center justify-center gap-3 rounded-full bg-raised px-3 text-sm text-subtle-foreground transition-colors hover:bg-raised-strong hover:text-foreground md:h-10 md:w-64 md:justify-start md:px-4"
+        className="shell-search flex h-11 min-w-11 items-center justify-center gap-3 rounded-full bg-raised px-3 text-sm text-subtle-foreground transition-colors hover:bg-raised-strong hover:text-foreground md:hidden"
         aria-label="Search"
         onClick={search.open}
       >

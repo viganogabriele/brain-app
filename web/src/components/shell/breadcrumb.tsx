@@ -1,5 +1,6 @@
 import { Link, useLocation } from "@tanstack/react-router";
 
+import { useDashboards } from "../../lib/cockpit.tsx";
 import { useItem, useMeta } from "../../lib/queries.ts";
 
 function ItemCrumbs({ path }: { path: string }) {
@@ -33,14 +34,21 @@ function ItemCrumbs({ path }: { path: string }) {
 export function Breadcrumb() {
   const path = useLocation({ select: (location) => location.pathname });
   const { data: meta } = useMeta();
+  const { dashboards } = useDashboards();
+  const home = dashboards[0]?.meta.title ?? "Home";
   const segments = path.split("/").slice(1).map(decodeURIComponent);
-  let label = segments[0] ? segments[0].charAt(0).toUpperCase() + segments[0].slice(1) : "Today";
+  let label = segments[0] ? segments[0].charAt(0).toUpperCase() + segments[0].slice(1) : home;
 
   if (segments[0] === "c") {
     label =
       meta?.collections.find((collection) => collection.name === segments[1])?.label ??
       segments[1] ??
       "Collection";
+  } else if (segments[0] === "d") {
+    label =
+      dashboards.find((dashboard) => dashboard.name === segments[1])?.meta.title ??
+      segments[1] ??
+      "Space";
   } else if (segments[0] === "items") {
     label = segments.slice(1).join("/");
   }
@@ -51,7 +59,7 @@ export function Breadcrumb() {
       className="flex min-w-0 items-center gap-3 text-sm text-subtle-foreground [&_a]:transition-colors [&_a:hover]:text-foreground [&_[aria-current=page]]:text-foreground"
     >
       <Link className="shrink-0" to="/" activeOptions={{ exact: true }}>
-        Today
+        {home}
       </Link>
       {path !== "/" && (
         <>

@@ -9,8 +9,8 @@ const ManifestSchema = z.object({
   name: z.literal("brain"),
   start_url: z.literal("/chat"),
   display: z.literal("standalone"),
-  theme_color: z.literal("#060708"),
-  background_color: z.literal("#060708"),
+  theme_color: z.literal("#05060a"),
+  background_color: z.literal("#05060a"),
   icons: z.array(z.object({ src: z.string(), sizes: z.string(), type: z.string() })).min(2),
 });
 

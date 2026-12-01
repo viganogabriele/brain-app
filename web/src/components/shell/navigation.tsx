@@ -1,49 +1,100 @@
 import { ScrollArea } from "../ui/scroll-area.tsx";
 import type { Collection, Meta } from "@brain/shared";
-import { Link } from "@tanstack/react-router";
+import { Link, useLocation } from "@tanstack/react-router";
 import {
-  BookOpen,
-  Circle,
+  CalendarClock,
   FileText,
-  Folder,
   GitFork,
-  Home,
+  LayoutGrid,
   ListChecks,
   MessageSquare,
-  Notebook,
+  Paintbrush,
+  Plus,
+  Search,
+  Sparkles,
   TriangleAlert,
-  Users,
-  type LucideIcon,
 } from "lucide-react";
+import { motion } from "motion/react";
+import { z } from "zod";
+import type { ReactNode } from "react";
 
 import { collectionTextClass } from "../../lib/collections.ts";
+import { useDashboards, useTheme } from "../../lib/cockpit.tsx";
+import { useChatDock } from "../../lib/chat-dock.tsx";
 import { formatCount } from "../../lib/format.ts";
+import { useSearchDialog } from "../../lib/search-dialog.tsx";
+import { useTasks } from "../../lib/tasks.ts";
+import { VaultIcon } from "../cockpit/vault-icon.tsx";
+import { NewDashboardDialog } from "../cockpit/new-dashboard-dialog.tsx";
 import { Brand } from "./brand.tsx";
 import { Badge } from "../ui/badge.tsx";
 
-const icons = {
-  "book-open": BookOpen,
-  "file-text": FileText,
-  folder: Folder,
-  "list-checks": ListChecks,
-  notebook: Notebook,
-  users: Users,
-  circle: Circle,
-} satisfies Record<string, LucideIcon>;
-
 function CollectionIcon({ collection }: { collection: Collection }) {
-  const Icon = Object.entries(icons).find(([name]) => name === collection.icon)?.[1] ?? Folder;
-
   return (
-    <Icon
-      aria-hidden="true"
+    <VaultIcon
+      name={collection.icon === "folder" ? "folder" : collection.icon}
       className={`size-4 shrink-0 ${collectionTextClass[collection.color]}`}
     />
   );
 }
 
 const rowClass =
-  "flex min-h-13 items-center gap-3 rounded-full px-4 text-sm text-subtle-foreground transition-colors hover:bg-raised hover:text-foreground aria-[current=page]:bg-raised aria-[current=page]:text-foreground md:min-h-11";
+  "nav-row relative flex min-h-13 items-center gap-3 rounded-full px-4 text-sm text-subtle-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground md:min-h-10";
+
+/** The moving pill behind the active sidebar entry. */
+function ActivePill() {
+  return (
+    <motion.span
+      layoutId="nav-active"
+      aria-hidden="true"
+      className="nav-active absolute inset-0 -z-10 rounded-full"
+      transition={{ type: "spring", stiffness: 500, damping: 40 }}
+    />
+  );
+}
+
+type NavTarget =
+  | { to: "/tasks" | "/today" | "/graph" | "/notes" | "/problems" | "/customize" }
+  | { to: "/c/$name"; params: { name: string } };
+
+function NavLink({
+  target,
+  exact,
+  icon,
+  label,
+  trailing,
+  ariaLabel,
+}: {
+  target: NavTarget;
+  exact?: boolean;
+  icon: ReactNode;
+  label: ReactNode;
+  trailing?: ReactNode;
+  ariaLabel?: string;
+}) {
+  return (
+    <Link
+      {...target}
+      aria-label={ariaLabel}
+      activeOptions={{ exact: exact ?? false }}
+      className={rowClass}
+      activeProps={{ "aria-current": "page" }}
+    >
+      {({ isActive }: { isActive: boolean }) => (
+        <>
+          {isActive && <ActivePill />}
+          {icon}
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+          {trailing}
+        </>
+      )}
+    </Link>
+  );
+}
+
+const count = (value: number) => (
+  <span className="text-xs tabular-nums text-muted-foreground">{formatCount(value)}</span>
+);
 
 export function CollectionLinks({ meta }: { meta: Meta }) {
   return (
@@ -51,120 +102,219 @@ export function CollectionLinks({ meta }: { meta: Meta }) {
       {meta.collections
         .filter((collection) => !collection.doneField)
         .map((collection) => (
-          <Link
+          <NavLink
             key={collection.name}
-            to="/c/$name"
-            params={{ name: collection.name }}
-            aria-label={`${collection.label} ${formatCount(collection.count)}`}
-            className={rowClass}
-            activeProps={{ "aria-current": "page" }}
-          >
-            <CollectionIcon collection={collection} />
-            <span className="min-w-0 flex-1 truncate">{collection.label}</span>
-            <span className="text-xs tabular-nums text-muted-foreground">
-              {formatCount(collection.count)}
-            </span>
-          </Link>
+            target={{ to: "/c/$name", params: { name: collection.name } }}
+            ariaLabel={`${collection.label} ${formatCount(collection.count)}`}
+            icon={<CollectionIcon collection={collection} />}
+            label={collection.label}
+            trailing={count(collection.count)}
+          />
         ))}
     </>
   );
 }
 
-function NotesLink({ count }: { count: number }) {
+function NotesLink({ count: notes }: { count: number }) {
   return (
-    <Link
-      to="/notes"
-      aria-label={`Notes ${formatCount(count)}`}
-      className={rowClass}
-      activeProps={{ "aria-current": "page" }}
-    >
-      <FileText aria-hidden="true" className="size-4" />
-      <span className="flex-1">Notes</span>
-      <span className="text-xs tabular-nums text-muted-foreground">{formatCount(count)}</span>
-    </Link>
+    <NavLink
+      target={{ to: "/notes" }}
+      ariaLabel={`Notes ${formatCount(notes)}`}
+      icon={<FileText aria-hidden="true" className="size-4" />}
+      label="Notes"
+      trailing={count(notes)}
+    />
   );
 }
 
 function TasksLink() {
+  const tasks = useTasks();
+  const open = tasks.data?.filter((task) => !task.done).length ?? 0;
+
   return (
-    <Link to="/tasks" className={rowClass} activeProps={{ "aria-current": "page" }}>
-      <ListChecks aria-hidden="true" className="size-4" />
-      Tasks
-    </Link>
+    <NavLink
+      target={{ to: "/tasks" }}
+      icon={<ListChecks aria-hidden="true" className="size-4" />}
+      label="Tasks"
+      trailing={open > 0 ? count(open) : null}
+    />
   );
 }
 
 function GraphLink() {
   return (
-    <Link to="/graph" className={rowClass} activeProps={{ "aria-current": "page" }}>
-      <GitFork aria-hidden="true" className="size-4" />
-      Graph
-    </Link>
+    <NavLink
+      target={{ to: "/graph" }}
+      icon={<GitFork aria-hidden="true" className="size-4" />}
+      label="Graph"
+    />
   );
 }
 
-function ProblemsLink({ count }: { count: number }) {
+function ProblemsLink({ count: problems }: { count: number }) {
   return (
-    <Link
-      to="/problems"
-      aria-label={`Problems ${formatCount(count)}`}
-      className={rowClass}
-      activeProps={{ "aria-current": "page" }}
-    >
-      <TriangleAlert aria-hidden="true" className="size-4" />
-      <span className="flex-1">Problems</span>
-      <Badge variant="outline">
-        <span className="tabular-nums">
-          <span className={count > 0 ? "text-warning" : "text-muted-foreground"}>
-            {formatCount(count)}
+    <NavLink
+      target={{ to: "/problems" }}
+      ariaLabel={`Problems ${formatCount(problems)}`}
+      icon={<TriangleAlert aria-hidden="true" className="size-4" />}
+      label="Problems"
+      trailing={
+        <Badge variant="outline">
+          <span className="tabular-nums">
+            <span className={problems > 0 ? "text-warning" : "text-muted-foreground"}>
+              {formatCount(problems)}
+            </span>
           </span>
-        </span>
-      </Badge>
-    </Link>
+        </Badge>
+      }
+    />
   );
 }
+
+function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between px-4 pb-1.5 pt-6 first:pt-1">
+      <p className="text-2xs font-medium uppercase tracking-eyebrow text-muted-foreground">
+        {children}
+      </p>
+      {action}
+    </div>
+  );
+}
+
+function SpacesSection() {
+  const { dashboards } = useDashboards();
+  const pathname = useLocation({ select: (location) => location.pathname });
+
+  return (
+    <>
+      <SectionTitle
+        action={
+          <NewDashboardDialog
+            trigger={
+              <button
+                type="button"
+                aria-label="New dashboard"
+                className="flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-raised-strong hover:text-foreground"
+              >
+                <Plus className="size-3.5" />
+              </button>
+            }
+          />
+        }
+      >
+        Spaces
+      </SectionTitle>
+      {dashboards.map((dashboard, index) => {
+        const home = index === 0;
+
+        return (
+          <Link
+            key={dashboard.path}
+            to={home ? "/" : "/d/$name"}
+            params={home ? {} : { name: dashboard.name }}
+            className={rowClass}
+            aria-current={
+              (home && pathname === "/") || pathname === `/d/${dashboard.name}` ? "page" : undefined
+            }
+          >
+            {((home && pathname === "/") || pathname === `/d/${dashboard.name}`) && <ActivePill />}
+            <VaultIcon name={dashboard.meta.icon} className="size-4 shrink-0 text-primary" />
+            <span className="min-w-0 flex-1 truncate">{dashboard.meta.title}</span>
+          </Link>
+        );
+      })}
+    </>
+  );
+}
+
+function WorkspaceSection() {
+  const chat = useChatDock();
+
+  return (
+    <>
+      <SectionTitle>Workspace</SectionTitle>
+      <TasksLink />
+      <NavLink
+        target={{ to: "/today" }}
+        icon={<CalendarClock aria-hidden="true" className="size-4" />}
+        label="Today"
+      />
+      <GraphLink />
+      <button type="button" className={rowClass} onClick={chat.toggle} aria-pressed={chat.isOpen}>
+        <MessageSquare aria-hidden="true" className="size-4" />
+        <span className="min-w-0 flex-1 truncate text-left">Chat</span>
+        <kbd className="kbd">⌘J</kbd>
+      </button>
+    </>
+  );
+}
+
+function CollectionsSection({ meta }: { meta?: Meta }) {
+  return (
+    <>
+      <SectionTitle>Collections</SectionTitle>
+      {meta && (
+        <>
+          <CollectionLinks meta={meta} />
+          <NotesLink count={meta.notesCount} />
+        </>
+      )}
+    </>
+  );
+}
+
+const SECTIONS = ["dashboards", "workspace", "collections"] as const;
+const SectionSchema = z.enum(SECTIONS);
 
 export function LeftNav({ meta }: { meta?: Meta }) {
+  const search = useSearchDialog();
+  const { theme } = useTheme();
+
+  const order = [
+    ...(theme.sidebar ?? []).flatMap((name) => {
+      const section = SectionSchema.safeParse(name);
+
+      return section.success ? [section.data] : [];
+    }),
+    ...SECTIONS,
+  ].filter((name, index, all) => all.indexOf(name) === index);
+
   return (
-    <aside className="app-sidebar flex min-h-0 w-56 shrink-0 flex-col p-3">
-      <Brand className="mb-7 px-3 pt-2" />
+    <aside className="app-sidebar flex min-h-0 w-60 shrink-0 flex-col p-3">
+      <Brand className="mb-4 px-3 pt-2" subtitle={meta?.vaultName} />
+      <button
+        type="button"
+        onClick={search.open}
+        className="sidebar-search mx-1 mb-2 flex h-10 items-center gap-2.5 rounded-full px-3.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+      >
+        <Search className="size-4" />
+        <span className="flex-1 text-left">Search or jump…</span>
+        <kbd className="kbd">⌘K</kbd>
+      </button>
       <div className="min-h-0 flex-1">
         <ScrollArea>
-          <nav aria-label="Main navigation">
-            <p className="px-4 pb-2 pt-2 text-xs font-medium tracking-wide text-muted-foreground">
-              Workspace
-            </p>
-            <Link
-              to="/"
-              activeOptions={{ exact: true }}
-              className={rowClass}
-              activeProps={{ "aria-current": "page" }}
-            >
-              <Home aria-hidden="true" className="size-4" />
-              Today
-            </Link>
-            <TasksLink />
-            <GraphLink />
-            <p className="px-4 pb-2 pt-7 text-xs font-medium tracking-wide text-muted-foreground">
-              Collections
-            </p>
-            {meta && (
-              <>
-                <CollectionLinks meta={meta} />
-                <NotesLink count={meta.notesCount} />
-                <div className="mx-3 my-3 border-t" />
-                <ProblemsLink count={meta.problemCount} />
-              </>
+          <nav aria-label="Main navigation" className="isolate pb-2">
+            {order.map((section) =>
+              section === "dashboards" ? (
+                <SpacesSection key={section} />
+              ) : section === "workspace" ? (
+                <WorkspaceSection key={section} />
+              ) : (
+                <CollectionsSection key={section} meta={meta} />
+              ),
             )}
           </nav>
         </ScrollArea>
       </div>
-      <div
-        aria-hidden="true"
-        className="mt-4 flex items-center justify-between px-4 py-3 text-xs text-muted-foreground"
-      >
-        <span>⌘K Search</span>
-        <span>⌘J Chat</span>
+      <div className="mt-2 flex flex-col gap-0.5 border-t pt-2">
+        {meta && <ProblemsLink count={meta.problemCount} />}
+        <NavLink
+          target={{ to: "/customize" }}
+          icon={<Paintbrush aria-hidden="true" className="size-4" />}
+          label="Customize"
+          trailing={<kbd className="kbd">⌘,</kbd>}
+        />
       </div>
     </aside>
   );
@@ -172,15 +322,28 @@ export function LeftNav({ meta }: { meta?: Meta }) {
 
 export function BrowseNav({ meta }: { meta?: Meta }) {
   return (
-    <div className="mx-auto max-w-xl space-y-4 p-4">
-      <h1 className="text-xl font-semibold">Browse</h1>
-      <nav aria-label="Browse">
+    <div className="mx-auto max-w-xl space-y-2 p-4">
+      <h1 className="font-display text-3xl font-medium tracking-tight">Browse</h1>
+      <nav aria-label="Browse" className="isolate">
+        <SpacesSection />
+        <SectionTitle>Workspace</SectionTitle>
         <TasksLink />
-        {meta && <CollectionLinks meta={meta} />}
-        <div className="my-2 border-t" />
-        {meta && <NotesLink count={meta.notesCount} />}
+        <NavLink
+          target={{ to: "/today" }}
+          icon={<CalendarClock aria-hidden="true" className="size-4" />}
+          label="Today"
+        />
         <GraphLink />
+        <SectionTitle>Collections</SectionTitle>
+        {meta && <CollectionLinks meta={meta} />}
+        {meta && <NotesLink count={meta.notesCount} />}
+        <div className="my-2 border-t" />
         {meta && <ProblemsLink count={meta.problemCount} />}
+        <NavLink
+          target={{ to: "/customize" }}
+          icon={<Paintbrush aria-hidden="true" className="size-4" />}
+          label="Customize"
+        />
       </nav>
     </div>
   );
@@ -190,20 +353,31 @@ export function BottomTabs() {
   return (
     <nav data-shell-tabs aria-label="Bottom tabs" className="shell-dock flex shrink-0 md:hidden">
       {[
+        { to: "/", label: "Home", Icon: Sparkles },
         { to: "/chat", label: "Chat", Icon: MessageSquare },
-        { to: "/", label: "Today", Icon: Home },
         { to: "/tasks", label: "Tasks", Icon: ListChecks },
-        { to: "/browse", label: "Browse", Icon: Folder },
+        { to: "/browse", label: "Browse", Icon: LayoutGrid },
       ].map(({ to, label, Icon }) => (
         <Link
           key={to}
           to={to}
           activeOptions={{ exact: true }}
           activeProps={{ "aria-current": "page" }}
-          className="flex min-h-14 min-w-11 flex-1 flex-col items-center justify-center gap-1 rounded-full text-xs font-medium text-subtle-foreground transition-colors aria-[current=page]:bg-primary-soft aria-[current=page]:text-primary"
+          className="relative isolate flex min-h-14 min-w-11 flex-1 flex-col items-center justify-center gap-1 rounded-full text-xs font-medium text-subtle-foreground transition-colors aria-[current=page]:text-primary"
         >
-          <Icon aria-hidden="true" className="size-5" />
-          {label}
+          {({ isActive }: { isActive: boolean }) => (
+            <>
+              {isActive && (
+                <motion.span
+                  layoutId="dock-active"
+                  aria-hidden="true"
+                  className="absolute inset-0 -z-10 rounded-full bg-primary-soft"
+                />
+              )}
+              <Icon aria-hidden="true" className="size-5" />
+              {label}
+            </>
+          )}
         </Link>
       ))}
     </nav>

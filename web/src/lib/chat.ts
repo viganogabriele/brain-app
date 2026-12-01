@@ -102,7 +102,13 @@ export function useChatEvents() {
       return;
     }
 
-    if (event.type === "tasks" || event.type === "index" || event.type === "sync") return;
+    if (
+      event.type === "tasks" ||
+      event.type === "index" ||
+      event.type === "sync" ||
+      event.type === "cockpit"
+    )
+      return;
 
     const threadId =
       event.type === "message"

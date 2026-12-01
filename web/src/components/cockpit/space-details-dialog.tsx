@@ -1,0 +1,105 @@
+import type { DashboardMeta } from "@brain/shared";
+import { useState } from "react";
+
+import { cn } from "../../lib/utils.ts";
+import { Button } from "../ui/button.tsx";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "../ui/dialog.tsx";
+import { Input } from "../ui/input.tsx";
+import { ICON_SUGGESTIONS, VaultIcon } from "./vault-icon.tsx";
+
+/** Title, description and icon of a space: its dashboard file's frontmatter. */
+export function SpaceDetailsDialog({
+  meta,
+  path,
+  open,
+  onOpenChange,
+  onSave,
+}: {
+  meta: DashboardMeta;
+  path: string;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onSave: (meta: DashboardMeta) => void;
+}) {
+  const [draft, setDraft] = useState(meta);
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setDraft(meta);
+
+        onOpenChange(next);
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Space details</DialogTitle>
+          <DialogDescription>
+            The frontmatter of <code className="font-mono text-foreground">{path}</code>. Any
+            lucide.dev icon name works; these are a few.
+          </DialogDescription>
+        </DialogHeader>
+        <form
+          className="flex flex-col gap-6"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onSave({ ...draft, title: draft.title.trim() || meta.title });
+            onOpenChange(false);
+          }}
+        >
+          <label className="flex flex-col gap-2 text-sm">
+            <span className="text-muted-foreground">Title</span>
+            <Input
+              value={draft.title}
+              onChange={(event) => setDraft({ ...draft, title: event.target.value })}
+            />
+          </label>
+          <label className="flex flex-col gap-2 text-sm">
+            <span className="text-muted-foreground">Description</span>
+            <Input
+              value={draft.description}
+              placeholder="Shown under the title when the space has no greeting"
+              onChange={(event) => setDraft({ ...draft, description: event.target.value })}
+            />
+          </label>
+          <fieldset className="flex flex-col gap-2">
+            <legend className="mb-2 text-sm text-muted-foreground">Icon</legend>
+            <div className="grid grid-cols-10 gap-1.5">
+              {[...new Set([draft.icon, ...ICON_SUGGESTIONS])].slice(0, 30).map((icon) => (
+                <button
+                  key={icon}
+                  type="button"
+                  aria-label={icon}
+                  aria-pressed={draft.icon === icon}
+                  onClick={() => setDraft({ ...draft, icon })}
+                  className={cn(
+                    "flex aspect-square items-center justify-center rounded-xl text-subtle-foreground transition-colors hover:bg-raised-strong hover:text-foreground",
+                    draft.icon === icon && "bg-primary-soft text-primary",
+                  )}
+                >
+                  <VaultIcon name={icon} className="size-4" />
+                </button>
+              ))}
+            </div>
+            <Input
+              aria-label="Icon name"
+              value={draft.icon}
+              onChange={(event) => setDraft({ ...draft, icon: event.target.value.trim() })}
+            />
+          </fieldset>
+          <DialogFooter>
+            <Button type="submit">Save</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

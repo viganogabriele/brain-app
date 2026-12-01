@@ -82,7 +82,7 @@ it("separates app tasks from upcoming events, opens message drafts and exposes r
     return fetchFixture(input);
   });
 
-  setup("/", fetcher);
+  setup("/today", fetcher);
   expect(await screen.findByText("Tuesday, 20 October 2026")).toBeTruthy();
   const focus = await screen.findByRole("region", { name: "Your focus" });
   expect(
@@ -116,7 +116,7 @@ it("separates app tasks from upcoming events, opens message drafts and exposes r
 
 it("always offers task creation and keeps the full-month calendar behind a custom disclosure", async () => {
   const fetcher = vi.fn<typeof fetch>(async (input) => fetchFixture(input));
-  setup("/", fetcher);
+  setup("/today", fetcher);
   await screen.findByRole("region", { name: "Your focus" });
   expect(screen.getByRole("textbox", { name: "Quick add" })).toBeTruthy();
   expect(screen.getByRole("button", { name: "New task" })).toBeTruthy();

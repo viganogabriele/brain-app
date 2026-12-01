@@ -1,10 +1,14 @@
 import "./search-dialog.css";
 
 import { useNavigate } from "@tanstack/react-router";
-import { Sparkles } from "lucide-react";
+import { ACCENTS, AccentNameSchema, BACKGROUNDS } from "@brain/shared";
+import { ListPlus, Paintbrush, Palette, Sparkles, Wand2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useChatDock } from "../../lib/chat-dock.tsx";
+import { useCreateTask } from "../../lib/tasks.ts";
+import { useDashboards, useTheme } from "../../lib/cockpit.tsx";
+import { VaultIcon } from "../cockpit/vault-icon.tsx";
 import { collectionDotClass } from "../../lib/collections.ts";
 import { useMeta, useSearch } from "../../lib/queries.ts";
 import { useSearchDialog } from "../../lib/search-dialog.tsx";
@@ -33,6 +37,13 @@ function SearchPalette() {
   const meta = useMeta();
   const chat = useChatDock();
   const navigate = useNavigate();
+  const { dashboards } = useDashboards();
+  const createTask = useCreateTask();
+  const theme = useTheme();
+  const needle = query.trim().toLowerCase();
+  const matches = (text: string) => needle === "" || text.toLowerCase().includes(needle);
+  const looks = needle.length >= 2;
+
   useEffect(() => {
     const timer = window.setTimeout(() => setDebounced(query), 150);
 
@@ -144,7 +155,99 @@ function SearchPalette() {
               </CommandGroup>
             ))}
           </CommandGroup>
+          <CommandGroup heading="Spaces" forceMount>
+            {dashboards
+              .filter((dashboard) => matches(`space ${dashboard.meta.title}`))
+              .map((dashboard, index) => (
+                <CommandItem
+                  forceMount
+                  key={dashboard.path}
+                  value={`space:${dashboard.name}`}
+                  onSelect={() => {
+                    close();
+
+                    if (index === 0) void navigate({ to: "/" });
+                    else void navigate({ to: "/d/$name", params: { name: dashboard.name } });
+                  }}
+                >
+                  <VaultIcon name={dashboard.meta.icon} />
+                  Open {dashboard.meta.title}
+                </CommandItem>
+              ))}
+            {matches("customize theme look appearance") && (
+              <CommandItem
+                forceMount
+                value="customize"
+                onSelect={() => {
+                  close();
+                  void navigate({ to: "/customize" });
+                }}
+              >
+                <Paintbrush />
+                Customize the look
+              </CommandItem>
+            )}
+          </CommandGroup>
+          {looks && (
+            <CommandGroup heading="Look" forceMount>
+              {Object.keys(ACCENTS)
+                .filter((name) => matches(`accent ${name} colour color`))
+                .map((name) => (
+                  <CommandItem
+                    forceMount
+                    key={name}
+                    value={`accent:${name}`}
+                    onSelect={() => {
+                      const accent = AccentNameSchema.parse(name);
+
+                      close();
+                      void theme.save({ ...theme.saved, accent });
+                    }}
+                  >
+                    <Palette />
+                    Accent: {name}
+                  </CommandItem>
+                ))}
+              {BACKGROUNDS.filter((name) => matches(`background atmosphere ${name}`)).map(
+                (background) => (
+                  <CommandItem
+                    forceMount
+                    key={background}
+                    value={`background:${background}`}
+                    onSelect={() => {
+                      close();
+                      void theme.save({ ...theme.saved, background });
+                    }}
+                  >
+                    <Wand2 />
+                    Background: {background}
+                  </CommandItem>
+                ),
+              )}
+            </CommandGroup>
+          )}
           <CommandSeparator alwaysRender />
+          {query.trim() && (
+            <CommandGroup forceMount>
+              <CommandItem
+                forceMount
+                value="add-task"
+                onSelect={() => {
+                  createTask.mutate({
+                    title: query.trim(),
+                    notes: "",
+                    due: null,
+                    priority: "normal",
+                    listId: null,
+                  });
+                  close();
+                }}
+              >
+                <ListPlus />
+                Add task: {query.trim()}
+              </CommandItem>
+            </CommandGroup>
+          )}
           <CommandGroup forceMount>
             <CommandItem
               forceMount

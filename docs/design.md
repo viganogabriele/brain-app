@@ -1,62 +1,61 @@
 # Design notes for implementers
 
-The visual system follows the HubSpot CRM redesign (Urbanist, graphite, lime, circular icons), Quarn
-(floating controls, restrained glow and dotted grids), and ClauseOS (occasional deep green hero surfaces).
-The older `design-reference.html` is historical. `SPEC.md` §§5 and 11 still define **functionality**:
-routes, keyboard shortcuts, private filtering, metadata-driven navigation and responsive behaviour.
-The graphite system below replaces the old Inter / small-radius / bordered-box treatment.
+**Cortex**: a near-black, blue-tinted ground; glass panels lit by one accent; an ambient light behind every
+page; motion that is quick and never bouncy (Linear, Raycast and personal-OS dashboards were the
+references). The look is data: `.brain/theme.md` in the vault sets the accent, background, fonts, density,
+radius and motion ([`cockpit.md`](cockpit.md)), and `web/src/lib/cockpit.tsx` writes them onto `<html>` as
+CSS variables and `data-*` attributes. `SPEC.md` §§5 and 11 still define **functionality**.
 
 ## Tokens → Tailwind classes
 
-All colour values live in `web/src/index.css`. Existing semantic names remain compatible.
+All values live in `web/src/index.css`; the atmosphere and dashboard pieces in `web/src/styles/cortex.css`
+and `web/src/styles/cockpit.css`. Semantic names are stable, so every page follows the theme.
 
-| Role                     | CSS value / variable                                                                                               | Tailwind class                                                                           |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
-| Ground                   | `#0B0B0C`                                                                                                          | `bg-background`                                                                          |
-| Sidebar / chrome         | `#111113`                                                                                                          | `bg-chrome`                                                                              |
-| Card                     | `#161618`                                                                                                          | `bg-card`                                                                                |
-| Raised / inputs / chips  | `#1F1F22`                                                                                                          | `bg-raised`, `bg-muted`, `bg-secondary`                                                  |
-| Strong raised / hover    | `#2A2A2E`                                                                                                          | `bg-raised-strong`, `bg-accent`                                                          |
-| Secondary highlight tile | `#3A3A3E`                                                                                                          | `bg-highlight`                                                                           |
-| Popover                  | `#1B1B1E`                                                                                                          | `bg-popover`                                                                             |
-| Text                     | `#F4F4F5`                                                                                                          | `text-foreground`                                                                        |
-| Secondary text           | `#A1A1AA`                                                                                                          | `text-subtle-foreground`                                                                 |
-| Muted labels             | `#94949E`                                                                                                          | `text-muted-foreground`                                                                  |
-| Decorative dim only      | `#71717A` (`--dim`)                                                                                                | CSS only; never small readable text                                                      |
-| Lime                     | `#C5F35C`, dark foreground `#0B0B0C`                                                                               | `bg-primary`, `text-primary`, `text-primary-foreground`                                  |
-| Soft lime                | `rgb(197 243 92 / 12%)`                                                                                            | `bg-primary-soft`                                                                        |
-| Hairline / stronger line | white at 6% / 10%                                                                                                  | `border-border`, `border-border-strong`, `border-input`                                  |
-| Glass                    | white at 4%, inner highlight white at 6%                                                                           | `bg-glass`, `glass-panel`                                                                |
-| Warning / danger / info  | `#FBBF24` / `#FB7185` / `#7DD3FC`                                                                                  | `text-warning`, `text-destructive`, `text-info`                                          |
-| Success                  | lime                                                                                                               | `text-success`                                                                           |
-| Collection colours       | teal `#5DD6BF`, blue `#8AB4F8`, violet `#B5A1ED`, pink `#ED9BC7`, amber `#F0C16E`, lime `#C5F35C`, white `#E4E4E7` | `bg-collection-teal`, `text-collection-blue`, etc.                                       |
-| Hero gradient            | `#1F5B33` → `#2E7D4A`                                                                                              | `hero-gradient`                                                                          |
-| Radius                   | small 12px / nested 16px / panel 24px                                                                              | `rounded-sm`, `rounded-md` or `rounded-2xl`, `rounded-lg` / `rounded-xl` / `rounded-3xl` |
-| Card shadow              | `0 4px 24px rgb(0 0 0 / 12%)`                                                                                      | `shadow-card`                                                                            |
-| Floating shadow          | `0 20px 64px rgb(0 0 0 / 36%)` + top highlight                                                                     | `shadow-float`                                                                           |
+| Role                              | Value / variable                                                    | Tailwind class                                                                   |
+| --------------------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Ground                            | `#05060a` + `.ambient` layer                                        | `bg-background` (pages stay transparent)                                         |
+| Sidebar / chrome                  | white-on-black glass, `--chrome`                                    | `bg-chrome`                                                                      |
+| Card                              | `rgb(17 19 27 / 62%)` + backdrop blur (`--surface-blur`)            | `bg-card`, `widget-card`                                                         |
+| Raised / hover                    | white at 5% / 9% / 12%                                              | `bg-raised`, `bg-raised-strong`, `bg-highlight`                                  |
+| Popover / dialog / sheet          | `#0e1017` at 94%                                                    | `bg-popover`                                                                     |
+| Text                              | `#eef0f6`, secondary `#a9aec0`, muted `#8d92a6`, decorative `--dim` | `text-foreground`, `text-subtle-foreground`, `text-muted-foreground`, `text-dim` |
+| Accent (theme)                    | `--accent-color`, ink `--accent-ink` chosen for contrast            | `bg-primary`, `text-primary`, `text-primary-foreground`                          |
+| Gradient partners (theme)         | `--accent-color-2`, `--accent-color-3` (derived or `accent2`)       | `text-accent-2`, `bg-accent-3`, `text-gradient`                                  |
+| Soft accent                       | accent at 14%                                                       | `bg-primary-soft`                                                                |
+| Hairline / stronger line          | white at 7% / 12%                                                   | `border-border`, `border-border-strong`                                          |
+| Warning / danger / info / success | `#fbbf6a` / `#ff7a8a` / `#7dd3fc` / `#5eead4`                       | `text-warning`, `text-destructive`, `text-info`, `text-success`                  |
+| Collection colours                | teal, blue, violet, pink, amber, lime, white                        | `bg-collection-teal`, `text-collection-blue`, …                                  |
+| Radius (theme)                    | `--radius` panels, `--radius-inner` (64%) nested blocks             | `rounded-3xl` / `rounded-xl`, `rounded-2xl` / `rounded-md`                       |
+| Density (theme)                   | `--density` multiplies page padding, grid gaps and widget padding   | —                                                                                |
 
-Muted labels are deliberately lighter than the reference's `#71717A`: readable text must meet 4.5:1 on
-its surface, including raised controls. On `bg-highlight` or a hero, prefer `text-foreground` for small text.
-The radius names preserve existing page compatibility; use `rounded-2xl` for nested 16px blocks and
-`rounded-3xl` for 24px panels. Collection colour → class maps must stay static (`lib/collections.ts`). Never interpolate Tailwind names.
+Small type tokens: `text-2xs` (11px), `text-3xs` (10px), `tracking-eyebrow`, `leading-display`. Never use
+arbitrary values (`text-[11px]`): the shadcn lint refuses them. Runtime values (an index for a stagger, a
+ratio, a swatch colour) go through `styleVars()` (`web/src/lib/style-vars.ts`), a ref that sets CSS custom
+properties; stylesheets read them. State goes in `data-*` attributes (`data-editing`, `data-dragging`,
+`data-level`), not in ad-hoc classes.
 
 ## Type, shape and rhythm
 
-- **Urbanist Variable** (`font-sans`) is bundled locally. **JetBrains Mono Variable** (`font-mono`) is for
-  paths, slugs and code. Counts and stats use Urbanist with `tabular-nums`.
-- Headlines: 32–56px, weight 400–500, tight tracking; `text-display` is fluid 32–56px with 1.08 line height.
-  Two-tone headings can combine `text-subtle-foreground` with a `text-foreground` span. `PageHeader.title`
-  accepts React content. Body: 14–15px, 400–500. `text-stat`: fluid 40–56px, weight 300, tabular figures.
-- Controls are pills (`rounded-full`); icon buttons are circles. Multi-line fields and nested blocks use
-  16px. Cards/dialogs use 24px. Avoid hard boxes inside boxes; distinguish surfaces with fills.
-- Desktop controls are 36–40px (compact 32px only where needed); phone controls are at least 44px.
-  Boolean primitives expand their phone hit areas to 44px using a transparent pseudo-element.
-- Desktop page padding 28–40px, card padding 20–28px, grid gaps 16–20px. `page-content` supplies shared
-  page rhythm and phone padding. Use narrow reading columns where appropriate.
-- Hover/press transitions run 180–200ms ease-out, buttons press to 0.98 scale. Global reduced-motion
-  rules disable transitions and animations. Focus uses lime at 40%, with a 2px offset.
-- Lime identifies the primary action or one highlight; avoid multiple competing lime tiles. Deep green
-  hero surfaces should appear at most once per screen. Preserve the real vault's labels and data.
+- Fonts are bundled locally (fontsource): **Geist** (UI, default), **Geist Mono** (paths, clocks, code),
+  **Instrument Serif** (the italic accent word in greetings and headings: `font-serif italic`), plus
+  Urbanist and Inter as theme choices. `font-display` follows the theme (`editorial` = serif headings).
+- Headlines are large and light with tight tracking; the greeting is 48–72px with the name in gradient
+  serif italic. Eyebrows are 11px uppercase with `tracking-eyebrow`. Numbers use `tabular-nums`.
+- Controls are pills, icon buttons circles. Cards and dialogs use `--radius`.
+- Motion: 180–300ms, `--ease-out` (`cubic-bezier(.22,1,.36,1)`); entrances rise 10px out of a 4px blur
+  with a 45ms stagger (`rise`, `route-enter`); springs only for layout (the sidebar pill, the dock, the
+  gallery tabs). `motion: none` in the theme or the OS reduced-motion setting turns all of it off.
+- Lime is no longer special: the accent identifies the primary action, the active nav pill and focus.
+
+## Atmosphere
+
+- `.ambient` (fixed, behind everything): `aurora` (three drifting accent blobs), `nebula` (a slow conic
+  swirl, blobs and a starfield), `grid` (a perspective horizon), `stars` (a canvas starfield whose near
+  stars link into faint constellations), `mesh` (still gradient), `plain`. `glow` scales its opacity;
+  `grain` adds film grain; a vignette keeps edges dark.
+- `data-spotlight` on a card lights a radial glow and a 1px gradient border under the pointer (one global
+  pointer listener, `useSpotlight`).
+- The brain orb (`brain-orb`) is a turning conic sphere in the three accents.
 
 ## Shared primitives and APIs
 
@@ -129,23 +128,26 @@ field reads as a timeline, a date field with `stale_after_days` drives "Getting 
 
 ## Shell (SPEC §5.1)
 
-Desktop uses a 224px sidebar panel inset 12px from the viewport (196px on tablets), 24px corners, a lime
-brain glyph in a rounded square and the Urbanist wordmark. Small Workspace / Collections labels separate
-metadata-driven navigation groups. The active nav pill has a graphite fill and lime icon; counts are quiet
-Urbanist tabular numbers. Search and chat shortcut hints sit at the bottom.
+Desktop: a 240px glass sidebar inset 12px: the brain orb and vault name, a "Search or jump" pill (⌘K),
+then **Spaces** (one entry per dashboard, `+` creates one from a template), **Workspace** (Tasks with the
+open count, Today, Graph, Chat ⌘J) and **Collections** (from the schema), in the order `sidebar:` in
+theme.md sets. Problems and Customize (⌘,) sit at the bottom. The active entry has an accent-tinted pill
+that slides between entries. The top bar keeps breadcrumbs (rooted at the home dashboard's title), sync
+status, private mode and the chat toggle; search lives in the sidebar on desktop.
 
-The light 64px top bar contains breadcrumbs, raised search pill with ⌘K, sync status when relevant, private
-mode and chat controls. Sync errors/conflicts retain their status pill and conflict-file banner. Idle/local
-status stays hidden as before. The resizable chat pane has its own rounded floating card; ⌘J, close and
-expand/restore retain their behaviour. Main content has a very faint lime glow and 28–40px page padding.
+Phone: header with the orb, search and private control; a floating glass dock **Home · Chat · Tasks ·
+Browse** with a sliding active pill. Browse lists spaces, workspace pages, collections and Customize.
 
-Phone: 72px header with brand, circular search and private control. Bottom tabs **Chat · Today · Tasks ·
-Browse** sit in a floating pill dock with safe-area spacing and 52px targets. The dock participates in layout
-so content/composer is never obscured. Search stays full-screen on phones, and item pages keep their back
-button. Between 768 and 1024px, the sidebar stays visible and chat starts collapsed. No routes, accessible
-names or interaction text change with this visual phase.
+## Dashboards (`/`, `/d/<name>`; [`cockpit.md`](cockpit.md))
 
-## Today (canvas D1 / M1 → SPEC §5.2)
+A 12-column bento grid (`dash-grid`, dense flow): sizes s/m/l/xl/full span 3/4/6/8/12 columns, heights
+1–4 rows of `9.5rem × density`; below 1280px, 900px and 560px spans widen until everything is one column.
+Widgets are glass `widget-card`s with an accent icon and a quiet title; the greeting is `widget-bare`.
+Markdown between widgets spans the row: a lone heading is a divider (`dash-heading`), anything else prose.
+Edit mode dashes the borders, freezes widget content and floats a toolbar on each block (drag handle, sizes,
+settings sheet, duplicate, remove with Undo). Every widget has an error boundary.
+
+## Today (`/today`; canvas D1 / M1 → SPEC §5.2)
 
 Cards in a responsive grid (one column on the phone, two on desktop):
 

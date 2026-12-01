@@ -16,3 +16,7 @@ export const PRIVATE_LINE = /\[private\]/i;
 export * from "./tasks.ts";
 
 export * from "./github.ts";
+
+export * from "./cockpit.ts";
+
+export * from "./cockpit-defaults.ts";

@@ -69,7 +69,13 @@ export function useSSE(factory: EventSourceFactory = createEventSource) {
 
       if (data.type === "tasks") void client.invalidateQueries({ queryKey: ["tasks"] });
 
+      // While the app is saving a cockpit file the save itself refreshes it when it settles.
+      if (data.type === "cockpit" && client.isMutating({ mutationKey: ["cockpit-write"] }) === 0) {
+        void client.invalidateQueries({ queryKey: ["cockpit"] });
+      }
+
       if (data.type === "hello") {
+        void client.invalidateQueries({ queryKey: ["cockpit"] });
         void client.invalidateQueries({ queryKey: ["tasks"] });
 
         const previous =
@@ -105,6 +111,7 @@ export function useSSE(factory: EventSourceFactory = createEventSource) {
       "message",
       "tasks",
       "threads",
+      "cockpit",
     ]) {
       stream.addEventListener(type, receive);
     }

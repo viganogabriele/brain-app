@@ -4,7 +4,16 @@ import { compileRules } from "../vault/globs.ts";
 import { isCandidatePath } from "../vault/read-file.ts";
 import type { VaultIndex } from "./vault-index.ts";
 
-export function watchVault(index: VaultIndex, options: { debounceMs?: number } = {}) {
+const isCockpitLocal = (local: string) =>
+  local === ".brain/theme.md" ||
+  local === ".brain/dashboards" ||
+  /^\.brain\/dashboards\/[^/]+\.md$/.test(local);
+
+export function watchVault(
+  index: VaultIndex,
+  options: { debounceMs?: number; onCockpit?: () => void } = {},
+) {
+  let cockpitTimer: ReturnType<typeof setTimeout> | undefined;
   const paths = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending = Promise.resolve();
@@ -29,7 +38,8 @@ export function watchVault(index: VaultIndex, options: { debounceMs?: number } =
       )
         return true;
 
-      if (local === ".brain" || local === ".brain/schema.json") return false;
+      if (local === ".brain" || local === ".brain/schema.json" || isCockpitLocal(local))
+        return false;
 
       if (compileRules(index.model.rules).isIgnored(local)) return true;
 
@@ -55,6 +65,13 @@ export function watchVault(index: VaultIndex, options: { debounceMs?: number } =
     if (!["add", "change", "unlink"].includes(event)) return;
     const local = relative(index.root, resolve(path)).split("\\").join("/");
 
+    if (isCockpitLocal(local)) {
+      clearTimeout(cockpitTimer);
+      cockpitTimer = setTimeout(() => options.onCockpit?.(), options.debounceMs ?? 75);
+
+      return;
+    }
+
     if (local !== ".brain/schema.json" && !isCandidatePath(local, compileRules(index.model.rules)))
       return;
     paths.add(local);
@@ -75,6 +92,7 @@ export function watchVault(index: VaultIndex, options: { debounceMs?: number } =
   return {
     async close() {
       clearTimeout(timer);
+      clearTimeout(cockpitTimer);
       clearInterval(fallback);
       await watcher.close();
       await pending;

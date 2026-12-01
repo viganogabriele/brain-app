@@ -2,11 +2,13 @@ import { useChatEvents } from "../../lib/chat.ts";
 import { ScrollArea } from "../ui/scroll-area.tsx";
 import "./shell.css";
 
-import { Outlet, useLocation } from "@tanstack/react-router";
+import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { Maximize2, Minimize2, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { useChatDock } from "../../lib/chat-dock.tsx";
+import { useSpotlight } from "../../lib/cockpit.tsx";
+import { Ambient } from "./ambient.tsx";
 import { useMeta } from "../../lib/queries.ts";
 import { useSearchDialog } from "../../lib/search-dialog.tsx";
 import { useSSE, type EventSourceFactory } from "../../lib/sse.ts";
@@ -17,6 +19,7 @@ import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "../ui/resi
 import { Skeleton } from "../ui/skeleton.tsx";
 import { BottomTabs, LeftNav } from "./navigation.tsx";
 import { ConflictBanner } from "./sync-status.tsx";
+import { Shortcuts } from "./shortcuts.tsx";
 import { TopBar } from "./top-bar.tsx";
 
 export function MetaState({ children }: { children: ReactNode }) {
@@ -68,9 +71,11 @@ function ChatPane() {
     <ResizablePanelGroup orientation="horizontal">
       {!fullWidth && (
         <ResizablePanel id="main" defaultSize="70%" minSize="30%">
-          <main key={pathname} className="app-main h-full overflow-hidden bg-background">
+          <main key={pathname} className="app-main h-full overflow-hidden">
             <ScrollArea>
-              <Outlet />
+              <div className="route-enter">
+                <Outlet />
+              </div>
             </ScrollArea>
           </main>
         </ResizablePanel>
@@ -119,6 +124,8 @@ function ChatPane() {
 export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSourceFactory }) {
   useSSE(eventSourceFactory);
   useChatEvents();
+  useSpotlight();
+  const navigate = useNavigate();
   const meta = useMeta();
   const chat = useChatDock();
   const search = useSearchDialog();
@@ -153,15 +160,21 @@ export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSou
         event.preventDefault();
         chat.toggle();
       }
+
+      if (event.key === ",") {
+        event.preventDefault();
+        void navigate({ to: "/customize" });
+      }
     };
 
     window.addEventListener("keydown", keydown);
 
     return () => window.removeEventListener("keydown", keydown);
-  }, [chat, search]);
+  }, [chat, search, navigate]);
 
   return (
     <div className="shell-layout flex h-dvh overflow-hidden">
+      <Ambient />
       {desktop && <LeftNav meta={meta.data} />}
       <div className="shell-workspace flex min-w-0 flex-1 flex-col">
         <TopBar meta={meta.data} />
@@ -171,12 +184,14 @@ export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSou
             {desktop && !chatRoute ? (
               <ChatPane />
             ) : (
-              <main key={pathname} className="app-main h-full overflow-hidden bg-background">
+              <main key={pathname} className="app-main h-full overflow-hidden">
                 {chatRoute ? (
                   <Outlet />
                 ) : (
                   <ScrollArea>
-                    <Outlet />
+                    <div className="route-enter">
+                      <Outlet />
+                    </div>
                   </ScrollArea>
                 )}
               </main>
@@ -186,6 +201,7 @@ export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSou
         <BottomTabs />
       </div>
       <SearchDialog />
+      <Shortcuts />
     </div>
   );
 }

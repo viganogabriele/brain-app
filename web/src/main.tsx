@@ -6,6 +6,7 @@ import { createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import { applyStoredTheme } from "./lib/cockpit.tsx";
 import { registerServiceWorker } from "./lib/pwa.ts";
 import { routeTree } from "./routeTree.gen.ts";
 
@@ -30,6 +31,8 @@ declare module "@tanstack/react-router" {
     router: typeof router;
   }
 }
+
+applyStoredTheme();
 
 const root = document.getElementById("root");
 

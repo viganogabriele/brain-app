@@ -183,3 +183,25 @@ appears in any response, and the private files return 404.
 Permission behavior follows the installed CLI contract and the official
 [Claude file permission documentation](https://code.claude.com/docs/en/permissions) and
 [hook disabling documentation](https://code.claude.com/docs/en/hooks#disable-or-remove-hooks).
+
+## Cortex redesign and the Markdown cockpit
+
+- New visual system (Cortex): near-black ground with an ambient layer (aurora, nebula, grid, stars,
+  mesh, plain), glass panels, pointer spotlight, Geist / Geist Mono / Instrument Serif, a turning brain
+  orb, sliding active pills, rise-in entrances. All of it reads CSS variables set from `.brain/theme.md`.
+- `/` is now a dashboard defined in `.brain/dashboards/home.md`; more spaces live at `/d/<name>`; the
+  previous Today page moved to `/today`. Twenty-one widget types (greeting, tasks, agenda, counters,
+  breakdowns, collection lists and cards, stale items, resurfacing, a live link graph, an activity
+  heatmap, capture, ask, pinned notes, text, launchpad, countdown, focus timer, world clock, vault
+  health, habits, goals). Edit mode: drag to reorder, sizes, a settings sheet generated from each
+  widget's option schema, duplicate, remove with Undo, add from a gallery, edit the Markdown source.
+  Habits and goals keep their state in their own block.
+- Customize (`/customize`, ⌘,): live theme studio that writes `.brain/theme.md`. ⌘K gained spaces,
+  accent and background switching and "Add task"; `?` lists shortcuts, `g` chords and `1–9` navigate.
+- Server: `GET /api/cockpit`, `POST /api/cockpit/write|remove` (whitelisted paths, base-hash checks,
+  one `app:` commit each), `GET /api/activity`, and a `cockpit` SSE event from the watcher. Missing
+  files are generated from the vault's structure only. The chat agent's instructions describe the
+  format; its edits under `.brain/` still wait for review.
+- Validation: `pnpm check` clean; unit tests pass (new: shared parser round-trips, server cockpit
+  service, dashboard rendering and write-back); Playwright 25 passed and 1 skipped after fixing a
+  320px overflow.

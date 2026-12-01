@@ -1,0 +1,144 @@
+import { CockpitWriteRequestSchema, type CockpitWriteRequest } from "@brain/shared";
+import { z } from "zod";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+
+import { ApiProvider } from "../../src/lib/queries.ts";
+import { routeTree } from "../../src/routeTree.gen.ts";
+import { FakeEventSource, mediaAt, metaFixture, TestResizeObserver } from "../fixtures.ts";
+
+const HOME = `---
+title: Home
+icon: sparkles
+order: 0
+---
+
+## Focus area
+
+\`\`\`widget
+type: text
+title: Mantra
+text: Ship **small** things.
+\`\`\`
+
+\`\`\`widget
+type: teleporter
+\`\`\`
+
+\`\`\`widget
+type: [broken
+\`\`\`
+`;
+
+const WORK = "---\ntitle: Work\nicon: briefcase\norder: 10\n---\n";
+
+function files() {
+  return {
+    theme: { path: ".brain/theme.md", source: "---\nname: Ada\n---\n", hash: "t", exists: true },
+    dashboards: [
+      { path: ".brain/dashboards/home.md", source: HOME, hash: "h", exists: true },
+      { path: ".brain/dashboards/work.md", source: WORK, hash: "w", exists: true },
+    ],
+  };
+}
+
+beforeEach(() => {
+  vi.stubGlobal("matchMedia", mediaAt(1280));
+  vi.stubGlobal("ResizeObserver", TestResizeObserver);
+  vi.stubGlobal("EventSource", FakeEventSource);
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
+
+function setup(path: string) {
+  const writes: CockpitWriteRequest[] = [];
+
+  const fetcher = vi.fn<typeof fetch>(async (input, init) => {
+    const url = z.string().parse(input);
+
+    if (url.startsWith("/api/cockpit/write")) {
+      const body = CockpitWriteRequestSchema.parse(JSON.parse(z.string().parse(init?.body)));
+
+      writes.push(body);
+
+      return Response.json({ commit: "abc1234", path: body.path, hash: "next" });
+    }
+
+    if (url.startsWith("/api/cockpit")) return Response.json(files());
+
+    if (url.startsWith("/api/meta")) return Response.json(metaFixture);
+
+    if (url.startsWith("/api/link-targets")) return Response.json([]);
+
+    return Response.json([]);
+  });
+
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity, retry: false } },
+  });
+
+  const router = createRouter({
+    routeTree,
+    history: createMemoryHistory({ initialEntries: [path] }),
+    context: { queryClient: client },
+    defaultPendingMinMs: 0,
+  });
+
+  render(
+    <QueryClientProvider client={client}>
+      <ApiProvider fetch={fetcher}>
+        <RouterProvider router={router} />
+      </ApiProvider>
+    </QueryClientProvider>,
+  );
+
+  return { writes, router };
+}
+
+describe("dashboards", () => {
+  it("renders the home dashboard from its Markdown, including broken and unknown blocks", async () => {
+    setup("/");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Home" })).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Focus area" })).toBeTruthy();
+    expect(await screen.findByText("small")).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Mantra" })).toBeTruthy();
+    expect(screen.getByText(/Unknown widget type “teleporter”/)).toBeTruthy();
+    expect(screen.getByText(/This block could not be read/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Work" }).getAttribute("href")).toBe("/d/work");
+  });
+
+  it("opens other spaces by name", async () => {
+    setup("/d/work");
+
+    expect(await screen.findByRole("heading", { level: 1, name: "Work" })).toBeTruthy();
+  });
+
+  it("writes the file back when a widget is removed, keeping a broken block verbatim", async () => {
+    const { writes } = setup("/");
+
+    await screen.findByRole("region", { name: "Mantra" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+
+    const remove = await screen.findAllByRole("button", { name: "Remove" });
+
+    // Blocks in order: the heading, Mantra, the unknown widget, the broken one.
+    const mantra = remove[1];
+
+    expect(mantra).toBeTruthy();
+
+    if (mantra) fireEvent.click(mantra);
+
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toMatchObject({ path: ".brain/dashboards/home.md", baseHash: "h" });
+    expect(writes[0]?.content).not.toContain("Mantra");
+    expect(writes[0]?.content).toContain("type: teleporter");
+    expect(writes[0]?.content).toContain("```widget\ntype: [broken\n```");
+    expect(writes[0]?.content).toContain("## Focus area");
+  });
+});
