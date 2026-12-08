@@ -42,6 +42,8 @@ export default defineConfig({
       env: { VAULT_PATH: vault, DATA_PATH: dataPath, PORT: serverPort, TZ: "UTC" },
       reuseExistingServer: false,
       timeout: 180_000,
+      stdout: "pipe",
+      stderr: "pipe",
     },
     {
       command: `pnpm --filter @brain/web exec vp dev --port ${webPort} --strictPort`,
@@ -49,6 +51,8 @@ export default defineConfig({
       env: { PORT: serverPort, BRAIN_E2E: "1" },
       reuseExistingServer: false,
       timeout: 180_000,
+      stdout: "pipe",
+      stderr: "pipe",
     },
   ],
 });
