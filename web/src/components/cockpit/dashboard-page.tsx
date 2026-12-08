@@ -26,6 +26,7 @@ import {
 } from "@brain/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
+  ArrowUpRight,
   Check,
   Copy,
   FileCode2,
@@ -35,6 +36,7 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  RotateCw,
   Settings2,
   Sparkles,
   Trash2,
@@ -60,6 +62,7 @@ import {
 } from "../../lib/cockpit.tsx";
 import { useChatDock } from "../../lib/chat-dock.tsx";
 import { useLinkTargets, useMeta } from "../../lib/queries.ts";
+import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { styleVars } from "../../lib/style-vars.ts";
 import { cn } from "../../lib/utils.ts";
 import { Markdown } from "../markdown/markdown.tsx";
@@ -71,7 +74,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu.tsx";
-import { Skeleton } from "../ui/skeleton.tsx";
 import { Textarea } from "../ui/textarea.tsx";
 import { typing } from "../shell/shortcuts.tsx";
 import { SourceDialog } from "./source-dialog.tsx";
@@ -81,6 +83,7 @@ import { WidgetGallery } from "./widget-gallery.tsx";
 import { WidgetSettings } from "./widget-settings.tsx";
 import { WIDGET_MAP } from "./widgets/registry.tsx";
 import { WidgetEmpty } from "./widgets/parts.tsx";
+import type { WidgetLink } from "./widgets/types.ts";
 
 /* ---- keys ---------------------------------------------------------------------------------------- */
 
@@ -139,6 +142,8 @@ class WidgetBoundary extends Component<
 
 const SIZE_LABEL: Record<WidgetSize, string> = { s: "S", m: "M", l: "L", xl: "XL", full: "Full" };
 
+const HEIGHTS = [1, 2, 3, 4] as const;
+
 function EditBar({
   handle,
   onSettings,
@@ -146,6 +151,8 @@ function EditBar({
   onDuplicate,
   size,
   onSize,
+  height,
+  onHeight,
 }: {
   handle: ReactNode;
   onSettings?: () => void;
@@ -153,18 +160,25 @@ function EditBar({
   onDuplicate?: () => void;
   size?: WidgetSize;
   onSize?: (size: WidgetSize) => void;
+  height?: number;
+  onHeight?: (height: number) => void;
 }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: -6, scale: 0.96 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: -6, scale: 0.96 }}
-      className="absolute right-3 top-3 z-20 flex items-center gap-0.5 rounded-full border bg-popover/95 p-1 shadow-float backdrop-blur"
+      className="edit-bar"
     >
       {handle}
       {size && onSize && (
         // Below 560px every widget spans the full row, so widths would change nothing there.
-        <div className="flex items-center gap-0.5 px-1 max-[559px]:hidden">
+        <div
+          role="group"
+          aria-label="Width"
+          data-kind="width"
+          className="edit-bar-group max-[559px]:hidden"
+        >
           {WIDGET_SIZES.map((entry) => (
             <button
               key={entry}
@@ -172,13 +186,31 @@ function EditBar({
               aria-label={`Width ${entry}`}
               aria-pressed={entry === size}
               onClick={() => onSize(entry)}
-              className={cn(
-                "h-7 min-w-7 rounded-full px-1.5 text-2xs font-medium text-muted-foreground transition-colors hover:text-foreground",
-                entry === size &&
-                  "bg-primary text-primary-foreground hover:text-primary-foreground",
-              )}
+              className="edit-chip"
             >
               {SIZE_LABEL[entry]}
+            </button>
+          ))}
+        </div>
+      )}
+      {height !== undefined && onHeight && (
+        // Rows only apply where widgets sit side by side.
+        <div
+          role="group"
+          aria-label="Height"
+          data-kind="height"
+          className="edit-bar-group max-[559px]:hidden"
+        >
+          {HEIGHTS.map((entry) => (
+            <button
+              key={entry}
+              type="button"
+              aria-label={`Height ${entry}`}
+              aria-pressed={entry === height}
+              onClick={() => onHeight(entry)}
+              className="edit-chip"
+            >
+              {entry}×
             </button>
           ))}
         </div>
@@ -221,6 +253,7 @@ function WidgetFrame({
   onRemove,
   onDuplicate,
   onSize,
+  onHeight,
   onOptions,
 }: {
   block: WidgetBlock;
@@ -232,15 +265,18 @@ function WidgetFrame({
   onRemove: () => void;
   onDuplicate: () => void;
   onSize: (size: WidgetSize) => void;
+  onHeight: (height: number) => void;
   onOptions: (options: YamlRecord) => void;
 }) {
   const definition = WIDGET_MAP.get(block.type);
   const bare = definition?.chrome === "bare";
 
   const title =
-    block.title ?? definition?.title?.(block.options, meta) ?? definition?.label ?? block.type;
+    block.title || definition?.title?.(block.options, meta) || definition?.label || block.type;
 
   const Icon = definition?.icon;
+  const link = block.error ? null : (definition?.link?.(block.options, meta) ?? null);
+  const Aside = block.error ? undefined : definition?.aside;
 
   return (
     <section
@@ -252,11 +288,18 @@ function WidgetFrame({
       className={cn("rise flex h-full min-w-0 flex-col", bare ? "widget-bare" : "widget-card")}
     >
       {!bare && (
-        <header className="flex items-center gap-2.5">
-          {Icon && <Icon aria-hidden="true" className="size-3.5 text-primary" />}
-          <h2 className="min-w-0 flex-1 truncate text-sm font-medium tracking-wide text-subtle-foreground">
+        <header className="widget-head">
+          {Icon && (
+            <span className="widget-icon">
+              <Icon aria-hidden="true" className="size-3.5" />
+            </span>
+          )}
+          <h2 className="min-w-0 truncate text-sm font-medium tracking-wide text-subtle-foreground">
             {title}
           </h2>
+          {Aside && <Aside options={block.options} meta={meta} />}
+          <span className="flex-1" />
+          {link && !editing && <OpenLink link={link} title={title} />}
         </header>
       )}
       <div className="widget-body min-h-0 flex-1">
@@ -285,12 +328,24 @@ function WidgetFrame({
           </WidgetEmpty>
         )}
       </div>
+      {editing && (
+        // In edit mode the content is frozen; a click anywhere on it opens its settings.
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          onClick={onSettings}
+          className="widget-hit"
+        />
+      )}
       <AnimatePresence>
         {editing && (
           <EditBar
             handle={handle}
             size={block.size}
             onSize={onSize}
+            height={bare ? undefined : block.height}
+            onHeight={onHeight}
             onSettings={onSettings}
             onDuplicate={onDuplicate}
             onRemove={onRemove}
@@ -298,6 +353,46 @@ function WidgetFrame({
         )}
       </AnimatePresence>
     </section>
+  );
+}
+
+/** The "Open" link in a widget's title row, to the page that shows all of it. */
+function OpenLink({ link, title }: { link: WidgetLink; title: string }) {
+  const targets = useLinkTargets();
+  const label = `Open ${title}`;
+
+  const content = (
+    <>
+      Open
+      <ArrowUpRight aria-hidden="true" className="size-3.5" />
+    </>
+  );
+
+  if (link.to === "/c/$name") {
+    return (
+      <Link to="/c/$name" params={{ name: link.name }} aria-label={label} className="widget-open">
+        {content}
+      </Link>
+    );
+  }
+
+  if (link.to === "/items/$") {
+    const node = targets.data?.find(
+      (entry) =>
+        entry.slug === link.slug || entry.id === link.slug || entry.id === `${link.slug}.md`,
+    );
+
+    return node ? (
+      <Link to="/items/$" params={{ _splat: node.id }} aria-label={label} className="widget-open">
+        {content}
+      </Link>
+    ) : null;
+  }
+
+  return (
+    <Link to={link.to} aria-label={label} className="widget-open">
+      {content}
+    </Link>
   );
 }
 
@@ -316,7 +411,10 @@ function MarkdownSection({
 }) {
   const targets = useLinkTargets();
   const [draft, setDraft] = useState(block.text);
-  const headingOnly = /^#{1,6} [^\n]+$/.test(block.text.trim());
+  // A section that opens with a heading draws it as the divider every section uses; the rest is prose.
+  const heading = /^#{1,6} ([^\n]+)(?:\n+([\s\S]*))?$/.exec(block.text.trim());
+  const headingText = heading?.[1]?.trim();
+  const rest = heading?.[2]?.trim() ?? "";
 
   useEffect(() => setDraft(block.text), [block.text]);
 
@@ -331,7 +429,7 @@ function MarkdownSection({
   return (
     <div className="relative">
       {editing ? (
-        <div className="pr-44">
+        <div className="pt-14 sm:pt-0 sm:pr-48">
           <Textarea
             aria-label="Section Markdown"
             value={draft}
@@ -339,8 +437,15 @@ function MarkdownSection({
             onBlur={() => draft.trim() !== block.text && draft.trim() && onChange(draft.trim())}
           />
         </div>
-      ) : headingOnly ? (
-        <h2 className="dash-heading">{block.text.replace(/^#+\s*/, "")}</h2>
+      ) : headingText ? (
+        <div className="flex flex-col gap-1.5">
+          <h2 className="dash-heading">{headingText}</h2>
+          {rest && (
+            <div className="widget-prose dash-section-note">
+              <Markdown text={rest} resolve={resolve} />
+            </div>
+          )}
+        </div>
       ) : (
         <div className="widget-prose">
           <Markdown text={block.text} resolve={resolve} />
@@ -401,6 +506,11 @@ function SortableBlock({
 
 /* ---- view ---------------------------------------------------------------------------------------- */
 
+/** Whether a dialog, sheet or menu sits over the page: page shortcuts leave its keys alone. */
+function overlayOpen(): boolean {
+  return document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]') !== null;
+}
+
 function DashboardView({
   dashboard,
   meta,
@@ -420,10 +530,15 @@ function DashboardView({
   const [gallery, setGallery] = useState(false);
   const [source, setSource] = useState(false);
   const [details, setDetails] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [settingsKey, setSettingsKey] = useState<string | null>(null);
   const [blocks, setBlocks] = useState(dashboard.blocks);
   const dragging = useRef(false);
   const unreadable = dashboard.error !== null;
+
+  // The latest blocks and file, for callbacks that run later (a toast's Undo, a menu action).
+  const latest = useRef({ blocks, dashboard });
+  latest.current = { blocks, dashboard };
 
   useEffect(() => {
     if (!dragging.current) setBlocks(dashboard.blocks);
@@ -437,11 +552,14 @@ function DashboardView({
       if (event.metaKey || event.ctrlKey || event.altKey || event.repeat || typing(event.target))
         return;
 
+      // Keys pressed in a dialog (the gallery, a widget's settings) belong to it.
+      if (event.defaultPrevented || overlayOpen()) return;
+
       const inChord = Date.now() < chordUntil;
 
       chordUntil = event.key === "g" && !inChord ? Date.now() + 900 : 0;
 
-      if (event.key === "e" && !inChord && !event.defaultPrevented && !unreadable) {
+      if (event.key === "e" && !inChord && !unreadable) {
         event.preventDefault();
         setEditing((value) => !value);
       }
@@ -462,14 +580,17 @@ function DashboardView({
   );
 
   function commit(next: DashboardBlock[]) {
-    if (unreadable) {
-      toast.error(`Fix the frontmatter of ${dashboard.path} before changing it here`);
+    const current = latest.current.dashboard;
+
+    if (current.error !== null) {
+      toast.error(`Fix the frontmatter of ${current.path} before changing it here`);
 
       return;
     }
 
+    latest.current = { ...latest.current, blocks: next };
     setBlocks(next);
-    void saveDashboard({ ...dashboard, blocks: next }).catch(() => {});
+    void saveDashboard({ ...current, blocks: next }).catch(() => {});
   }
 
   function update(index: number, block: DashboardBlock) {
@@ -478,13 +599,18 @@ function DashboardView({
 
   function removeAt(index: number) {
     const removed = blocks[index];
-    const next = blocks.filter((_, other) => other !== index);
-    commit(next);
+    commit(blocks.filter((_, other) => other !== index));
+
     toast("Removed from the dashboard", {
       action: removed
         ? {
             label: "Undo",
-            onClick: () => commit([...next.slice(0, index), removed, ...next.slice(index)]),
+            // Put it back where it was in the dashboard as it is now, keeping later changes.
+            onClick: () => {
+              const now = latest.current.blocks;
+              const at = Math.min(index, now.length);
+              commit([...now.slice(0, at), removed, ...now.slice(at)]);
+            },
           }
         : undefined,
     });
@@ -499,128 +625,129 @@ function DashboardView({
     commit(arrayMove(blocks, from, to));
   }
 
-  // The actions float over the greeting only when it opens the page; over any other first block
-  // (a framed card, Markdown) they would cover its edge.
+  async function makeHome() {
+    const lowest = Math.min(...dashboards.map((entry) => entry.meta.order));
+
+    try {
+      await saveDashboard({
+        ...dashboard,
+        blocks,
+        meta: { ...dashboard.meta, order: lowest - 10 },
+      });
+      toast.success(`${dashboard.meta.title} is now the home page`);
+      void navigate({ to: "/" });
+    } catch {
+      // Reported by the save.
+    }
+  }
+
+  // The actions sit on the greeting's date line only when the greeting opens the page; over any other
+  // first block (a framed card, Markdown) they would cover its edge.
   const firstBlock = blocks[0];
   const hasHero = firstBlock?.kind === "widget" && firstBlock.type === "hero";
+  const overlay = hasHero && !editing;
+
+  const compactHero =
+    firstBlock?.kind === "widget" &&
+    firstBlock.type === "hero" &&
+    firstBlock.options.style === "compact";
+
   const settingsIndex = keyed.findIndex((entry) => entry.key === settingsKey);
   const settingsBlock = settingsIndex >= 0 ? keyed[settingsIndex]?.block : undefined;
 
+  const actions = (
+    <div className="flex items-center gap-2">
+      <AnimatePresence mode="popLayout">
+        {editing && (
+          <motion.div
+            initial={{ opacity: 0, x: 10 }}
+            animate={{ opacity: 1, x: 0 }}
+            exit={{ opacity: 0, x: 10 }}
+          >
+            <Button variant="outline" size="sm" onClick={() => setGallery(true)}>
+              <Plus /> Widget
+            </Button>
+          </motion.div>
+        )}
+      </AnimatePresence>
+      <Button
+        variant={editing ? "default" : "outline"}
+        size="sm"
+        disabled={unreadable}
+        onClick={() => setEditing((value) => !value)}
+        aria-pressed={editing}
+        aria-label={editing ? "Done" : "Edit"}
+        title={editing ? "Done (E or Esc)" : "Edit this space (E)"}
+      >
+        {editing ? <Check /> : <Pencil />}
+        <span className="max-[559px]:sr-only">{editing ? "Done" : "Edit"}</span>
+      </Button>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="outline" size="icon-sm" aria-label="Dashboard actions">
+            <MoreHorizontal />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => setDetails(true)} disabled={unreadable}>
+            <Pencil /> Rename, icon and description
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setSource(true)}>
+            <FileCode2 /> Edit Markdown source
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setGallery(true)} disabled={unreadable}>
+            <Plus /> Add a widget
+          </DropdownMenuItem>
+          {meta.agent.enabled && (
+            <DropdownMenuItem
+              onSelect={() => chat.prefill(`Redesign my dashboard in ${dashboard.path}: `, [])}
+            >
+              <Sparkles /> Ask the agent to change it
+            </DropdownMenuItem>
+          )}
+          {!isHome && (
+            <DropdownMenuItem onSelect={() => void makeHome()} disabled={unreadable}>
+              <Home /> Make this the home page
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            disabled={dashboards.length < 2 || !dashboard.file.exists}
+            variant="destructive"
+            onSelect={() => setConfirmDelete(true)}
+          >
+            <Trash2 /> Delete this space
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </div>
+  );
+
   return (
     <div className="page-content">
-      <header
-        data-hero={(hasHero && !editing) || undefined}
-        className="dash-header flex flex-wrap items-end justify-between gap-4"
-      >
-        <div className="min-w-0">
-          {!hasHero && (
-            <>
-              <p className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-                <VaultIcon name={dashboard.meta.icon} className="size-3.5 text-primary" />
-                {isHome ? "Home" : "Space"}
-              </p>
-              <h1 className="font-display text-4xl tracking-tight md:text-5xl">
-                {dashboard.meta.title}
-              </h1>
-              {dashboard.meta.description && (
-                <p className="mt-2 text-subtle-foreground">{dashboard.meta.description}</p>
-              )}
-            </>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          <AnimatePresence mode="popLayout">
-            {editing && (
-              <motion.div
-                initial={{ opacity: 0, x: 10 }}
-                animate={{ opacity: 1, x: 0 }}
-                exit={{ opacity: 0, x: 10 }}
-              >
-                <Button variant="outline" size="sm" onClick={() => setGallery(true)}>
-                  <Plus /> Widget
-                </Button>
-              </motion.div>
+      {!overlay && (
+        <header className="dash-header flex flex-wrap items-end justify-between gap-4">
+          <div className="min-w-0">
+            {!hasHero && (
+              <>
+                <p className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
+                  <VaultIcon name={dashboard.meta.icon} className="size-3.5 text-primary" />
+                  {isHome ? "Home" : "Space"}
+                </p>
+                <h1 className="font-display text-4xl tracking-tight md:text-5xl">
+                  {dashboard.meta.title}
+                </h1>
+                {dashboard.meta.description && (
+                  <p className="mt-2 max-w-2xl text-subtle-foreground">
+                    {dashboard.meta.description}
+                  </p>
+                )}
+              </>
             )}
-          </AnimatePresence>
-          <Button
-            variant={editing ? "default" : "outline"}
-            size="sm"
-            disabled={unreadable}
-            onClick={() => setEditing((value) => !value)}
-            aria-pressed={editing}
-          >
-            {editing ? <Check /> : <Pencil />}
-            {editing ? "Done" : "Edit"}
-          </Button>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="icon-sm" aria-label="Dashboard actions">
-                <MoreHorizontal />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => setDetails(true)}>
-                <Pencil /> Rename, icon and description
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setSource(true)}>
-                <FileCode2 /> Edit Markdown source
-              </DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => setGallery(true)}>
-                <Plus /> Add a widget
-              </DropdownMenuItem>
-              {meta.agent.enabled && (
-                <DropdownMenuItem
-                  onSelect={() => chat.prefill(`Redesign my dashboard in ${dashboard.path}: `, [])}
-                >
-                  <Sparkles /> Ask the agent to change it
-                </DropdownMenuItem>
-              )}
-              {!isHome && (
-                <DropdownMenuItem
-                  onSelect={async () => {
-                    const lowest = Math.min(...dashboards.map((entry) => entry.meta.order));
-
-                    try {
-                      await saveDashboard({
-                        ...dashboard,
-                        blocks,
-                        meta: { ...dashboard.meta, order: lowest - 10 },
-                      });
-                      void navigate({ to: "/" });
-                    } catch {
-                      // Reported by the save.
-                    }
-                  }}
-                >
-                  <Home /> Make this the home page
-                </DropdownMenuItem>
-              )}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                disabled={dashboards.length < 2 || !dashboard.file.exists}
-                variant="destructive"
-                onSelect={async () => {
-                  if (
-                    !window.confirm(
-                      `Delete ${dashboard.path}? It is removed with a commit you can revert.`,
-                    )
-                  )
-                    return;
-
-                  try {
-                    await remove.mutateAsync(dashboard.file);
-                    void navigate({ to: "/" });
-                  } catch {
-                    // Reported by the mutation.
-                  }
-                }}
-              >
-                <Trash2 /> Delete this space
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </header>
+          </div>
+          {actions}
+        </header>
+      )}
 
       {unreadable && (
         <div
@@ -649,7 +776,7 @@ function DashboardView({
             {/* One inline run of text: the flex gap would otherwise split it around the code and keys. */}
             <span>
               Editing <code className="font-mono text-foreground">{dashboard.path}</code>: drag,
-              resize, open settings. Each change is a commit.
+              resize, click a widget for its settings. Each change is a commit.
               {!dashboard.file.exists &&
                 " This layout was generated from your vault: the first change creates the file."}{" "}
               <kbd className="kbd">E</kbd> toggles, <kbd className="kbd">Esc</kbd> ends.
@@ -658,88 +785,116 @@ function DashboardView({
         )}
       </AnimatePresence>
 
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragStart={() => {
-          dragging.current = true;
-        }}
-        onDragCancel={() => {
-          dragging.current = false;
-        }}
-        onDragEnd={onDragEnd}
-      >
-        <SortableContext items={keyed.map((entry) => entry.key)} strategy={rectSortingStrategy}>
-          <div className="dash-grid" data-editing={editing || undefined}>
-            {keyed.map(({ key, block }, index) =>
-              block.kind === "markdown" ? (
-                <SortableBlock key={key} id={key} className="dash-cell" size="section">
-                  {(handle) => (
-                    <MarkdownSection
-                      block={block}
-                      editing={editing}
-                      handle={handle}
-                      onChange={(text) => update(index, { ...block, text })}
-                      onRemove={() => removeAt(index)}
-                    />
-                  )}
-                </SortableBlock>
-              ) : (
-                <SortableBlock
-                  key={key}
-                  id={key}
-                  className="dash-cell"
-                  size={block.size}
-                  height={block.height}
+      <div className="relative">
+        {overlay && (
+          <header data-hero data-compact={compactHero || undefined} className="dash-header">
+            {actions}
+          </header>
+        )}
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragStart={() => {
+            dragging.current = true;
+          }}
+          onDragCancel={() => {
+            dragging.current = false;
+          }}
+          onDragEnd={onDragEnd}
+        >
+          <SortableContext items={keyed.map((entry) => entry.key)} strategy={rectSortingStrategy}>
+            <div className="dash-grid" data-editing={editing || undefined}>
+              {keyed.map(({ key, block }, index) =>
+                block.kind === "markdown" ? (
+                  <SortableBlock key={key} id={key} className="dash-cell" size="section">
+                    {(handle) => (
+                      <MarkdownSection
+                        block={block}
+                        editing={editing}
+                        handle={handle}
+                        onChange={(text) => update(index, { ...block, text })}
+                        onRemove={() => removeAt(index)}
+                      />
+                    )}
+                  </SortableBlock>
+                ) : (
+                  <SortableBlock
+                    key={key}
+                    id={key}
+                    className="dash-cell"
+                    size={block.size}
+                    height={block.height}
+                  >
+                    {(handle) => (
+                      <WidgetFrame
+                        block={block}
+                        meta={meta}
+                        editing={editing}
+                        index={index}
+                        handle={handle}
+                        onSettings={() => setSettingsKey(key)}
+                        onRemove={() => removeAt(index)}
+                        onDuplicate={() =>
+                          commit([
+                            ...blocks.slice(0, index + 1),
+                            { ...block },
+                            ...blocks.slice(index + 1),
+                          ])
+                        }
+                        onSize={(size) => update(index, { ...block, size })}
+                        onHeight={(height) => update(index, { ...block, height })}
+                        onOptions={(options) => update(index, { ...block, options })}
+                      />
+                    )}
+                  </SortableBlock>
+                ),
+              )}
+              {editing && (
+                <motion.button
+                  type="button"
+                  layout
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  onClick={() => setGallery(true)}
+                  data-size="add"
+                  className="dash-cell dash-add"
                 >
-                  {(handle) => (
-                    <WidgetFrame
-                      block={block}
-                      meta={meta}
-                      editing={editing}
-                      index={index}
-                      handle={handle}
-                      onSettings={() => setSettingsKey(key)}
-                      onRemove={() => removeAt(index)}
-                      onDuplicate={() =>
-                        commit([
-                          ...blocks.slice(0, index + 1),
-                          { ...block },
-                          ...blocks.slice(index + 1),
-                        ])
-                      }
-                      onSize={(size) => update(index, { ...block, size })}
-                      onOptions={(options) => update(index, { ...block, options })}
-                    />
-                  )}
-                </SortableBlock>
-              ),
-            )}
-            {editing && (
-              <motion.button
-                type="button"
-                layout
-                initial={{ opacity: 0, scale: 0.96 }}
-                animate={{ opacity: 1, scale: 1 }}
-                onClick={() => setGallery(true)}
-                data-size="add"
-                className="dash-cell flex min-h-36 flex-col items-center justify-center gap-2 rounded-3xl border border-dashed text-sm text-muted-foreground transition-colors hover:border-primary/50 hover:text-primary"
-              >
-                <Plus className="size-5" />
-                Add a widget
-              </motion.button>
-            )}
-          </div>
-        </SortableContext>
-      </DndContext>
+                  <span className="widget-icon size-10">
+                    <Plus className="size-5" />
+                  </span>
+                  Add a widget
+                </motion.button>
+              )}
+            </div>
+          </SortableContext>
+        </DndContext>
+      </div>
 
       {blocks.length === 0 && !editing && (
-        <div className="flex flex-col items-center gap-4 py-20 text-center">
-          <LayoutDashboard className="size-8 text-primary" />
-          <p className="font-display text-2xl">An empty space</p>
-          <Button onClick={() => setEditing(true)}>
-            <Pencil /> Start building
-          </Button>
+        <div className="dash-empty">
+          <span className="widget-icon size-14">
+            <LayoutDashboard className="size-6" />
+          </span>
+          <div className="space-y-1.5">
+            <p className="font-display text-2xl">An empty space</p>
+            <p className="max-w-sm text-sm text-muted-foreground">
+              Add widgets for your tasks, a collection, a timer or a note. Everything you place here
+              is written to <code className="font-mono">{dashboard.path}</code>.
+            </p>
+          </div>
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button onClick={() => setGallery(true)} disabled={unreadable}>
+              <Plus /> Add a widget
+            </Button>
+            {meta.agent.enabled && (
+              <Button
+                variant="outline"
+                onClick={() => chat.prefill(`Design a dashboard in ${dashboard.path} for: `, [])}
+              >
+                <Sparkles /> Ask the agent
+              </Button>
+            )}
+          </div>
         </div>
       )}
 
@@ -748,11 +903,14 @@ function DashboardView({
         onOpenChange={setGallery}
         meta={meta}
         onAdd={(block) => {
-          commit([...blocks, block]);
+          commit([...latest.current.blocks, block]);
           setEditing(true);
         }}
         onAddHeading={() => {
-          commit([...blocks, { kind: "markdown", id: "new", text: "## New section" }]);
+          commit([
+            ...latest.current.blocks,
+            { kind: "markdown", id: "new", text: "## New section" },
+          ]);
           setEditing(true);
         }}
       />
@@ -773,7 +931,11 @@ function DashboardView({
         path={dashboard.path}
         open={details}
         onOpenChange={setDetails}
-        onSave={(next) => void saveDashboard({ ...dashboard, blocks, meta: next }).catch(() => {})}
+        onSave={(next) =>
+          void saveDashboard({ ...dashboard, blocks: latest.current.blocks, meta: next }).catch(
+            () => {},
+          )
+        }
       />
       <SourceDialog
         file={dashboard.file}
@@ -787,36 +949,77 @@ function DashboardView({
           </>
         }
       />
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={`Delete “${dashboard.meta.title}”?`}
+        description={`${dashboard.path} is removed with a commit, so Undo in Today or git can bring it back.`}
+        actionLabel="Delete space"
+        pendingLabel="Deleting…"
+        onConfirm={async () => {
+          await remove.mutateAsync(dashboard.file);
+          void navigate({ to: "/" });
+        }}
+      />
       {saveFile.isPending && <span className="sr-only">Saving</span>}
+    </div>
+  );
+}
+
+function DashboardSkeleton() {
+  return (
+    <div className="page-content" role="status" aria-label="Loading dashboard">
+      <div className="flex flex-col gap-4 py-4">
+        <span className="widget-shimmer h-4 w-56 rounded-full" />
+        <span className="widget-shimmer h-14 w-full max-w-xl rounded-2xl" />
+        <span className="widget-shimmer h-8 w-72 rounded-full" />
+      </div>
+      <div className="dash-grid">
+        {(["l", "l", "m", "m", "m"] as const).map((size, index) => (
+          <div
+            // oxlint-disable-next-line react/no-array-index-key -- placeholder cells have no identity
+            key={index}
+            className="dash-cell"
+            data-size={size}
+            data-height={index < 2 ? 2 : 1}
+          >
+            <div className="widget-shimmer h-full rounded-3xl" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
 
 export function DashboardRoute({ name }: { name: string | null }) {
   const meta = useMeta();
-  const { dashboards, pending, error } = useDashboards();
+  const { dashboards, pending, error, refetch } = useDashboards();
 
-  if (pending || meta.isPending) {
-    return (
-      <div className="page-content" role="status" aria-label="Loading dashboard">
-        <Skeleton>
-          <div className="h-40 w-full rounded-3xl" />
-        </Skeleton>
-        <div className="grid grid-cols-3 gap-4">
-          {[0, 1, 2].map((index) => (
-            <Skeleton key={index}>
-              <div className="h-48 rounded-3xl" />
-            </Skeleton>
-          ))}
-        </div>
-      </div>
-    );
-  }
+  if ((pending && !error) || (meta.isPending && !meta.error)) return <DashboardSkeleton />;
 
   if (error || !meta.data) {
     return (
       <div className="page-content">
-        <p role="alert">Could not load the dashboards: {error?.message ?? meta.error?.message}</p>
+        <div role="alert" className="dash-empty">
+          <span className="widget-icon size-14" data-tone="danger">
+            <LayoutDashboard className="size-6" />
+          </span>
+          <div className="space-y-1.5">
+            <p className="font-display text-2xl">The dashboards could not be loaded</p>
+            <p className="max-w-md text-sm text-muted-foreground">
+              {error?.message ?? meta.error?.message ?? "The server did not answer."}
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            onClick={() => {
+              void refetch();
+              void meta.refetch();
+            }}
+          >
+            <RotateCw /> Retry
+          </Button>
+        </div>
       </div>
     );
   }
@@ -825,11 +1028,16 @@ export function DashboardRoute({ name }: { name: string | null }) {
 
   if (!dashboard) {
     return (
-      <div className="page-content items-center py-24 text-center">
-        <p className="font-display text-3xl">No space called “{name}”</p>
-        <Link to="/" className="text-primary">
-          Back home
-        </Link>
+      <div className="page-content">
+        <div className="dash-empty">
+          <span className="widget-icon size-14">
+            <LayoutDashboard className="size-6" />
+          </span>
+          <p className="font-display text-3xl">No space called “{name}”</p>
+          <Button asChild variant="outline">
+            <Link to="/">Back home</Link>
+          </Button>
+        </div>
       </div>
     );
   }

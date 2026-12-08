@@ -95,6 +95,7 @@ buttons, settings for every option, duplicate and remove; **Edit Markdown source
 | `resurface`   | random notes, the same all day, with Shuffle                 | `count`, `collections` (`notes` = outside collections), `excerpt`           |
 | `graph`       | the link graph, with signals travelling along links          | `collections`                                                               |
 | `activity`    | vault changes per day as a heatmap, with streaks             | `days`                                                                      |
+| `changes`     | the latest commits to the vault, with Undo                   | `limit`, `origin` (`app`, `agent`, `sync`, `external`)                      |
 | `capture`     | one field that saves a task, a collection item or a question | `targets` (`task`, `ask`, collection names, in order), `placeholder`        |
 | `ask`         | prompts that open the chat                                   | `prompts`                                                                   |
 | `note`        | one note, rendered                                           | `note` (a slug)                                                             |

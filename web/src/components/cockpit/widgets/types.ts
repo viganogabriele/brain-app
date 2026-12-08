@@ -7,7 +7,7 @@ import {
   type YamlValue,
 } from "@brain/shared";
 import type { LucideIcon } from "lucide-react";
-import type { ComponentType } from "react";
+import { useRef, type ComponentType } from "react";
 import { z } from "zod";
 
 interface FieldBase {
@@ -62,6 +62,33 @@ export interface WidgetDefinition {
   available?: (meta: Meta) => boolean;
   /** A default title, from options when they say more than the label. */
   title?: (options: YamlRecord, meta: Meta) => string;
+  /** The page that shows everything this widget summarises: an "Open" link in its title row. */
+  link?: (options: YamlRecord, meta: Meta) => WidgetLink | null;
+  /** A small live figure next to the title (a count), read from the widget's own data. */
+  aside?: ComponentType<{ options: YamlRecord; meta: Meta }>;
+}
+
+/** Pages a widget's title row can open. */
+export type WidgetLink =
+  | { to: "/tasks" | "/today" | "/graph" | "/problems" }
+  | { to: "/c/$name"; name: string }
+  | { to: "/items/$"; slug: string };
+
+/**
+ * The same value for as long as its content does not change: options are re-read from the file on every
+ * render, so lists and records derived from them are new objects each time and would defeat `useMemo`.
+ */
+export function useStable<T>(value: T): T {
+  const ref = useRef(value);
+  const key = JSON.stringify(value);
+  const last = useRef(key);
+
+  if (last.current !== key) {
+    last.current = key;
+    ref.current = value;
+  }
+
+  return ref.current;
 }
 
 /* Widget options come from hand-written YAML: each read goes through a schema with a fallback. */

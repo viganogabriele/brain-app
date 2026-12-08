@@ -6,6 +6,9 @@ import {
   Dices,
   Hourglass,
   MessageCircle,
+  Network,
+  Pin,
+  SearchX,
   Shuffle,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -31,12 +34,14 @@ import {
   CollectionDot,
   ItemLink,
   WidgetEmpty,
+  WidgetLoading,
   matchesWhere,
+  queryState,
   seeded,
   sortItems,
   summaryText,
 } from "./parts.tsx";
-import { bool, num, record, str, strings, type WidgetProps } from "./types.ts";
+import { bool, num, record, str, strings, useStable, type WidgetProps } from "./types.ts";
 
 const list = {
   hidden: {},
@@ -55,7 +60,7 @@ export function CollectionWidget({ options, meta }: WidgetProps) {
   const name = str(options.collection);
   const collection = meta.collections.find((entry) => entry.name === name);
   const items = useCollectionItems(name);
-  const where = record(options.where);
+  const where = useStable(record(options.where));
   const limit = num(options.limit, 6);
   const display = str(options.display, "list");
 
@@ -70,8 +75,20 @@ export function CollectionWidget({ options, meta }: WidgetProps) {
 
   if (!collection) return <WidgetEmpty>Choose a collection in the settings.</WidgetEmpty>;
 
-  if (items.data && shown.length === 0) {
-    return <WidgetEmpty>Nothing in {collection.label} matches.</WidgetEmpty>;
+  const state = queryState(
+    items,
+    display === "list" ? <WidgetLoading rows={4} /> : <WidgetLoading variant="block" />,
+  );
+
+  if (state) return state;
+
+  if (shown.length === 0) {
+    return (
+      <WidgetEmpty icon={<SearchX className="size-5" />}>
+        Nothing in {collection.label} matches
+        {Object.keys(where).length > 0 ? " this filter" : " yet"}.
+      </WidgetEmpty>
+    );
   }
 
   if (display === "cards") {
@@ -137,7 +154,7 @@ export function AgendaWidget({ options, meta }: WidgetProps) {
   const from = meta.today;
   const to = addDays(meta.today, days);
   const agenda = useAgenda(from, to);
-  const only = strings(options.collections);
+  const only = useStable(strings(options.collections));
   const limit = num(options.limit, 8);
 
   const groups = useMemo(() => {
@@ -153,9 +170,13 @@ export function AgendaWidget({ options, meta }: WidgetProps) {
     return [...byDay];
   }, [agenda.data, only, limit]);
 
-  if (agenda.data && groups.length === 0) {
+  const state = queryState(agenda, <WidgetLoading rows={4} />);
+
+  if (state) return state;
+
+  if (groups.length === 0) {
     return (
-      <WidgetEmpty icon={<CalendarCheck2 className="size-6 text-primary" />}>
+      <WidgetEmpty icon={<CalendarCheck2 className="size-5" />}>
         Nothing dated in the next {days} days.
       </WidgetEmpty>
     );
@@ -216,12 +237,13 @@ export function StaleWidget({ options, meta }: WidgetProps) {
     str(options.prompt) || "What should I do about [[{slug}]]? It has not been touched in {age}.";
 
   const entries = (today.data?.stale ?? []).slice(0, limit);
+  const state = queryState(today, <WidgetLoading rows={4} />);
 
-  if (today.data && entries.length === 0) {
+  if (state) return state;
+
+  if (entries.length === 0) {
     return (
-      <WidgetEmpty icon={<Hourglass className="size-6 text-primary" />}>
-        Nothing is getting stale.
-      </WidgetEmpty>
+      <WidgetEmpty icon={<Hourglass className="size-5" />}>Nothing is getting stale.</WidgetEmpty>
     );
   }
 
@@ -254,22 +276,25 @@ export function StaleWidget({ options, meta }: WidgetProps) {
               ref={styleVars({ "--ratio": ratio })}
               className="stale-bar pointer-events-none absolute bottom-0.5 left-3 h-px"
             />
-            <button
-              type="button"
-              aria-label={`Ask about ${entry.item.title}`}
-              className="absolute right-12 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-raised-strong text-subtle-foreground hover-reveal hover:text-primary"
-              onClick={() =>
-                chat.prefill(
-                  prompt
-                    .replaceAll("{slug}", entry.item.slug)
-                    .replaceAll("{title}", entry.item.title)
-                    .replaceAll("{age}", `${entry.ageDays} days`),
-                  [entry.item.path],
-                )
-              }
-            >
-              <MessageCircle className="size-3.5" />
-            </button>
+            {meta.agent.enabled && (
+              <button
+                type="button"
+                aria-label={`Ask about ${entry.item.title}`}
+                title="Ask the agent"
+                className="absolute right-12 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-raised-strong text-subtle-foreground hover-reveal hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
+                onClick={() =>
+                  chat.prefill(
+                    prompt
+                      .replaceAll("{slug}", entry.item.slug)
+                      .replaceAll("{title}", entry.item.title)
+                      .replaceAll("{age}", `${entry.ageDays} days`),
+                    [entry.item.path],
+                  )
+                }
+              >
+                <MessageCircle className="size-3.5" />
+              </button>
+            )}
           </motion.li>
         );
       })}
@@ -295,8 +320,12 @@ function Excerpt({ node }: { node: GraphNode }) {
         .slice(0, 180)
     : "";
 
+  if (item.isPending) return <span className="widget-shimmer block h-3.5 w-4/5 rounded-full" />;
+
   return text ? (
-    <p className="line-clamp-3 text-sm leading-relaxed text-subtle-foreground">{text}…</p>
+    <p className="line-clamp-3 text-sm leading-relaxed text-subtle-foreground">
+      {text.length >= 180 ? `${text}…` : text}
+    </p>
   ) : null;
 }
 
@@ -304,7 +333,7 @@ export function ResurfaceWidget({ options, meta }: WidgetProps) {
   const targets = useLinkTargets();
   const [spin, setSpin] = useState(0);
   const count = num(options.count, 3);
-  const only = strings(options.collections);
+  const only = useStable(strings(options.collections));
 
   const picks = useMemo(() => {
     const pool = (targets.data ?? []).filter(
@@ -320,8 +349,17 @@ export function ResurfaceWidget({ options, meta }: WidgetProps) {
       .map((entry) => entry.node);
   }, [targets.data, only, meta.today, spin, count]);
 
-  if (targets.data && picks.length === 0)
-    return <WidgetEmpty>Nothing to resurface yet.</WidgetEmpty>;
+  const state = queryState(targets, <WidgetLoading variant="block" />);
+
+  if (state) return state;
+
+  if (picks.length === 0) {
+    return (
+      <WidgetEmpty icon={<Shuffle className="size-5" />}>
+        Nothing to resurface yet: notes you write show up here.
+      </WidgetEmpty>
+    );
+  }
 
   return (
     <div className="flex h-full flex-col gap-3">
@@ -359,7 +397,7 @@ export function ResurfaceWidget({ options, meta }: WidgetProps) {
       <button
         type="button"
         onClick={() => setSpin((value) => value + 1)}
-        className="mt-auto inline-flex items-center gap-2 self-start rounded-full px-3 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-raised hover:text-foreground"
+        className="widget-pill mt-auto self-start"
       >
         {spin % 2 ? <Dices className="size-3.5" /> : <Shuffle className="size-3.5" />}
         Shuffle
@@ -378,8 +416,9 @@ function NoteBody({
   resolve: (target: string) => { path: string; title: string } | null;
 }) {
   const item = useItem(path);
+  const state = queryState(item, <WidgetLoading rows={5} />);
 
-  if (!item.data) return null;
+  if (state || !item.data) return state;
 
   return (
     <div className="widget-prose">
@@ -407,11 +446,16 @@ export function NoteWidget({ options }: WidgetProps) {
     return found ? { path: found.id, title: found.title } : null;
   };
 
-  if (!wanted) return <WidgetEmpty>Pick a note to pin here.</WidgetEmpty>;
+  if (!wanted)
+    return <WidgetEmpty icon={<Pin className="size-5" />}>Pick a note to pin here.</WidgetEmpty>;
 
-  if (targets.data && !node) return <WidgetEmpty>No note called “{wanted}”.</WidgetEmpty>;
+  const state = queryState(targets, <WidgetLoading rows={5} />);
 
-  return node ? <NoteBody path={node.id} resolve={resolve} /> : null;
+  if (state) return state;
+
+  if (!node) return <WidgetEmpty>No note called “{wanted}”.</WidgetEmpty>;
+
+  return <NoteBody path={node.id} resolve={resolve} />;
 }
 
 /* ---- graph --------------------------------------------------------------------------------------- */
@@ -420,7 +464,7 @@ export function GraphWidget({ options, meta }: WidgetProps) {
   const graph = useGraph();
   const navigate = useNavigate();
   const [hover, setHover] = useState<string | null>(null);
-  const only = strings(options.collections);
+  const only = useStable(strings(options.collections));
   const orphans = bool(options.orphans, false);
 
   const layout = useMemo(() => {
@@ -440,9 +484,18 @@ export function GraphWidget({ options, meta }: WidgetProps) {
     });
   }, [graph.data, only, orphans]);
 
-  if (!layout) return null;
+  const state = queryState(graph, <WidgetLoading variant="block" />);
 
-  if (layout.nodes.length === 0) return <WidgetEmpty>No linked notes yet.</WidgetEmpty>;
+  if (state || !layout) return state;
+
+  if (layout.nodes.length === 0) {
+    return (
+      <WidgetEmpty icon={<Network className="size-5" />}>
+        No linked notes yet: a [[link]] between two notes draws the first line.
+      </WidgetEmpty>
+    );
+  }
+
   const position = new Map(layout.nodes.map((node) => [node.id, node]));
   const hovered = hover ? position.get(hover) : undefined;
 
@@ -459,7 +512,7 @@ export function GraphWidget({ options, meta }: WidgetProps) {
       <svg
         viewBox={`${layout.bounds.x} ${layout.bounds.y} ${layout.bounds.width} ${layout.bounds.height}`}
         className="absolute inset-0 size-full"
-        role="img"
+        role="group"
         aria-label={`Graph of ${layout.nodes.length} notes`}
       >
         <g>
@@ -500,9 +553,20 @@ export function GraphWidget({ options, meta }: WidgetProps) {
                 className="graph-node"
                 data-tone={collection?.color ?? "white"}
                 data-dim={dim || undefined}
+                role="link"
+                tabIndex={0}
+                aria-label={node.title}
                 onPointerEnter={() => setHover(node.id)}
                 onPointerLeave={() => setHover(null)}
+                onFocus={() => setHover(node.id)}
+                onBlur={() => setHover(null)}
                 onClick={() => void navigate({ to: "/items/$", params: { _splat: node.id } })}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    void navigate({ to: "/items/$", params: { _splat: node.id } });
+                  }
+                }}
               >
                 <title>{node.title}</title>
               </circle>
@@ -510,22 +574,21 @@ export function GraphWidget({ options, meta }: WidgetProps) {
           })}
         </g>
       </svg>
-      <div className="pointer-events-none absolute bottom-0 left-0 right-0 flex items-end justify-between gap-2 text-xs">
-        <span className="rounded-full bg-popover/80 px-2.5 py-1 text-subtle-foreground backdrop-blur">
+      <div className="pointer-events-none absolute bottom-0 left-0 right-0 flex items-end gap-2 text-xs">
+        <span
+          aria-live="polite"
+          className="max-w-full truncate rounded-full bg-popover/80 px-2.5 py-1 text-subtle-foreground backdrop-blur"
+        >
           {hovered ? hovered.title : `${layout.nodes.length} notes · ${layout.edges.length} links`}
         </span>
-        <Link
-          to="/graph"
-          className="pointer-events-auto rounded-full bg-popover/80 px-2.5 py-1 text-muted-foreground backdrop-blur hover:text-foreground"
-        >
-          Open graph →
-        </Link>
       </div>
     </div>
   );
 }
 
 /* ---- activity ------------------------------------------------------------------------------------ */
+
+const monthName = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" });
 
 export function ActivityWidget({ options }: WidgetProps) {
   const days = num(options.days, 182);
@@ -537,6 +600,7 @@ export function ActivityWidget({ options }: WidgetProps) {
     const active = data.filter((day) => day.count > 0).length;
     let streak = 0;
 
+    // Today without a change yet does not break the streak that ended yesterday.
     for (let index = data.length - 1; index >= 0; index -= 1) {
       if ((data[index]?.count ?? 0) > 0) streak += 1;
       else if (index !== data.length - 1) break;
@@ -555,7 +619,10 @@ export function ActivityWidget({ options }: WidgetProps) {
     return { total, active, streak, best, max };
   }, [data]);
 
-  if (!activity.data) return <div className="h-28" />;
+  const state = queryState(activity, <WidgetLoading variant="block" />);
+
+  if (state) return state;
+
   const firstWeekday = data[0] ? (new Date(`${data[0].date}T00:00:00Z`).getUTCDay() + 6) % 7 : 0;
 
   const cells: Array<(typeof data)[number] | null> = [
@@ -563,12 +630,25 @@ export function ActivityWidget({ options }: WidgetProps) {
     ...data,
   ];
 
+  const weeks = Math.ceil(cells.length / 7);
+
+  // A month's name sits above the first column holding its first day.
+  const months = Array.from({ length: weeks }, (_, week) => {
+    const first = cells
+      .slice(week * 7, week * 7 + 7)
+      .find((day) => day !== null && day.date.endsWith("-01"));
+
+    return first ? monthName.format(new Date(`${first.date}T00:00:00Z`)) : "";
+  });
+
   const level = (count: number) =>
     count === 0 ? 0 : Math.min(4, Math.ceil((count / stats.max) * 4));
 
+  const summary = `${stats.total} changes on ${stats.active} of the last ${data.length} days; current streak ${stats.streak} days, best ${stats.best}.`;
+
   return (
     <div className="flex h-full flex-col gap-4">
-      <div className="flex flex-wrap gap-x-8 gap-y-2">
+      <dl className="flex flex-wrap gap-x-8 gap-y-2">
         {(
           [
             ["changes", stats.total],
@@ -577,30 +657,63 @@ export function ActivityWidget({ options }: WidgetProps) {
             ["best streak", stats.best],
           ] as const
         ).map(([label, value]) => (
-          <p key={label} className="flex items-baseline gap-2">
-            <span className="font-display text-2xl font-light tabular-nums">{value}</span>
-            <span className="text-xs text-muted-foreground">{label}</span>
-          </p>
+          <div key={label} className="flex flex-row-reverse items-baseline gap-2">
+            <dt className="text-xs text-muted-foreground">{label}</dt>
+            <dd className="font-display text-2xl font-light tabular-nums">{value}</dd>
+          </div>
         ))}
-      </div>
+      </dl>
       <div className="overflow-x-auto pb-1">
-        <div className="heatmap-grid">
-          {cells.map((day, index) =>
-            day ? (
-              <span
-                key={day.date}
-                ref={styleVars({ "--i": Math.floor(index / 7) })}
-                className="heatmap-cell"
-                data-level={level(day.count)}
-                title={`${day.date}: ${day.count} ${day.count === 1 ? "change" : "changes"}`}
-              />
-            ) : (
-              // eslint-disable-next-line react/no-array-index-key -- leading padding cells
-              <span key={`pad-${index}`} className="heatmap-cell" data-pad />
-            ),
-          )}
+        <div
+          role="img"
+          aria-label={summary}
+          className="heatmap"
+          ref={styleVars({ "--weeks": weeks })}
+        >
+          <span aria-hidden="true" />
+          <div aria-hidden="true" className="heatmap-months">
+            {months.map((month, index) => (
+              // oxlint-disable-next-line react/no-array-index-key -- one label slot per week column
+              <span key={index}>{month}</span>
+            ))}
+          </div>
+          <div aria-hidden="true" className="heatmap-days">
+            <span />
+            <span>Tue</span>
+            <span />
+            <span>Thu</span>
+            <span />
+            <span>Sat</span>
+            <span />
+          </div>
+          <div className="heatmap-grid">
+            {cells.map((day, index) =>
+              day ? (
+                <span
+                  key={day.date}
+                  ref={styleVars({ "--i": Math.floor(index / 7) })}
+                  className="heatmap-cell"
+                  data-level={level(day.count)}
+                  title={`${day.date}: ${day.count} ${day.count === 1 ? "change" : "changes"}`}
+                />
+              ) : (
+                // oxlint-disable-next-line react/no-array-index-key -- leading padding cells
+                <span key={`pad-${index}`} className="heatmap-cell" data-pad />
+              ),
+            )}
+          </div>
         </div>
       </div>
+      <p
+        aria-hidden="true"
+        className="mt-auto flex items-center justify-end gap-1.5 text-2xs text-muted-foreground"
+      >
+        Less
+        {[0, 1, 2, 3, 4].map((value) => (
+          <span key={value} className="heatmap-cell size-2.5" data-level={value} />
+        ))}
+        More
+      </p>
     </div>
   );
 }

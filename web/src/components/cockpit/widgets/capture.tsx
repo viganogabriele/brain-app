@@ -14,8 +14,10 @@ import {
   CornerDownLeft,
   ExternalLink,
   Flag,
-  ListChecks,
+  Link2,
+  MessageSquareOff,
   Sparkles,
+  Type,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
@@ -30,14 +32,23 @@ import { Markdown } from "../../markdown/markdown.tsx";
 import { NewItemFormDialog } from "../../edit/new-item-dialog.tsx";
 import { SmartTaskField, TaskChips, useTaskDraft } from "../../tasks/smart-input.tsx";
 import { TaskCheck } from "../../tasks/task-check.tsx";
+import { TaskDialog } from "../../tasks/task-dialog.tsx";
 import { dueText } from "../../tasks/task-format.ts";
 import { VaultIcon } from "../vault-icon.tsx";
-import { WidgetEmpty } from "./parts.tsx";
+import { WidgetEmpty, WidgetLoading, queryState } from "./parts.tsx";
 import { bool, num, record, str, strings, type WidgetProps } from "./types.ts";
 
 /* ---- tasks --------------------------------------------------------------------------------------- */
 
-function TaskRow({ task, today }: { task: AppTask; today: string }) {
+function TaskRow({
+  task,
+  today,
+  onOpen,
+}: {
+  task: AppTask;
+  today: string;
+  onOpen: (task: AppTask) => void;
+}) {
   const actions = useTaskActions();
   const bucket = taskBucket(task, today);
 
@@ -57,21 +68,24 @@ function TaskRow({ task, today }: { task: AppTask; today: string }) {
         label={`Complete ${task.title}`}
         onChange={(done) => actions.toggle(task, done)}
       />
-      <Link
-        to="/tasks"
+      <button
+        type="button"
+        onClick={() => onOpen(task)}
+        aria-label={`Open task: ${task.title}`}
         className={cn(
-          "min-w-0 flex-1 truncate text-sm transition-colors hover:text-primary",
+          "min-w-0 flex-1 truncate rounded-md text-left text-sm transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
           task.done && "text-muted-foreground line-through",
         )}
         title={task.notes ? `${task.title}\n\n${task.notes}` : task.title}
       >
         {task.title}
-      </Link>
+      </button>
       {task.priority === "high" && (
         <Flag aria-label="High priority" className="size-3.5 shrink-0 text-destructive" />
       )}
       {task.due && (
         <span data-widget-task-due data-bucket={bucket} className="shrink-0 text-xs tabular-nums">
+          {bucket === "overdue" && <span className="sr-only">Overdue, </span>}
           {dueText(task.due, today)}
         </span>
       )}
@@ -110,28 +124,40 @@ export function TasksWidget({ options, meta }: WidgetProps) {
     return rankTasks(all, today).slice(0, limit);
   }, [tasks.data, show, today, limit, listName, list]);
 
-  const total = (tasks.data ?? []).filter((task) => !task.done).length;
+  const [opened, setOpened] = useState<AppTask | null>(null);
+  // The dialog follows the task as it changes (or closes when it is gone).
+  const openedTask = opened ? tasks.data?.find((task) => task.id === opened.id) : undefined;
+  const state = queryState(tasks, <WidgetLoading rows={4} />);
 
   return (
     <div className="flex h-full flex-col gap-3">
-      {tasks.data && visible.length === 0 ? (
-        <WidgetEmpty icon={<CheckCheck className="size-6 text-primary" />}>
-          {listName && !list
-            ? `No task list called “${listName}”.`
-            : show === "open"
-              ? "No open tasks."
-              : show === "today"
-                ? "Nothing due today."
-                : "Nothing due or overdue."}
-        </WidgetEmpty>
-      ) : (
-        <ul className="-mx-3 flex flex-col">
-          <AnimatePresence initial={false}>
-            {visible.map((task) => (
-              <TaskRow key={task.id} task={task} today={today} />
-            ))}
-          </AnimatePresence>
-        </ul>
+      {state ??
+        (visible.length === 0 ? (
+          <WidgetEmpty icon={<CheckCheck className="size-5" />}>
+            {listName && !list
+              ? `No task list called “${listName}”.`
+              : show === "open"
+                ? "No open tasks."
+                : show === "today"
+                  ? "Nothing due today."
+                  : "Nothing due or overdue."}
+          </WidgetEmpty>
+        ) : (
+          <ul className="-mx-3 flex flex-col">
+            <AnimatePresence initial={false}>
+              {visible.map((task) => (
+                <TaskRow key={task.id} task={task} today={today} onOpen={setOpened} />
+              ))}
+            </AnimatePresence>
+          </ul>
+        ))}
+      {openedTask && (
+        <TaskDialog
+          task={openedTask}
+          trigger={false}
+          open
+          onOpenChange={(open) => !open && setOpened(null)}
+        />
       )}
       <div className="relative mt-auto flex flex-col gap-2">
         <div className="flex items-center gap-2">
@@ -160,14 +186,6 @@ export function TasksWidget({ options, meta }: WidgetProps) {
             />
             <CornerDownLeft aria-hidden="true" className="size-3.5 text-muted-foreground" />
           </form>
-          <Link
-            to="/tasks"
-            aria-label={`All tasks, ${total} open`}
-            className="flex h-10 items-center gap-1.5 rounded-full px-3 text-xs text-muted-foreground transition-colors hover:bg-raised hover:text-foreground"
-          >
-            <ListChecks className="size-3.5" />
-            {total}
-          </Link>
         </div>
         {/* Above the field, so what was understood never changes the widget's height. */}
         {draft.parsed.tokens.length > 0 && (
@@ -177,6 +195,21 @@ export function TasksWidget({ options, meta }: WidgetProps) {
         )}
       </div>
     </div>
+  );
+}
+
+/** The open-task count beside the Tasks widget's title. */
+export function TasksAside() {
+  const tasks = useTasks();
+
+  if (!tasks.data) return null;
+  const open = tasks.data.filter((task) => !task.done).length;
+
+  return (
+    <span className="widget-count" title={`${open} open tasks`}>
+      {open}
+      <span className="sr-only"> open</span>
+    </span>
   );
 }
 
@@ -248,7 +281,11 @@ export function CaptureWidget({ options, meta, block }: WidgetProps) {
           priority: parsed.priority ?? "normal",
           listId: parsed.listId,
         },
-        { onSuccess: () => toast.success(`Task captured${when}`) },
+        {
+          onSuccess: () => toast.success(`Task captured${when}`),
+          // The task shows at once; a failure puts the text back so nothing typed is lost.
+          onError: () => setText((current) => current || value),
+        },
       );
       setText("");
     } else if (target === "ask") {
@@ -365,7 +402,13 @@ export function AskWidget({ options, meta }: WidgetProps) {
   const [text, setText] = useState("");
   const prompts = strings(options.prompts);
 
-  if (!meta.agent.enabled) return <WidgetEmpty>The chat is turned off on this server.</WidgetEmpty>;
+  if (!meta.agent.enabled) {
+    return (
+      <WidgetEmpty icon={<MessageSquareOff className="size-5" />}>
+        The chat is turned off on this server: set AGENT_PROVIDERS to use it.
+      </WidgetEmpty>
+    );
+  }
 
   return (
     <div className="flex h-full flex-col gap-3">
@@ -448,8 +491,13 @@ export function LinksWidget({ options }: WidgetProps) {
   const targets = useLinkTargets();
   const links = parseLinks(options.links);
 
-  if (links.length === 0)
-    return <WidgetEmpty>Add links in the settings: one per line, “Label | url”.</WidgetEmpty>;
+  if (links.length === 0) {
+    return (
+      <WidgetEmpty icon={<Link2 className="size-5" />}>
+        Add links in the settings: one per line, “Label | url” or “Label | [[note]]”.
+      </WidgetEmpty>
+    );
+  }
 
   return (
     <ul className="auto-grid-sm gap-2">
@@ -529,8 +577,13 @@ export function TextWidget({ options }: WidgetProps) {
     return found ? { path: found.id, title: found.title } : null;
   };
 
-  if (!text)
-    return <WidgetEmpty>Write something in the settings. Markdown and [[links]] work.</WidgetEmpty>;
+  if (!text) {
+    return (
+      <WidgetEmpty icon={<Type className="size-5" />}>
+        Write something in the settings. Markdown and [[links]] work.
+      </WidgetEmpty>
+    );
+  }
 
   return (
     <div className="widget-prose" data-large={big || undefined}>

@@ -1,5 +1,5 @@
 import { addDays, type YamlRecord, type YamlValue } from "@brain/shared";
-import { Flame, Minus, Plus } from "lucide-react";
+import { CalendarCheck, Flame, Minus, Plus, Target } from "lucide-react";
 import { motion } from "motion/react";
 
 import { styleVars } from "../../../lib/style-vars.ts";
@@ -40,14 +40,19 @@ function toggled(log: YamlRecord, day: string, habit: string, today: string): Ya
 const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "narrow", timeZone: "UTC" });
 
 export function HabitsWidget({ options, meta, update }: WidgetProps) {
-  const habits = strings(options.habits);
+  // A habit listed twice is one habit: it has one row of ticks in the log.
+  const habits = [...new Set(strings(options.habits))];
   const days = Math.min(21, Math.max(5, num(options.days, 7)));
   const log = record(options.log);
   const today = meta.today;
   const range = Array.from({ length: days }, (_, index) => addDays(today, index - days + 1));
 
   if (habits.length === 0) {
-    return <WidgetEmpty>List your habits in the settings, one per line.</WidgetEmpty>;
+    return (
+      <WidgetEmpty icon={<CalendarCheck className="size-5" />}>
+        List your habits in the settings, one per line.
+      </WidgetEmpty>
+    );
   }
 
   return (
@@ -102,8 +107,9 @@ export function HabitsWidget({ options, meta, update }: WidgetProps) {
                   streak > 0 ? "text-warning" : "text-muted-foreground",
                 )}
               >
-                {streak > 0 && <Flame className="size-3" />}
+                {streak > 0 && <Flame aria-hidden="true" className="size-3" />}
                 {streak}
+                <span className="sr-only"> day streak</span>
               </span>
             </div>
           );
@@ -166,8 +172,22 @@ export function GoalsWidget({ options, update }: WidgetProps) {
   const step = num(options.step, 1);
 
   if (goals.length === 0) {
-    return <WidgetEmpty>Add goals in the settings: “Label | now | target | unit”.</WidgetEmpty>;
+    return (
+      <WidgetEmpty icon={<Target className="size-5" />}>
+        Add goals in the settings: “Label | now | target | unit”.
+      </WidgetEmpty>
+    );
   }
+
+  // Two goals can share a label; each keeps its own row.
+  const seen = new Map<string, number>();
+
+  const keys = goals.map((goal) => {
+    const count = seen.get(goal.label) ?? 0;
+    seen.set(goal.label, count + 1);
+
+    return `${goal.label}#${count}`;
+  });
 
   const change = (index: number, delta: number) =>
     update({
@@ -187,7 +207,7 @@ export function GoalsWidget({ options, update }: WidgetProps) {
         const ratio = Math.min(1, goal.current / goal.target);
 
         return (
-          <li key={goal.label} className="group flex flex-col gap-1.5">
+          <li key={keys[index]} className="group flex flex-col gap-1.5">
             <div className="flex items-baseline gap-2 text-sm">
               <span className="min-w-0 flex-1 truncate">{goal.label}</span>
               <span className="tabular-nums text-muted-foreground">
@@ -213,7 +233,14 @@ export function GoalsWidget({ options, update }: WidgetProps) {
                 </button>
               </span>
             </div>
-            <div className="h-2 overflow-hidden rounded-full bg-raised-strong">
+            <div
+              role="progressbar"
+              aria-label={goal.label}
+              aria-valuemin={0}
+              aria-valuemax={goal.target}
+              aria-valuenow={goal.current}
+              className="h-2 overflow-hidden rounded-full bg-raised-strong"
+            >
               <motion.div
                 className="goal-bar h-full rounded-full"
                 data-done={ratio >= 1 || undefined}
