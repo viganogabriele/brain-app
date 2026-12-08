@@ -23,7 +23,9 @@ test("reads Markdown, previews a source draft and saves inline on desktop and ph
   await page.getByRole("searchbox", { name: "Search notes" }).fill("Garden plan");
   await page.getByRole("button", { name: "Open note: Garden plan" }).click();
   const reader = page.getByRole("region", { name: "Note reader" });
-  await expect(reader.getByRole("heading", { name: "Garden plan", exact: true })).toBeVisible();
+  await expect(
+    reader.locator(".section-heading").getByRole("heading", { name: "Garden plan", exact: true }),
+  ).toBeVisible();
   await expect(reader.locator(".markdown-body")).toBeVisible();
   await reader.getByRole("button", { name: "Edit source" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
@@ -340,6 +342,7 @@ test("opens note folders from the real vault hierarchy and remembers the selecte
   await expect(
     page
       .getByRole("region", { name: "Note reader" })
+      .locator(".section-heading")
       .getByRole("heading", { name: "Garden plan", exact: true }),
   ).toBeVisible();
 });
