@@ -23,7 +23,13 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
-import { isPendingTask, nextPriority, useTaskActions, useTaskLists } from "../../lib/tasks.ts";
+import {
+  isPendingTask,
+  nextPriority,
+  taskRowKey,
+  useTaskActions,
+  useTaskLists,
+} from "../../lib/tasks.ts";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -392,7 +398,13 @@ function Rows({
     <ul data-task-rows>
       <AnimatePresence initial={false}>
         {tasks.map((task) => (
-          <TaskRow key={task.id} task={task} today={today} lists={lists} showList={showList} />
+          <TaskRow
+            key={taskRowKey(task)}
+            task={task}
+            today={today}
+            lists={lists}
+            showList={showList}
+          />
         ))}
       </AnimatePresence>
     </ul>

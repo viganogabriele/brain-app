@@ -7,6 +7,7 @@ import {
   BarChart3,
   CalendarRange,
   Clock3,
+  GitCommitHorizontal,
   Hash,
   Hourglass,
   Inbox,
@@ -23,7 +24,15 @@ import {
   Type,
 } from "lucide-react";
 
-import { AskWidget, CaptureWidget, LinksWidget, TasksWidget, TextWidget } from "./capture.tsx";
+import {
+  AskWidget,
+  CaptureWidget,
+  LinksWidget,
+  TasksAside,
+  TasksWidget,
+  TextWidget,
+} from "./capture.tsx";
+import { ChangesWidget } from "./changes.tsx";
 import {
   BreakdownWidget,
   ClockWidget,
@@ -33,7 +42,7 @@ import {
 } from "./overview.tsx";
 import { GoalsWidget, HabitsWidget } from "./personal.tsx";
 import { CountdownWidget, FocusTimerWidget } from "./time.tsx";
-import { str, type WidgetDefinition } from "./types.ts";
+import { str, type WidgetDefinition, type WidgetLink } from "./types.ts";
 import {
   ActivityWidget,
   AgendaWidget,
@@ -48,6 +57,15 @@ const label = (options: YamlRecord, meta: Meta, key = "collection") =>
   meta.collections.find((collection) => collection.name === str(options[key]))?.label ?? "";
 
 const hasCollections = (meta: Meta) => meta.collections.some((collection) => !collection.doneField);
+
+/** The collection a widget reads, when it exists. */
+const collectionLink = (options: YamlRecord, meta: Meta): WidgetLink | null => {
+  const name = str(options.collection);
+
+  return meta.collections.some((collection) => collection.name === name)
+    ? { to: "/c/$name", name }
+    : null;
+};
 
 export const WIDGETS: WidgetDefinition[] = [
   {
@@ -96,6 +114,8 @@ export const WIDGETS: WidgetDefinition[] = [
   },
   {
     type: "tasks",
+    link: () => ({ to: "/tasks" }),
+    aside: TasksAside,
     label: "Tasks",
     description: "Open or due tasks, check them off, add new ones",
     icon: ListChecks,
@@ -121,6 +141,7 @@ export const WIDGETS: WidgetDefinition[] = [
   },
   {
     type: "agenda",
+    link: () => ({ to: "/today" }),
     label: "Agenda",
     description: "Dated items ahead, on a timeline",
     icon: CalendarRange,
@@ -137,6 +158,7 @@ export const WIDGETS: WidgetDefinition[] = [
   },
   {
     type: "stat",
+    link: collectionLink,
     label: "Counter",
     description: "How many items a collection holds, with a 12-month trend",
     icon: Hash,
@@ -163,6 +185,7 @@ export const WIDGETS: WidgetDefinition[] = [
   },
   {
     type: "breakdown",
+    link: collectionLink,
     label: "Breakdown",
     description: "A collection split by one field, as a bar",
     icon: BarChart3,
@@ -189,6 +212,7 @@ export const WIDGETS: WidgetDefinition[] = [
   },
   {
     type: "collection",
+    link: collectionLink,
     label: "Collection",
     description: "Items of a collection, filtered and sorted, as a list or cards",
     icon: PanelsTopLeft,
@@ -224,6 +248,7 @@ export const WIDGETS: WidgetDefinition[] = [
   },
   {
     type: "stale",
+    link: () => ({ to: "/today" }),
     label: "Getting stale",
     description: "What has not been touched for too long",
     icon: Hourglass,
@@ -265,6 +290,7 @@ export const WIDGETS: WidgetDefinition[] = [
   },
   {
     type: "graph",
+    link: () => ({ to: "/graph" }),
     label: "Neural graph",
     description: "Your notes and their links, alive",
     icon: Network,
@@ -289,6 +315,33 @@ export const WIDGETS: WidgetDefinition[] = [
     height: 1,
     component: ActivityWidget,
     fields: [{ key: "days", label: "Days back", kind: "number", min: 28, max: 730 }],
+  },
+  {
+    type: "changes",
+    label: "Recent changes",
+    description: "The latest commits to the vault, with Undo",
+    icon: GitCommitHorizontal,
+    group: "Vault",
+    link: () => ({ to: "/today" }),
+    defaults: { limit: 6 },
+    size: "l",
+    height: 2,
+    component: ChangesWidget,
+    fields: [
+      { key: "limit", label: "At most", kind: "number", min: 1, max: 30 },
+      {
+        key: "origin",
+        label: "Only from",
+        kind: "select",
+        options: [
+          { value: "", label: "Every origin" },
+          { value: "app", label: "The app" },
+          { value: "agent", label: "The agent" },
+          { value: "sync", label: "Sync" },
+          { value: "external", label: "Outside edits" },
+        ],
+      },
+    ],
   },
   {
     type: "capture",
@@ -327,6 +380,13 @@ export const WIDGETS: WidgetDefinition[] = [
   },
   {
     type: "note",
+    link: (options) => {
+      const note = str(options.note)
+        .replace(/^\[\[|\]\]$/g, "")
+        .trim();
+
+      return note ? { to: "/items/$", slug: note } : null;
+    },
     label: "Pinned note",
     description: "One note of the vault, rendered",
     icon: Pin,
@@ -378,6 +438,7 @@ export const WIDGETS: WidgetDefinition[] = [
   },
   {
     type: "countdown",
+    link: collectionLink,
     label: "Countdown",
     description: "Days to a date, or to the next dated item of a collection",
     icon: AlarmClock,
@@ -475,6 +536,7 @@ export const WIDGETS: WidgetDefinition[] = [
   },
   {
     type: "problems",
+    link: () => ({ to: "/problems" }),
     label: "Vault health",
     description: "Broken links and schema problems",
     icon: TriangleAlert,

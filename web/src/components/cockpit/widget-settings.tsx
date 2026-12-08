@@ -363,7 +363,8 @@ function OptionInput({
           <NativeSelect
             id={id}
             value={str(value, field.options[0]?.value ?? "")}
-            onChange={set}
+            // An empty choice ("every origin") removes the option instead of writing `key: ""`.
+            onChange={(next) => set(next === "" ? undefined : next)}
             options={field.options}
           />
         </Row>

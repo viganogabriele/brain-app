@@ -2,9 +2,10 @@ import { CockpitWriteRequestSchema, type CockpitWriteRequest } from "@brain/shar
 import { z } from "zod";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
+import { Toaster } from "../../src/components/ui/sonner.tsx";
 import { ApiProvider } from "../../src/lib/queries.ts";
 import { routeTree } from "../../src/routeTree.gen.ts";
 import { FakeEventSource, mediaAt, metaFixture, TestResizeObserver } from "../fixtures.ts";
@@ -55,21 +56,28 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function setup(path: string, home = HOME) {
+function setup(path: string, home = HOME, routes: Record<string, () => Response> = {}) {
   const writes: CockpitWriteRequest[] = [];
+  let current = home;
 
   const fetcher = vi.fn<typeof fetch>(async (input, init) => {
     const url = z.string().parse(input);
+    const override = Object.entries(routes).find(([prefix]) => url.startsWith(prefix));
+
+    if (override) return override[1]();
 
     if (url.startsWith("/api/cockpit/write")) {
       const body = CockpitWriteRequestSchema.parse(JSON.parse(z.string().parse(init?.body)));
 
       writes.push(body);
 
+      // The next read sees the write, as on the real server.
+      if (body.path === ".brain/dashboards/home.md") current = body.content;
+
       return Response.json({ commit: "abc1234", path: body.path, hash: "next" });
     }
 
-    if (url.startsWith("/api/cockpit")) return Response.json(files(home));
+    if (url.startsWith("/api/cockpit")) return Response.json(files(current));
 
     if (url.startsWith("/api/meta")) return Response.json(metaFixture);
 
@@ -98,6 +106,17 @@ function setup(path: string, home = HOME) {
   );
 
   return { writes, router };
+}
+
+/** Opens "Rename, icon and description" from the page's menu. */
+async function openDetails() {
+  fireEvent.pointerDown(screen.getByRole("button", { name: "Dashboard actions" }), {
+    button: 0,
+    ctrlKey: false,
+  });
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Rename/ }));
+
+  return within(await screen.findByRole("dialog"));
 }
 
 describe("dashboards", () => {
@@ -192,5 +211,117 @@ links:
     expect(docs.getAttribute("href")).toBe("https://example.com/docs");
     expect(screen.getByText("Trap").closest("a")).toBeNull();
     expect(screen.getByText("unsupported link")).toBeTruthy();
+  });
+
+  it("draws a section's opening heading as a divider and keeps its text below", async () => {
+    setup("/", "---\ntitle: Home\norder: 0\n---\n\n## Memory\n\nNotes resurface **daily**.\n");
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Memory" })).toBeTruthy();
+    expect(await screen.findByText("daily")).toBeTruthy();
+    expect(screen.queryByText(/## Memory/)).toBeNull();
+  });
+
+  it("never claims the vault is healthy while the problems cannot be read", async () => {
+    setup("/", "---\ntitle: Home\norder: 0\n---\n\n```widget\ntype: problems\n```\n", {
+      "/api/problems": () => Response.json({ error: "boom" }, { status: 500 }),
+    });
+
+    const region = await screen.findByRole("region", { name: "Vault health" });
+
+    expect(await within(region).findByRole("button", { name: "Retry" })).toBeTruthy();
+    expect(within(region).queryByText("All clear")).toBeNull();
+  });
+
+  it("sets a widget's height from its edit bar", async () => {
+    const { writes } = setup("/");
+
+    await screen.findByRole("region", { name: "Mantra" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+
+    const mantra = screen.getByRole("region", { name: "Mantra" });
+
+    fireEvent.click(await within(mantra).findByRole("button", { name: "Height 3" }));
+
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]?.content).toMatch(/title: Mantra[\s\S]*height: 3/);
+  });
+
+  it("puts a removed widget back with Undo, keeping changes made after the removal", async () => {
+    // The app's toaster lives in main.tsx, outside the router this test renders.
+    render(<Toaster />);
+    const { writes } = setup("/");
+
+    await screen.findByRole("region", { name: "Mantra" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+
+    const remove = await screen.findAllByRole("button", { name: "Remove" });
+
+    // The Mantra card (blocks: the heading, Mantra, the unknown widget, the broken one).
+    if (remove[1]) fireEvent.click(remove[1]);
+    await waitFor(() => expect(writes).toHaveLength(1));
+
+    // Another change before Undo: the unknown widget is made small.
+    const small = await screen.findAllByRole("button", { name: "Width s" });
+
+    if (small[0]) fireEvent.click(small[0]);
+    await waitFor(() => expect(writes).toHaveLength(2));
+
+    // One toast (the sonner region can mirror it for screen readers).
+    const [undo] = await screen.findAllByRole("button", { name: "Undo" });
+
+    if (undo) fireEvent.click(undo);
+    await waitFor(() => expect(writes).toHaveLength(3));
+    expect(writes[2]?.content).toContain("title: Mantra");
+    expect(writes[2]?.content).toMatch(/type: teleporter\nsize: s/);
+  });
+
+  it("opens the space details from the file as it is, not a cancelled draft", async () => {
+    setup("/d/work");
+
+    await screen.findByRole("heading", { level: 1, name: "Work" });
+
+    fireEvent.change((await openDetails()).getByDisplayValue("Work"), {
+      target: { value: "Typed but cancelled" },
+    });
+    fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    const reopened = await openDetails();
+
+    expect(reopened.getByDisplayValue("Work")).toBeTruthy();
+    expect(reopened.queryByDisplayValue("Typed but cancelled")).toBeNull();
+  });
+
+  it("lists recent changes without repeating their origin, with Undo where it applies", async () => {
+    setup("/", "---\ntitle: Home\norder: 0\n---\n\n```widget\ntype: changes\n```\n", {
+      "/api/changes": () =>
+        Response.json([
+          {
+            hash: "a".repeat(40),
+            shortHash: "aaaaaaa",
+            date: new Date().toISOString(),
+            origin: "app",
+            subject: "app: set status of rivers-of-salt",
+            files: ["reading/books/rivers-of-salt.md"],
+            undoable: true,
+          },
+          {
+            hash: "b".repeat(40),
+            shortHash: "bbbbbbb",
+            date: "2026-01-01T10:00:00Z",
+            origin: "external",
+            subject: "external: import",
+            files: ["a.md", "b.md"],
+            undoable: false,
+          },
+        ]),
+    });
+
+    const region = await screen.findByRole("region", { name: "Recent changes" });
+
+    expect(await within(region).findByText("set status of rivers-of-salt")).toBeTruthy();
+    expect(within(region).getByText("just now")).toBeTruthy();
+    expect(within(region).getAllByRole("button", { name: /^Undo/ })).toHaveLength(1);
+    expect(within(region).getByText("+1")).toBeTruthy();
   });
 });

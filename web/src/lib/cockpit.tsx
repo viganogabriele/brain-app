@@ -204,6 +204,7 @@ export interface DashboardsState {
   dashboards: LoadedDashboard[];
   pending: boolean;
   error: Error | null;
+  refetch: () => Promise<object>;
 }
 
 export function useDashboards(): DashboardsState {
@@ -220,7 +221,7 @@ export function useDashboards(): DashboardsState {
     [files.data],
   );
 
-  return { dashboards, pending: files.isPending, error: files.error };
+  return { dashboards, pending: files.isPending, error: files.error, refetch: files.refetch };
 }
 
 export function useSaveDashboard() {

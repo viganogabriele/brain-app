@@ -26,6 +26,17 @@ const pendingRemoval = new Set<string>();
 
 let optimisticId = 0;
 
+/** Created task id → the placeholder id its row was first rendered under. */
+const rowKeys = new Map<string, string>();
+
+/**
+ * A stable React key for a task row. The row of a freshly created task keeps its placeholder's key,
+ * so it is updated in place instead of the placeholder leaving and a second row entering.
+ */
+export function taskRowKey(task: Pick<AppTask, "id">): string {
+  return rowKeys.get(task.id) ?? task.id;
+}
+
 export function isPendingTask(task: Pick<AppTask, "id">): boolean {
   return task.id.startsWith("optimistic-");
 }
@@ -84,9 +95,15 @@ export function useCreateTask() {
       return { placeholder: placeholder.id };
     },
     onSuccess: (task, _input, context) =>
-      setTasks(client, (tasks) =>
-        tasks.map((entry) => (entry.id === context.placeholder ? task : entry)),
-      ),
+      setTasks(client, (tasks) => {
+        rowKeys.set(task.id, context.placeholder);
+
+        // A refetch can land before this response and already hold the created task: it is dropped
+        // here so the placeholder's row takes its place, rather than the task being listed twice.
+        return tasks
+          .filter((entry) => entry.id !== task.id)
+          .map((entry) => (entry.id === context.placeholder ? task : entry));
+      }),
     onError: (error, _input, context) => {
       if (context)
         setTasks(client, (tasks) => tasks.filter((entry) => entry.id !== context.placeholder));

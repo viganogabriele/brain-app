@@ -8,7 +8,7 @@ import { z } from "zod";
 import { fieldText } from "../../fields/field-value-view.tsx";
 
 import { useCollectionItems } from "../../../lib/queries.ts";
-import { Ring, WidgetEmpty } from "./parts.tsx";
+import { Ring, WidgetEmpty, WidgetLoading, queryState } from "./parts.tsx";
 import { num, str, type WidgetProps } from "./types.ts";
 
 /* ---- countdown ----------------------------------------------------------------------------------- */
@@ -45,7 +45,11 @@ export function CountdownWidget({ options, meta }: WidgetProps) {
   }, [explicit, options.label, collectionName, field, items.data, meta.today]);
 
   if (!target) {
-    if (collectionName && !items.data) return null;
+    const state = collectionName
+      ? queryState(items, <WidgetLoading variant="figure" rows={2} />)
+      : null;
+
+    if (state) return state;
 
     return (
       <WidgetEmpty>
@@ -214,14 +218,30 @@ export function FocusTimerWidget({ options }: WidgetProps) {
   const minutes = Math.floor(remaining / 60_000);
   const seconds = Math.floor((remaining % 60_000) / 1000);
   const running = state.endsAt !== null;
+  const clock = `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+
+  // While a round runs, the tab shows what is left, so the timer can be followed from another tab.
+  useEffect(() => {
+    if (!running) return undefined;
+    const previous = document.title;
+    document.title = `${clock} · ${state.mode === "focus" ? "Focus" : "Break"}`;
+
+    return () => {
+      document.title = previous;
+    };
+  }, [running, clock, state.mode]);
 
   return (
     <div className="flex h-full flex-col items-center justify-center gap-4">
       <span data-running={running || undefined}>
         <Ring value={1 - remaining / length} size={148} stroke={6}>
           <span className="flex flex-col items-center">
-            <span className="font-mono text-3xl font-light tabular-nums">
-              {String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}
+            <span
+              role="timer"
+              aria-live="off"
+              className="font-mono text-3xl font-light tabular-nums"
+            >
+              {clock}
             </span>
             <span className="text-2xs uppercase tracking-eyebrow text-muted-foreground">
               {state.mode} · {state.rounds} done
@@ -243,13 +263,15 @@ export function FocusTimerWidget({ options }: WidgetProps) {
         <button
           type="button"
           aria-label={running ? "Pause" : "Start"}
-          onClick={() =>
+          onClick={() => {
+            // The clock was idle while paused: catch it up so the dial starts from the right time.
+            setNow(Date.now());
             setState((current) =>
               current.endsAt === null
                 ? { ...current, endsAt: Date.now() + current.remaining }
                 : { ...current, endsAt: null, remaining: Math.max(0, current.endsAt - Date.now()) },
-            )
-          }
+            );
+          }}
           className="flex size-12 items-center justify-center rounded-full bg-primary text-primary-foreground glow-accent transition-transform active:scale-95"
         >
           {running ? <Pause className="size-5" /> : <Play className="size-5 translate-x-px" />}

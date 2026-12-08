@@ -29,16 +29,18 @@ export function SpaceDetailsDialog({
   onSave: (meta: DashboardMeta) => void;
 }) {
   const [draft, setDraft] = useState(meta);
+  const [wasOpen, setWasOpen] = useState(open);
+
+  // Each opening starts from the file as it is now: a cancelled edit, or a rename made in an editor
+  // or by the agent meanwhile, must not linger. (Radix reports only closes for a controlled dialog.)
+  if (open !== wasOpen) {
+    setWasOpen(open);
+
+    if (open) setDraft(meta);
+  }
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (next) setDraft(meta);
-
-        onOpenChange(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Space details</DialogTitle>

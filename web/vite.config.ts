@@ -29,7 +29,33 @@ export default defineConfig(({ mode }) => ({
     port: 5173,
     proxy: { "/api": { target: apiTarget, changeOrigin: false } },
   },
-  build: { outDir: "dist", emptyOutDir: true },
+  build: {
+    outDir: "dist",
+    emptyOutDir: true,
+    // The 3D graph (three.js) and the source editor (CodeMirror) load only when opened, as their own
+    // chunks; they are large by nature. Everything on the first paint stays well under this.
+    chunkSizeWarningLimit: 1600,
+    rolldownOptions: {
+      output: {
+        // Libraries change less often than the app: their own chunks stay cached across releases.
+        codeSplitting: {
+          groups: [
+            { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: "tanstack", test: /node_modules[\\/]@tanstack[\\/]/ },
+            { name: "radix", test: /node_modules[\\/](radix-ui|@radix-ui)[\\/]/ },
+            {
+              name: "motion",
+              test: /node_modules[\\/](motion|motion-dom|motion-utils|framer-motion)[\\/]/,
+            },
+            {
+              name: "markdown",
+              test: /node_modules[\\/](react-markdown|remark-[^\\/]+|mdast-[^\\/]+|micromark[^\\/]*|unified|hast-[^\\/]+)[\\/]/,
+            },
+          ],
+        },
+      },
+    },
+  },
   test: {
     name: "web",
     include: ["test/**/*.test.{ts,tsx}", "src/**/*.test.{ts,tsx}"],

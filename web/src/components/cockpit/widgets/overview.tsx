@@ -8,9 +8,17 @@ import { useCollectionItems, useProblems, useToday } from "../../../lib/queries.
 import { useTasks } from "../../../lib/tasks.ts";
 import { collectionDotClass } from "../../../lib/collections.ts";
 import { cn } from "../../../lib/utils.ts";
-import { CountUp, Ring, Spark, WidgetEmpty, matchesWhere } from "./parts.tsx";
+import {
+  CountUp,
+  Ring,
+  Spark,
+  WidgetEmpty,
+  WidgetLoading,
+  matchesWhere,
+  queryState,
+} from "./parts.tsx";
 import { fieldText } from "../../fields/field-value-view.tsx";
-import { bool, record, str, strings, textOf, type WidgetProps } from "./types.ts";
+import { bool, record, str, strings, textOf, useStable, type WidgetProps } from "./types.ts";
 
 function useNow(intervalMs: number) {
   const [now, setNow] = useState(() => new Date());
@@ -64,33 +72,79 @@ const word = {
   shown: { opacity: 1, y: 0, filter: "blur(0px)" },
 };
 
+interface Fact {
+  key: string;
+  text: string;
+  to: "/tasks" | "/today" | "/problems";
+  tone?: "warning" | "accent";
+}
+
+/** Today's numbers as short facts, each opening the page that lists them. */
+function useFacts(): Fact[] | "loading" | null {
+  const today = useToday();
+  const tasks = useTasks();
+  const problems = useProblems();
+
+  // Without the numbers the line is left out rather than guessed.
+  if (today.isError || tasks.isError) return null;
+
+  if (!tasks.data || !today.data) return "loading";
+
+  const day = today.data.today;
+  const open = tasks.data.filter((task) => !task.done);
+  const overdue = open.filter((task) => task.due !== null && task.due < day).length;
+  const dueToday = open.filter((task) => task.due === day).length;
+  // Today's agenda covers the next two weeks (server/src/index/agenda.ts).
+  const upcoming = today.data.agenda.filter((entry) => !entry.overdue).length;
+  const problemCount = problems.data?.length ?? 0;
+  const facts: Fact[] = [];
+
+  if (overdue > 0)
+    facts.push({ key: "overdue", text: `${overdue} overdue`, to: "/tasks", tone: "warning" });
+
+  if (dueToday > 0)
+    facts.push({ key: "today", text: `${dueToday} due today`, to: "/tasks", tone: "accent" });
+
+  facts.push({
+    key: "open",
+    text: open.length === 0 ? "No open tasks" : plural(open.length, "open task"),
+    to: "/tasks",
+  });
+  facts.push({
+    key: "dates",
+    text:
+      upcoming === 0
+        ? "Nothing dated in the next two weeks"
+        : `${plural(upcoming, "date")} in the next two weeks`,
+    to: "/today",
+  });
+
+  if (problemCount > 0)
+    facts.push({
+      key: "problems",
+      text: plural(problemCount, "problem"),
+      to: "/problems",
+      tone: "warning",
+    });
+
+  return facts;
+}
+
+function plural(count: number, unit: string): string {
+  return `${count} ${unit}${count === 1 ? "" : "s"}`;
+}
+
 export function HeroWidget({ options }: WidgetProps) {
   const { theme } = useTheme();
   const now = useNow(1000);
-  const today = useToday();
-  const tasks = useTasks();
+  const facts = useFacts();
   const compact = str(options.style) === "compact";
   const showClock = bool(options.clock, true);
   const showProgress = bool(options.progress, !compact);
   const greeting = str(options.greeting) || partOfDay(now.getHours());
   const name = str(options.name) || theme.name;
-  const open = tasks.data?.filter((task) => !task.done) ?? [];
-  const todayDay = today.data?.today;
-  const due = open.filter((task) => task.due && todayDay && task.due <= todayDay).length;
-  // Today's agenda covers the next two weeks (server/src/index/agenda.ts).
-  const upcoming = today.data?.agenda.filter((entry) => !entry.overdue).length ?? 0;
+  const subtitle = str(options.subtitle);
   const p = progress(now);
-
-  // Nothing is claimed before the numbers have loaded.
-  const facts =
-    tasks.data && today.data
-      ? [
-          due > 0
-            ? `${due} ${due === 1 ? "task" : "tasks"} due`
-            : `${open.length} open ${open.length === 1 ? "task" : "tasks"}`,
-          `${upcoming} ${upcoming === 1 ? "date" : "dates"} in the next two weeks`,
-        ]
-      : [];
 
   const date = new Intl.DateTimeFormat("en-GB", {
     weekday: "long",
@@ -105,10 +159,13 @@ export function HeroWidget({ options }: WidgetProps) {
         compact ? "py-2" : "py-4",
       )}
     >
-      <div className="min-w-0 space-y-3">
-        <p className="flex min-h-9 items-center gap-2 text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
+      <div className="min-w-0 space-y-4">
+        <p className="flex min-h-11 items-center gap-2 pr-28 text-xs font-medium uppercase tracking-eyebrow text-muted-foreground sm:pr-40 md:min-h-9">
           <span className="live-dot" />
-          {date} · week {weekNumber(now)}
+          <span className="truncate">
+            {date}
+            <span className="max-sm:hidden"> · week {weekNumber(now)}</span>
+          </span>
         </p>
         <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
           <motion.h1
@@ -133,12 +190,14 @@ export function HeroWidget({ options }: WidgetProps) {
           {showClock && (
             <div className="pb-1 md:text-right">
               <p className="font-mono text-4xl font-light tabular-nums tracking-tight md:text-5xl">
-                {String(now.getHours()).padStart(2, "0")}
-                <span className="clock-colon">:</span>
-                {String(now.getMinutes()).padStart(2, "0")}
-                <span className="ml-1 text-lg text-muted-foreground">
-                  {String(now.getSeconds()).padStart(2, "0")}
-                </span>
+                <time dateTime={now.toISOString()}>
+                  {String(now.getHours()).padStart(2, "0")}
+                  <span className="clock-colon">:</span>
+                  {String(now.getMinutes()).padStart(2, "0")}
+                  <span className="ml-1 text-lg text-muted-foreground">
+                    {String(now.getSeconds()).padStart(2, "0")}
+                  </span>
+                </time>
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
                 {Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ")}
@@ -146,21 +205,28 @@ export function HeroWidget({ options }: WidgetProps) {
             </div>
           )}
         </div>
-        {str(options.subtitle) ? (
-          <p className="max-w-2xl text-base text-subtle-foreground">{str(options.subtitle)}</p>
-        ) : (
-          <p className="text-base text-subtle-foreground">
-            {facts.map((fact, index) => (
-              <span key={fact}>
-                {index > 0 && <span className="mx-2 text-dim">/</span>}
-                {fact}
-              </span>
+        {subtitle ? (
+          <p className="max-w-2xl text-base text-subtle-foreground">{subtitle}</p>
+        ) : facts === null ? null : facts !== "loading" ? (
+          <ul aria-label="Today in numbers" className="flex flex-wrap gap-2">
+            {facts.map((fact) => (
+              <li key={fact.key}>
+                <Link to={fact.to} className="fact-pill" data-tone={fact.tone}>
+                  {fact.text}
+                </Link>
+              </li>
             ))}
-          </p>
+          </ul>
+        ) : (
+          // Nothing is claimed before the numbers have loaded.
+          <div aria-hidden="true" className="flex gap-2">
+            <span className="widget-shimmer h-8 w-28 rounded-full" />
+            <span className="widget-shimmer h-8 w-44 rounded-full" />
+          </div>
         )}
       </div>
       {showProgress && (
-        <div className="flex flex-wrap gap-x-8 gap-y-4">
+        <ul aria-label="Time gone" className="flex flex-wrap gap-x-8 gap-y-4">
           {(
             [
               ["Day", p.day],
@@ -169,9 +235,9 @@ export function HeroWidget({ options }: WidgetProps) {
               ["Year", p.year],
             ] as const
           ).map(([label, value]) => (
-            <div key={label} className="flex items-center gap-3">
+            <li key={label} className="flex items-center gap-3">
               <Ring value={value} size={40} stroke={3}>
-                <span className="text-3xs tabular-nums text-subtle-foreground">
+                <span aria-hidden="true" className="text-3xs tabular-nums text-subtle-foreground">
                   {Math.floor(value * 100)}
                 </span>
               </Ring>
@@ -180,9 +246,9 @@ export function HeroWidget({ options }: WidgetProps) {
                 <br />
                 <span className="text-foreground">{Math.floor(value * 100)}% gone</span>
               </span>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );
@@ -198,8 +264,12 @@ export function StatWidget({ options, meta }: WidgetProps) {
   const name = str(options.collection);
   const collection = meta.collections.find((entry) => entry.name === name);
   const items = useCollectionItems(name);
-  const where = record(options.where);
-  const filtered = (items.data ?? []).filter((item) => matchesWhere(item, where));
+  const where = useStable(record(options.where));
+
+  const filtered = useMemo(
+    () => (items.data ?? []).filter((item) => matchesWhere(item, where)),
+    [items.data, where],
+  );
 
   const dateField =
     str(options.field) || collection?.fields.find((field) => field.type === "date")?.name || "";
@@ -223,6 +293,10 @@ export function StatWidget({ options, meta }: WidgetProps) {
   }, [filtered, dateField]);
 
   if (!collection) return <WidgetEmpty>Choose a collection in the settings.</WidgetEmpty>;
+
+  const state = queryState(items, <WidgetLoading variant="figure" rows={1} />);
+
+  if (state) return state;
 
   return (
     <Link
@@ -286,6 +360,10 @@ export function BreakdownWidget({ options, meta }: WidgetProps) {
     return <WidgetEmpty>Choose a collection and a field to group by.</WidgetEmpty>;
   }
 
+  const state = queryState(items, <WidgetLoading variant="figure" rows={2} />);
+
+  if (state) return state;
+
   const total = Math.max(
     1,
     groups.reduce((sum, group) => sum + group.count, 0),
@@ -327,6 +405,8 @@ export function BreakdownWidget({ options, meta }: WidgetProps) {
             <Link
               to="/c/$name"
               params={{ name: collection.name }}
+              // "—" counts items with no value: the collection has no filter for "not set".
+              search={group.value === "—" ? {} : { filter: fieldName, value: group.value }}
               className="truncate text-subtle-foreground hover:text-foreground"
             >
               {group.value}
@@ -343,6 +423,10 @@ export function BreakdownWidget({ options, meta }: WidgetProps) {
 
 export function ProblemsWidget() {
   const problems = useProblems();
+  const state = queryState(problems, <WidgetLoading variant="figure" rows={1} />);
+
+  if (state) return state;
+
   const list = problems.data ?? [];
   const files = new Set(list.map((problem) => problem.path)).size;
 

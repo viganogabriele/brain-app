@@ -9,6 +9,7 @@ import {
   type YamlValue,
 } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
+import { CloudOff, RotateCw } from "lucide-react";
 import { animate, useInView, useReducedMotion } from "motion/react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 
@@ -155,13 +156,95 @@ export function CollectionDot({ collection }: { collection?: Collection }) {
   );
 }
 
-export function WidgetEmpty({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
+export function WidgetEmpty({
+  icon,
+  children,
+  action,
+}: {
+  icon?: ReactNode;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
   return (
-    <div className="flex h-full min-h-24 flex-col items-center justify-center gap-2 text-center text-sm text-muted-foreground">
-      {icon}
-      <p className="max-w-60">{children}</p>
+    <div className="flex h-full min-h-24 flex-col items-center justify-center gap-2.5 text-center text-sm text-muted-foreground">
+      {icon && <span className="widget-empty-icon">{icon}</span>}
+      <p className="max-w-64 text-balance">{children}</p>
+      {action}
     </div>
   );
+}
+
+/** Placeholder rows in the shape of a widget's content, while its data loads. */
+export function WidgetLoading({
+  rows = 3,
+  variant = "rows",
+}: {
+  rows?: number;
+  variant?: "rows" | "figure" | "block";
+}) {
+  return (
+    <div role="status" aria-label="Loading" className="flex h-full min-h-24 flex-col gap-3">
+      {variant === "figure" && <span className="widget-shimmer h-12 w-24 rounded-xl" />}
+      {variant === "block" ? (
+        <span className="widget-shimmer min-h-24 flex-1 rounded-2xl" />
+      ) : (
+        Array.from({ length: rows }, (_, index) => (
+          <span
+            // oxlint-disable-next-line react/no-array-index-key -- placeholder rows have no identity
+            key={index}
+            ref={styleVars({ "--w": `${92 - ((index * 17) % 40)}%` })}
+            className="widget-shimmer widget-shimmer-row h-4 rounded-full"
+          />
+        ))
+      )}
+    </div>
+  );
+}
+
+/** A request that failed, with a retry. */
+export function WidgetError({ error, retry }: { error: Error; retry: () => void }) {
+  return (
+    <div
+      role="alert"
+      className="flex h-full min-h-24 flex-col items-center justify-center gap-2.5 text-center text-sm"
+    >
+      <span className="widget-empty-icon" data-tone="danger">
+        <CloudOff className="size-5" />
+      </span>
+      <p className="max-w-64 text-balance text-muted-foreground">
+        Could not load this: {error.message}
+      </p>
+      <button type="button" onClick={retry} className="widget-pill">
+        <RotateCw className="size-3.5" />
+        Retry
+      </button>
+    </div>
+  );
+}
+
+interface QueryLike {
+  isPending: boolean;
+  isError: boolean;
+  error: Error | null;
+  refetch: () => Promise<object>;
+  fetchStatus?: string;
+}
+
+/**
+ * What a widget shows instead of its content while a query has no data: a loading skeleton, or the
+ * error with a retry. `null` once there is data to show (also when a disabled query never runs).
+ */
+export function queryState(
+  query: QueryLike,
+  loading: ReactNode = <WidgetLoading />,
+): ReactNode | null {
+  if (query.isError && query.error) {
+    return <WidgetError error={query.error} retry={() => void query.refetch()} />;
+  }
+
+  if (query.isPending && query.fetchStatus !== "idle") return loading;
+
+  return null;
 }
 
 type Targets = Pick<GraphNode, "id" | "slug" | "title">[];

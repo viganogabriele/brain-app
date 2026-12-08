@@ -75,6 +75,7 @@ export function WidgetGallery({
             <button
               key={entry}
               type="button"
+              autoFocus={entry === "All"}
               aria-pressed={group === entry}
               onClick={() => setGroup(entry)}
               className={cn(
