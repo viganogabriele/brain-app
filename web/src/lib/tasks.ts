@@ -96,6 +96,10 @@ export function useCreateTask() {
     },
     onSuccess: (task, _input, context) =>
       setTasks(client, (tasks) => {
+        if (!tasks.some((entry) => entry.id === context.placeholder)) {
+          return tasks.some((entry) => entry.id === task.id) ? tasks : [task, ...tasks];
+        }
+
         rowKeys.set(task.id, context.placeholder);
 
         // A refetch can land before this response and already hold the created task: it is dropped
