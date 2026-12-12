@@ -1,3 +1,5 @@
+import { SyncIndicator } from "../components/shell/sync-status.tsx";
+import { UserMenu } from "../components/shell/user-menu.tsx";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowUpRight,
@@ -34,7 +36,10 @@ function BrowsePage() {
         title="Browse"
         description={meta.data?.vaultName}
         icon={<IconBadge icon={Folder} tone="muted" size="lg" />}
-      />
+      >
+        {meta.data && <SyncIndicator sync={meta.data.sync} />}
+        <UserMenu compact />
+      </PageHeader>
       <ReadState pending={meta.isPending} error={meta.error} retry={() => void meta.refetch()} />
       <nav aria-label="Browse" data-browse-nav>
         {dashboards.map((dashboard, index) => (

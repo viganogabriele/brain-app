@@ -1,4 +1,6 @@
 // Service worker for the app shell only (SPEC §7): data under /api is always live and never touched here.
+// Never cached: /api/*, /auth/* (sign-in), and any answer that is not a plain 200 (401, redirects to the
+// sign-in page, errors): a signed-out browser must never be served a stale signed-in shell.
 const CACHE = "brain-shell-__BUILD_ID__";
 const MAX_ASSETS = 128;
 const SHELL = "/index.html";
@@ -11,24 +13,37 @@ function isApi(url) {
   return url.pathname === "/api" || url.pathname.startsWith("/api/");
 }
 
+function isAuth(url) {
+  return url.pathname === "/auth" || url.pathname.startsWith("/auth/");
+}
+
+function cacheable(response) {
+  return (
+    response.status === 200 &&
+    !response.redirected &&
+    response.type !== "opaque" &&
+    response.type !== "opaqueredirect"
+  );
+}
+
 function assetsIn(text, pattern) {
   return Array.from(text.matchAll(pattern), (match) => match[1]);
 }
 
 async function cacheShell() {
   const cache = await caches.open(CACHE);
-  const page = await fetch(SHELL, { cache: "reload" });
+  const page = await fetch(SHELL, { cache: "reload", redirect: "manual" });
 
-  if (!page.ok) throw new Error(`Shell unavailable: ${page.status}`);
+  if (!cacheable(page)) throw new Error(`Shell unavailable: ${page.status}`);
 
   await cache.put(SHELL, page.clone());
 
   const files = assetsIn(await page.text(), /(?:src|href)="(\/assets\/[^"]+)"/g);
 
   for (const file of files) {
-    const response = await fetch(file);
+    const response = await fetch(file, { redirect: "manual" });
 
-    if (!response.ok) continue;
+    if (!cacheable(response)) continue;
 
     await cache.put(file, response.clone());
 
@@ -36,9 +51,9 @@ async function cacheShell() {
       for (const font of assetsIn(await response.text(), /url\(["']?(\/assets\/[^)"']+)["']?\)/g)) {
         if (await cache.match(font)) continue;
 
-        const fontResponse = await fetch(font);
+        const fontResponse = await fetch(font, { redirect: "manual" });
 
-        if (fontResponse.ok) await cache.put(font, fontResponse);
+        if (cacheable(fontResponse)) await cache.put(font, fontResponse);
       }
   }
 }
@@ -49,7 +64,7 @@ async function navigate(request) {
   try {
     const response = await fetch(request);
 
-    if (response.ok) await cache.put(SHELL, response.clone());
+    if (cacheable(response)) await cache.put(SHELL, response.clone());
 
     return response;
   } catch (error) {
@@ -69,7 +84,7 @@ async function cacheFirst(request) {
 
   const response = await fetch(request);
 
-  if (response.ok) {
+  if (cacheable(response)) {
     await cache.put(request, response.clone());
     const entries = await cache.keys();
 
@@ -100,7 +115,8 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  if (request.method !== "GET" || url.origin !== self.location.origin || isApi(url)) return;
+  if (request.method !== "GET" || url.origin !== self.location.origin || isApi(url) || isAuth(url))
+    return;
 
   if (request.mode === "navigate") event.respondWith(navigate(request));
   else if (isShellAsset(url)) event.respondWith(cacheFirst(request));

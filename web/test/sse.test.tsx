@@ -5,12 +5,22 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { PrivateModeProvider, usePrivateMode } from "../src/lib/private-mode.tsx";
 import { queryKeys } from "../src/lib/queries.ts";
 import { useSSE, type EventSourceFactory } from "../src/lib/sse.ts";
+import type { SessionInfo } from "@brain/shared";
+
 import { FakeEventSource, metaFixture } from "./fixtures.ts";
 
 afterEach(cleanup);
 
-function Listener({ factory }: { factory: EventSourceFactory }) {
-  useSSE(factory);
+const signedIn = async () => ({ mode: "oidc" as const, user: null, expiresAt: null });
+
+function Listener({
+  factory,
+  checkSession = signedIn,
+}: {
+  factory: EventSourceFactory;
+  checkSession?: () => Promise<SessionInfo | null>;
+}) {
+  useSSE(factory, checkSession);
   const { isPrivate, setPrivate } = usePrivateMode();
 
   return (
@@ -85,6 +95,22 @@ describe("SSE", () => {
     expect(client.getQueryState(["tasks"])?.isInvalidated).toBe(false);
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 4 })));
     expect(client.getQueryState(["tasks"])?.isInvalidated).toBe(true);
+  });
+
+  it("opens a new stream after the browser gave up on one, once the session is confirmed", async () => {
+    vi.useFakeTimers();
+
+    try {
+      const { sources, source } = setup();
+      act(() => source.refuse());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000);
+      });
+      expect(source.closed).toBe(true);
+      expect(sources).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("refreshes the cockpit files when one changes", () => {

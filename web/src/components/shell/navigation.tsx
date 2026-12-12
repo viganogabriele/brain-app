@@ -1,4 +1,5 @@
 import { ScrollArea } from "../ui/scroll-area.tsx";
+import { UserMenu } from "./user-menu.tsx";
 import type { Collection, Meta } from "@brain/shared";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
@@ -326,6 +327,7 @@ export function LeftNav({ meta }: { meta?: Meta }) {
           label="Customize"
           trailing={<kbd className="kbd">⌘,</kbd>}
         />
+        <UserMenu />
       </div>
     </aside>
   );

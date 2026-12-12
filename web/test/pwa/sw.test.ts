@@ -171,6 +171,36 @@ it("never intercepts /api, other methods or other origins", async () => {
   expect(intercepted).toBe(false);
 });
 
+it("never intercepts the sign-in routes", async () => {
+  const worker = setup(shell);
+  await worker.dispatch("install", {});
+
+  expect(await worker.request("/auth/login", { mode: "navigate" })).toBeNull();
+  expect(await worker.request("/auth/callback?code=x")).toBeNull();
+});
+
+it("never caches a 401, a redirect to sign in or an error as the shell", async () => {
+  const signedOut = setup({
+    ...shell,
+    "/tasks": () => new Response("Unauthorized", { status: 401 }),
+  });
+
+  await signedOut.dispatch("install", {});
+  const before = await signedOut.stores.get("brain-shell-__BUILD_ID__")?.match("/index.html");
+  const response = await signedOut.request("/tasks", { mode: "navigate" });
+
+  expect(response?.status).toBe(401);
+  const after = await signedOut.stores.get("brain-shell-__BUILD_ID__")?.match("/index.html");
+  expect(await after?.text()).toBe(await before?.text());
+
+  const redirected = setup({
+    ...shell,
+    "/index.html": () => Response.redirect(`${ORIGIN}/auth/login`, 302),
+  });
+
+  await expect(redirected.dispatch("install", {})).rejects.toThrow("Shell unavailable");
+});
+
 it("serves navigations network-first and refreshes the cached shell", async () => {
   const worker = setup({
     ...shell,

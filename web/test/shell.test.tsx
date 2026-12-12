@@ -142,9 +142,7 @@ describe("application shell", () => {
     const banner = await screen.findByRole("alert");
     expect(banner.textContent).toContain("notes/garden-plan.md");
     expect(banner.textContent).toContain("recipes/sourdough.md");
-    expect(
-      screen.getAllByRole("status").some((element) => element.textContent === "conflict"),
-    ).toBe(true);
+    expect(screen.getByRole("button", { name: "Sync conflict" })).toBeTruthy();
   });
 
   it("toggles the chat pane with both keyboard modifiers and restores main after expansion", async () => {

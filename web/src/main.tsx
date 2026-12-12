@@ -1,3 +1,5 @@
+// First: libraries imported below add <style> elements as they load, and need the CSP nonce.
+import { stylesCarryNonce } from "./lib/csp-nonce.ts";
 import { ApiRequestError } from "./lib/api.ts";
 import "./index.css";
 
@@ -51,6 +53,8 @@ declare module "@tanstack/react-router" {
 }
 
 applyStoredTheme();
+
+document.documentElement.dataset.cspNonce = String(stylesCarryNonce);
 
 const root = document.getElementById("root");
 
