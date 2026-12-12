@@ -145,7 +145,11 @@ export function createApp(deps: AppDeps): Hono {
       const site = c.req.header("Sec-Fetch-Site");
       const expected = publicUrl ? new URL(publicUrl) : new URL(c.req.url);
 
-      if (!publicUrl && config.trustProxy && c.req.header("X-Forwarded-Proto") === "https")
+      // Tailscale Serve (the only way in, in tailscale mode) and a trusted proxy terminate HTTPS and
+      // forward plain HTTP: the browser's Origin then says https.
+      const behindProxy = config.trustProxy || auth.mode === "tailscale";
+
+      if (!publicUrl && behindProxy && c.req.header("X-Forwarded-Proto") === "https")
         expected.protocol = "https:";
 
       const sameSite = site === undefined || ["same-origin", "none"].includes(site);
