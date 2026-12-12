@@ -98,7 +98,7 @@ export function createApp(deps: AppDeps): Hono {
       },
       // HSTS only where the app is known to be served over HTTPS (never on localhost or a tailnet IP).
       strictTransportSecurity: publicUrl?.protocol === "https:" ? "max-age=31536000" : false,
-      // same-origin, not no-referrer: with no-referrer, browsers send `Origin: null` on form posts (Sign
+      // same-origin, not no-referrer: with no-referrer, browsers send `Origin: null` when a form is submitted (Sign
       // out), which the CSRF check must refuse. Nothing is sent to other sites either way.
       referrerPolicy: "same-origin",
       crossOriginOpenerPolicy: "same-origin",

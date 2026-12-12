@@ -39,7 +39,7 @@ function copyFor(kind: AuthPageKind, signIn: string): PageCopy {
       status: 403,
       eyebrow: "Access denied",
       title: "This account cannot open brain",
-      body: "You signed in, but this account is not on the list of people allowed here. Sign out of the identity provider and try another account, or ask the owner to add you.",
+      body: "You signed in, but this account is not on the list of accounts allowed here. Sign out of the identity provider and try another account, or ask the owner to add you.",
       action: { label: "Try another account", href: signIn },
     },
     unavailable: {

@@ -80,7 +80,7 @@ it("keeps phone filters inline with the same search, sorting and grouping contro
   const { router } = setup("/c/shelves?view=board&field=phase");
   const toolbar = await screen.findByRole("toolbar", { name: "Collection controls" });
   expect(within(within(toolbar).getByLabelText("Views")).getAllByRole("button")).toHaveLength(4);
-  const trigger = within(toolbar).getByRole("button", { name: "Filter and sort" });
+  const trigger = within(toolbar).getByRole("button", { name: "Filters" });
   fireEvent.click(trigger);
   expect(screen.queryByRole("dialog")).toBeNull();
   expect(screen.getByRole("combobox", { name: "Group by" })).toBeTruthy();

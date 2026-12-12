@@ -36,22 +36,22 @@ items are 4 and 5 below.
 1. ✅ **[B] P2 · every page · all widths.** `/api/cockpit` and `/api/tasks` are fetched twice on every page
    load. Steps: open any page with the network panel. Cause: `useSSE` invalidates both queries on every `hello`,
    including the first one that arrives right after the initial fetch.
-    → `useSSE` refreshes on the first `hello` only what was loaded before the stream opened (test in `web/test/sse.test.tsx`).
+   → `useSSE` refreshes on the first `hello` only what was loaded before the stream opened (test in `web/test/sse.test.tsx`).
 2. ✅ **[B] P3 · `/items/<missing>` · all widths.** The 404 for a missing item is requested twice. Cause: the
    item query is not marked as settled for 4xx in the item page's second consumer (breadcrumb label).
-    → A query that just failed is not requested again by a second component (`retryOnMount: false`); error states keep Retry.
+   → A query that just failed is not requested again by a second component (`retryOnMount: false`); error states keep Retry.
 3. ✅ **[B] P2 · Dashboard edit · all widths.** (open in `AUDIT.md`) React keys of dashboard blocks are derived
    from type + title + occurrence: removing the first of two identical widgets hands its key, and its local
    state (open settings, focus, animation), to the second. Cause: no identity that survives local edits.
-    → Keys follow the block object, then type + title, then position (`block-keys.ts`, 4 unit tests); nothing is written into the Markdown.
+   → Keys follow the block object, then type + title, then position (`block-keys.ts`, 4 unit tests); nothing is written into the Markdown.
 4. ✅ **[B] P2 · every dialog · all widths.** (open in `AUDIT.md`) Initial focus lands on the scroll viewport of
    `ScrollArea` instead of the first control (rename space, new item, any dialog without its own autofocus),
    drawing a ring around the whole content. Cause: the `ScrollArea` viewport is always `tabIndex=0`, and
    `DialogContent` wraps every dialog in one.
-    → Fixed in the primitive: the dialog `ScrollArea` viewport is `tabIndex=-1`, so Radix focuses the first control (verified in Chromium: rename and new-item dialogs focus their first input).
+   → Fixed in the primitive: the dialog `ScrollArea` viewport is `tabIndex=-1`, so Radix focuses the first control (verified in Chromium: rename and new-item dialogs focus their first input).
 5. ✅ **[B] P2 · chat dock · ≥768.** `⌘J` opens the chat pane but focus stays on `<body>`: keyboard users must
    tab through the whole page to reach the composer. Cause: the dock never moves focus.
-    → Opening the pane focuses its composer unless focus is already inside.
+   → Opening the pane focuses its composer unless focus is already inside.
 
 ## Missing states
 
@@ -60,17 +60,17 @@ items are 4 and 5 below.
    Nothing says whether the server is down, the network is gone or the server failed, and nothing retries by
    itself. Steps: stop the server, or answer 500, and open any page. Cause: `MetaState` in `app-shell.tsx` and
    `ReadState` print `error.message`.
-    → `LoadError` in `shell/page-state.tsx` says offline / not answering / server error / not found, retries on reconnection and every 8 s while unreachable (5 unit tests).
+   → `LoadError` in `shell/page-state.tsx` says offline / not answering / server error / not found, retries on reconnection and every 8 s while unreachable (5 unit tests).
 7. ✅ **[S] P2 · `/`, `/today`, `/tasks`, collections, items · all widths.** The loading state of every page is
    the same three grey bars from `MetaState`, then a second, different skeleton from the page: content jumps
    twice. Cause: one generic skeleton at the shell level.
-    → `PageSkeleton` draws the outline of the page that is loading (dashboard grid, list, item columns).
+   → `PageSkeleton` draws the outline of the page that is loading (dashboard grid, list, item columns).
 8. ✅ **[S] P2 · every page.** With private mode on, the only signal is the eye icon's fill: nothing reminds the
    owner that private notes are on screen (screen sharing, a phone on the table).
-    → The switch reads "Private" in words while private files are shown.
+   → The switch reads "Private" in words while private files are shown.
 9. ✅ **[S] P2 · Dashboard edit.** Saving is invisible: no "Saving…" or "Saved", and a failed save is only a toast
    that disappears; there is no Undo for the last layout change other than removal.
-    → Floating edit bar: Saving… / Saved to … / Not saved: reason + Retry, Undo (and ⌘Z) for every change of the visit (test in `dashboard.test.tsx`).
+   → Floating edit bar: Saving… / Saved to … / Not saved: reason + Retry, Undo (and ⌘Z) for every change of the visit (test in `dashboard.test.tsx`).
 10. ⏳ **[S] P3 · shell.** While loading or after an error the sidebar shows empty "Collections" and "Spaces"
     headings.
     → P3: the empty headings last a fraction of a second on a normal connection; the page itself now shows a page-shaped skeleton and the right error.
