@@ -36,3 +36,6 @@ Where SPEC.md is silent, the simplest option that respects its principles (§1).
 - Widget options are read from hand-written YAML through zod with per-key fallbacks; a block that cannot be read is shown with its error and written back verbatim.
 - Runtime style values go through CSS custom properties set by a ref (`styleVars`), never inline styles, to satisfy the shadcn lint; state uses `data-*` attributes.
 - The PWA still starts at `/chat` (SPEC §5.1); the phone dock now leads with Home.
+- The UI/UX audit (`docs/audit-ui-ux.md`) is in English, like the request; it keeps `AUDIT.md`'s legend and status marks. Raw audit screenshots and crawler scripts live in the git-ignored `audit-shots/`; only curated before/after pairs are committed under `docs/audit/`, so the PR can show them.
+- `@axe-core/playwright` is a root dev dependency: e2e checks WCAG 2.2 AA on the main pages (no serious or critical violations).
+- This worktree's local branch is `feat/dashboard-ui-ux-audit-1` (the plain name is checked out in another worktree); it is pushed to `origin/feat/dashboard-ui-ux-audit`.
