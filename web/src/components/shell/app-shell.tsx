@@ -12,11 +12,12 @@ import { Ambient } from "./ambient.tsx";
 import { useMeta } from "../../lib/queries.ts";
 import { useSearchDialog } from "../../lib/search-dialog.tsx";
 import { useSSE, type EventSourceFactory } from "../../lib/sse.ts";
+import { useKeyboardInset } from "../../lib/viewport.ts";
 import { ChatPanel } from "../chat/chat-panel.tsx";
 import { SearchDialog } from "../search/search-dialog.tsx";
 import { Button } from "../ui/button.tsx";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "../ui/resizable.tsx";
-import { Skeleton } from "../ui/skeleton.tsx";
+import { LoadError, PageSkeleton, layoutFor } from "./page-state.tsx";
 import { BottomTabs, LeftNav } from "./navigation.tsx";
 import { ConflictBanner } from "./sync-status.tsx";
 import { Shortcuts } from "./shortcuts.tsx";
@@ -24,39 +25,19 @@ import { TopBar } from "./top-bar.tsx";
 
 export function MetaState({ children }: { children: ReactNode }) {
   const meta = useMeta();
+  const pathname = useLocation({ select: (location) => location.pathname });
 
-  if (meta.isPending) {
-    return (
-      <div role="status" aria-label="Loading navigation" className="space-y-4 p-4">
-        <Skeleton>
-          <div className="h-8 w-40" />
-        </Skeleton>
-        <Skeleton>
-          <div className="h-12 w-full" />
-        </Skeleton>
-        <Skeleton>
-          <div className="h-12 w-full" />
-        </Skeleton>
-      </div>
-    );
-  }
+  if (meta.isPending) return <PageSkeleton layout={layoutFor(pathname)} />;
 
-  if (meta.isError) {
+  if (meta.isError)
     return (
-      <div role="alert" className="space-y-3 p-4">
-        <p>Could not load the vault: {meta.error.message}</p>
-        <button
-          type="button"
-          className="min-h-11 rounded-full bg-raised px-4 text-sm hover:bg-accent"
-          onClick={() => {
-            void meta.refetch();
-          }}
-        >
-          Retry
-        </button>
-      </div>
+      <LoadError
+        error={meta.error}
+        retry={() => {
+          void meta.refetch();
+        }}
+      />
     );
-  }
 
   return children;
 }
@@ -71,7 +52,7 @@ function ChatPane() {
     <ResizablePanelGroup orientation="horizontal">
       {!fullWidth && (
         <ResizablePanel id="main" defaultSize="70%" minSize="30%">
-          <main key={pathname} className="app-main h-full overflow-hidden">
+          <main key={pathname} id="main" tabIndex={-1} className="app-main h-full overflow-hidden">
             <ScrollArea>
               <div className="route-enter">
                 <Outlet />
@@ -125,6 +106,7 @@ export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSou
   useSSE(eventSourceFactory);
   useChatEvents();
   useSpotlight();
+  useKeyboardInset();
   const navigate = useNavigate();
   const meta = useMeta();
   const chat = useChatDock();
@@ -174,6 +156,9 @@ export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSou
 
   return (
     <div className="shell-layout flex h-dvh overflow-hidden">
+      <a href="#main" className="skip-link">
+        Skip to content
+      </a>
       <Ambient />
       {desktop && <LeftNav meta={meta.data} />}
       <div className="shell-workspace flex min-w-0 flex-1 flex-col">
@@ -184,7 +169,12 @@ export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSou
             {desktop && !chatRoute ? (
               <ChatPane />
             ) : (
-              <main key={pathname} className="app-main h-full overflow-hidden">
+              <main
+                key={pathname}
+                id="main"
+                tabIndex={-1}
+                className="app-main h-full overflow-hidden"
+              >
                 {chatRoute ? (
                   <Outlet />
                 ) : (

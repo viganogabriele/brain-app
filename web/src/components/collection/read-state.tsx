@@ -1,5 +1,6 @@
-import { Button } from "../ui/button.tsx";
-import { Skeleton } from "../ui/skeleton.tsx";
+import { useLocation } from "@tanstack/react-router";
+
+import { LoadError, PageSkeleton, layoutFor } from "../shell/page-state.tsx";
 
 export function ReadState({
   pending,
@@ -10,27 +11,11 @@ export function ReadState({
   error: Error | null;
   retry: () => void;
 }) {
-  if (error)
-    return (
-      <div role="alert" className="surface-panel space-y-4 p-6">
-        <p>{error.message}</p>
-        <Button type="button" variant="outline" onClick={retry}>
-          Retry
-        </Button>
-      </div>
-    );
+  const pathname = useLocation({ select: (location) => location.pathname });
 
-  if (pending)
-    return (
-      <div role="status" aria-label="Loading view" className="space-y-3 p-4">
-        <div className="grid h-8 w-48">
-          <Skeleton />
-        </div>
-        <div className="grid h-24 w-full">
-          <Skeleton />
-        </div>
-      </div>
-    );
+  if (error) return <LoadError error={error} retry={retry} />;
+
+  if (pending) return <PageSkeleton layout={layoutFor(pathname)} />;
 
   return null;
 }

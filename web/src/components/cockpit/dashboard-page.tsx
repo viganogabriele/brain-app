@@ -36,7 +36,6 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
-  RotateCw,
   Settings2,
   Sparkles,
   Trash2,
@@ -79,35 +78,13 @@ import { typing } from "../shell/shortcuts.tsx";
 import { SourceDialog } from "./source-dialog.tsx";
 import { SpaceDetailsDialog } from "./space-details-dialog.tsx";
 import { VaultIcon } from "./vault-icon.tsx";
+import { reconcileKeys, type KeyedBlock } from "./block-keys.ts";
+import { LoadError, PageSkeleton } from "../shell/page-state.tsx";
 import { WidgetGallery } from "./widget-gallery.tsx";
 import { WidgetSettings } from "./widget-settings.tsx";
 import { WIDGET_MAP } from "./widgets/registry.tsx";
 import { WidgetEmpty } from "./widgets/parts.tsx";
 import type { WidgetLink } from "./widgets/types.ts";
-
-/* ---- keys ---------------------------------------------------------------------------------------- */
-
-function signature(block: DashboardBlock): string {
-  return block.kind === "markdown"
-    ? `md:${block.text.slice(0, 80)}`
-    : `${block.type}:${block.title ?? ""}`;
-}
-
-/**
- * Keys that survive a reorder and an option change (a ticked habit must not remount its widget): the
- * widget's type and title, plus its occurrence number.
- */
-function withKeys(blocks: DashboardBlock[]): Array<{ key: string; block: DashboardBlock }> {
-  const seen = new Map<string, number>();
-
-  return blocks.map((block) => {
-    const base = signature(block);
-    const count = seen.get(base) ?? 0;
-    seen.set(base, count + 1);
-
-    return { key: `${base}#${count}`, block };
-  });
-}
 
 /* ---- error boundary ------------------------------------------------------------------------------ */
 
@@ -572,7 +549,20 @@ function DashboardView({
     return () => window.removeEventListener("keydown", keydown);
   }, [unreadable]);
 
-  const keyed = useMemo(() => withKeys(blocks), [blocks]);
+  const keyCounter = useRef(0);
+  const keyedBefore = useRef<KeyedBlock[]>([]);
+
+  const keyed = useMemo(() => {
+    const next = reconcileKeys(keyedBefore.current, blocks, () => {
+      keyCounter.current += 1;
+
+      return `block-${keyCounter.current}`;
+    });
+
+    keyedBefore.current = next;
+
+    return next;
+  }, [blocks]);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -922,8 +912,8 @@ function DashboardView({
         onChange={(block) => {
           if (settingsIndex < 0) return;
           const next = blocks.map((entry, other) => (other === settingsIndex ? block : entry));
+          // The edited block keeps its key (same position), so its settings stay open.
           commit(next);
-          setSettingsKey(withKeys(next)[settingsIndex]?.key ?? null);
         }}
       />
       <SpaceDetailsDialog
@@ -966,63 +956,23 @@ function DashboardView({
   );
 }
 
-function DashboardSkeleton() {
-  return (
-    <div className="page-content" role="status" aria-label="Loading dashboard">
-      <div className="flex flex-col gap-4 py-4">
-        <span className="widget-shimmer h-4 w-56 rounded-full" />
-        <span className="widget-shimmer h-14 w-full max-w-xl rounded-2xl" />
-        <span className="widget-shimmer h-8 w-72 rounded-full" />
-      </div>
-      <div className="dash-grid">
-        {(["l", "l", "m", "m", "m"] as const).map((size, index) => (
-          <div
-            // oxlint-disable-next-line react/no-array-index-key -- placeholder cells have no identity
-            key={index}
-            className="dash-cell"
-            data-size={size}
-            data-height={index < 2 ? 2 : 1}
-          >
-            <div className="widget-shimmer h-full rounded-3xl" />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 export function DashboardRoute({ name }: { name: string | null }) {
   const meta = useMeta();
   const { dashboards, pending, error, refetch } = useDashboards();
 
-  if ((pending && !error) || (meta.isPending && !meta.error)) return <DashboardSkeleton />;
+  if ((pending && !error) || (meta.isPending && !meta.error))
+    return <PageSkeleton layout="dashboard" />;
 
-  if (error || !meta.data) {
+  if (error || !meta.data)
     return (
-      <div className="page-content">
-        <div role="alert" className="dash-empty">
-          <span className="widget-icon size-14" data-tone="danger">
-            <LayoutDashboard className="size-6" />
-          </span>
-          <div className="space-y-1.5">
-            <p className="font-display text-2xl">The dashboards could not be loaded</p>
-            <p className="max-w-md text-sm text-muted-foreground">
-              {error?.message ?? meta.error?.message ?? "The server did not answer."}
-            </p>
-          </div>
-          <Button
-            variant="outline"
-            onClick={() => {
-              void refetch();
-              void meta.refetch();
-            }}
-          >
-            <RotateCw /> Retry
-          </Button>
-        </div>
-      </div>
+      <LoadError
+        error={error ?? meta.error ?? new Error("The server did not answer.")}
+        retry={() => {
+          void refetch();
+          void meta.refetch();
+        }}
+      />
     );
-  }
 
   const dashboard = name === null ? dashboards[0] : dashboards.find((entry) => entry.name === name);
 
