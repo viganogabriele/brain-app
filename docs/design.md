@@ -28,6 +28,21 @@ and `web/src/styles/cockpit.css`. Semantic names are stable, so every page follo
 | Radius (theme)                    | `--radius` panels, `--radius-inner` (64%) nested blocks             | `rounded-3xl` / `rounded-xl`, `rounded-2xl` / `rounded-md`                       |
 | Density (theme)                   | `--density` multiplies page padding, grid gaps and widget padding   | —                                                                                |
 
+Accent rules (2026-12): `--accent-color` is the theme accent **lifted until it reaches 4.5:1 against the
+darkest panel** (`#171a24`), keeping its hue, so it works as text (`text-primary`, links, the active pill) as
+well as a fill; `--accent-ink` is whichever of `#05060a` and white contrasts more with it (WCAG ratio, not a
+luminance threshold). Both are computed in `applyTheme` (`web/src/lib/cockpit.tsx`); tests in
+`web/test/cockpit/accent.test.ts`.
+
+Focus: one indicator for everything, a solid 2px `--ring` (the accent) outline at 2px offset on
+`:focus-visible`; field shells (`field-shell`) show it as an accent border with a 3px halo instead. A
+"Skip to content" link is the first Tab stop on every page.
+
+Breakpoints: the desktop shell (sidebar, chat pane) needs width ≥ 768px **and** height ≥ 512px: the `desk:`
+custom variant in CSS and `DESKTOP_SHELL` / `isPhoneShell()` in `web/src/lib/viewport.ts`. Page layouts still
+use width breakpoints. Dialogs are bottom sheets below 640px (`sm`), riding above the on-screen keyboard
+through `--keyboard-inset`.
+
 Small type tokens: `text-2xs` (11px), `text-3xs` (10px), `tracking-eyebrow`, `leading-display`. Never use
 arbitrary values (`text-[11px]`): the shadcn lint refuses them. Runtime values (an index for a stagger, a
 ratio, a swatch colour) go through `styleVars()` (`web/src/lib/style-vars.ts`), a ref that sets CSS custom
@@ -80,7 +95,9 @@ variant when the system needs one. Use static classes and `cn`; do not construct
   a raised active pill, primary has a lime active pill, line retains the underline option.
 - **Card**: `variant="default" | "raised" | "glass" | "hero"`; default card, grey highlight, glass,
   or deep green gradient. Keep CardHeader/Title/Description/Action/Content/Footer for consistent padding.
-- **Dialog / Sheet**: 24px radius, soft shadow, blurred scrim, circular close action. Sheet retains
+- **Dialog / Sheet**: 24px radius, soft shadow, blurred scrim, circular close action. Below 640px a dialog is a
+  full-width bottom sheet (rounded top, safe-area padding); its scroll viewport never takes focus, so the
+  first control does. Sheet retains
   `side="top" | "right" | "bottom" | "left"`; use bottom on phones. Popovers and menu surfaces use
   16px radius and floating shadows; menu rows use 12px hover blocks with ≥44px phone targets.
 - **Checkbox**: circular 20px visual with lime checked state. **Switch**: `size="default" | "sm"`,
@@ -112,6 +129,20 @@ shared colour per origin; Today and item History both use it.
 (no "people", "events" or "projects" special cases). They read structure instead: a calendar view without a `done`
 field reads as a timeline, a date field with `stale_after_days` drives "Getting stale" and the overdue filter,
 `summary` fields drive card and row details, and every item gets the same Edit, Ask and graph actions.
+
+## Page states
+
+Every page loads and fails the same way, from `web/src/components/shell/page-state.tsx`:
+
+- `PageSkeleton layout="dashboard" | "list" | "item" | "page"`: shimmer blocks with the outline of the page
+  that is coming, so nothing jumps when it arrives (`layoutFor(pathname)` picks one).
+- `LoadError`: an `EmptyState` that says what happened in plain words: **offline** (retries when the device
+  reconnects), **unreachable** (502/503/504 or no answer: retries every 8 s), **server error** (the message and
+  status; Retry only), **not found**. Never a raw `error.message` alone.
+
+Dashboard edit mode puts its controls in one floating bar (`dash-editbar`) at the bottom: save state
+("Saving…", "Saved to …", "Not saved: … Retry"), Undo (also ⌘Z, the whole visit's history), + Widget and
+Done. Entering edit mode moves nothing on the page.
 
 ## Shared utility classes
 
