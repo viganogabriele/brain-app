@@ -2,7 +2,18 @@
 # Caddy trusts no proxy in front of it (its default): it replaces any X-Forwarded-For a client sends with
 # the address it saw, which is what brain-app reads with TRUST_PROXY=true.
 {
-	email {$ACME_EMAIL}
+	email "{$ACME_EMAIL}"
+	log default {
+		format filter {
+			wrap json
+			fields {
+				# OIDC codes, state, return paths and logout hints can occur here.
+				request>uri delete
+				request>headers>Referer delete
+				resp_headers>Location delete
+			}
+		}
+	}
 }
 
 {$BRAIN_DOMAIN} {
@@ -19,8 +30,5 @@
 		flush_interval -1
 	}
 
-	log {
-		output stdout
-		format json
-	}
+	log
 }

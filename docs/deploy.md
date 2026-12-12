@@ -26,7 +26,15 @@ git clone https://github.com/<owner>/brain-app.git ~/brain
 cd ~/brain
 cp .env.example .env
 chmod 600 .env
+mkdir -p vault data
+id -u
+id -g
 ```
+
+Set `BRAIN_UID` and `BRAIN_GID` in `.env` to the two numbers printed above. Run these commands as the
+non-root owner of the deploy key. If you change `VAULT_DIR` or `DATA_DIR`, create those directories as
+the same user before starting Compose. Docker can otherwise create root-owned directories that the app
+cannot write to.
 
 Every value is described in [`.env.example`](../.env.example). The app validates them when it starts and
 stops with a message naming each wrong one.
@@ -49,7 +57,7 @@ VAULT_DIR=./vault
 DEPLOY_KEY=./deploy_key
 ```
 
-On first start the app clones `VAULT_REPO` into `VAULT_DIR` (`./vault` must not exist, or be empty). An empty
+On first start the app clones `VAULT_REPO` into `VAULT_DIR` (empty for a fresh clone). An empty
 repository works: the first change made in the app creates its `main` branch. An existing clone is used as
 it is.
 
@@ -95,6 +103,9 @@ OIDC_ALLOWED_GROUPS=brain
 SESSION_SECRET=<output of: openssl rand -base64 48>
 ```
 
+Caddy requires `BRAIN_DOMAIN` at startup. `ACME_EMAIL` is optional. Its access and error logs omit the
+request URI, Referer and redirect Location to keep sign-in codes and logout tokens out of logs.
+
 The app has its own allowlist on top of Pocket ID's: `OIDC_ALLOWED_SUBJECTS` (your user id in Pocket ID,
 the most stable choice), `OIDC_ALLOWED_EMAILS` (verified emails only) and `OIDC_ALLOWED_GROUPS` (from the
 `groups` scope). At least one must be set; a match on any is enough. After your first sign-in, the server log
@@ -128,7 +139,7 @@ docker compose ps            # brain-app "healthy", caddy "running"
 docker compose logs -f brain-app
 ```
 
-Path B (Tailscale only): set `AUTH_MODE=tailscale`, `ALLOWED_USER=<your tailscale login>` and
+Path B (Tailscale only): omit `BRAIN_DOMAIN` and `ACME_EMAIL`. Set `AUTH_MODE=tailscale`, `ALLOWED_USER=<your tailscale login>` and
 `PUBLIC_URL=https://<machine>.<tailnet>.ts.net` (or leave `PUBLIC_URL` empty) in `.env`, then
 
 ```sh
@@ -203,7 +214,7 @@ cp .env.example .env
 # OIDC_CLIENT_ID=brain; OIDC_CLIENT_SECRET=anything; OIDC_ALLOWED_GROUPS=brain;
 # SESSION_SECRET=$(openssl rand -base64 48); BRAIN_UID=$(id -u); BRAIN_GID=$(id -g)
 mkdir -p data && touch deploy_key
-cp -r examples/vault vault && git -C vault init -q -b main && git -C vault add -A && \
+mkdir -p vault && cp -r examples/vault/. vault/ && git -C vault init -q -b main && git -C vault add -A && \
   git -C vault -c user.name=t -c user.email=t@t commit -qm init
 docker compose -f compose.yaml -f deploy/test/compose.test.yaml up -d --build
 curl -sk -o /dev/null -w '%{http_code}\n' https://brain.localhost:8443/api/meta   # 401

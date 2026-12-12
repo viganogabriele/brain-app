@@ -16,6 +16,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: git config --global user.name 'Brain CI'
       - run: git config --global user.email 'ci@example.test'
+      - name: Validate Tailscale without a public domain and Caddy without an ACME email
+        run: |
+          sed '/^BRAIN_DOMAIN=/d' .env.example > .env
+          docker compose -f compose.yaml -f deploy/compose.tailscale.yaml config -q
+          rm .env
+          docker run --rm -e BRAIN_DOMAIN=brain.localhost -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile
       - run: pnpm check
       - run: pnpm test
       - run: pnpm exec playwright install --with-deps chromium

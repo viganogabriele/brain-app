@@ -60,8 +60,15 @@ services:
     restart: unless-stopped
     depends_on:
       brain-app: { condition: service_healthy }
+    # Compose interpolates even unused services. Require the domain only when Caddy starts.
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        : "$${BRAIN_DOMAIN:?set BRAIN_DOMAIN in .env, e.g. brain.example.com}"
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
     environment:
-      BRAIN_DOMAIN: ${BRAIN_DOMAIN:?set BRAIN_DOMAIN in .env, e.g. brain.example.com}
+      BRAIN_DOMAIN: ${BRAIN_DOMAIN:-}
       ACME_EMAIL: ${ACME_EMAIL:-}
     ports:
       - "80:80"
