@@ -87,12 +87,12 @@
   }
 }
 
-.sync-dot {
+[data-sync-dot] {
   background: var(--success);
 }
-.sync-dot[data-sync-dot="busy"] {
+[data-sync-dot="busy"] {
   background: var(--warning);
 }
-.sync-dot[data-sync-dot="danger"] {
+[data-sync-dot="danger"] {
   background: var(--destructive);
 }

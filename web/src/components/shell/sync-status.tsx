@@ -77,7 +77,7 @@ export function SyncIndicator({ sync }: { sync: SyncStatus }) {
           <span
             aria-hidden="true"
             data-sync-dot={failing ? "danger" : sync.state === "syncing" || pending ? "busy" : "ok"}
-            className="sync-dot size-2 rounded-full"
+            className="size-2 rounded-full"
           />
           {failing || sync.state === "syncing"
             ? words[sync.state]
