@@ -1,0 +1,97 @@
+import { execFile } from "node:child_process";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { promisify } from "node:util";
+
+import { afterEach, describe, expect, it } from "vite-plus/test";
+
+import { GitQueue } from "../../src/git/queue.ts";
+import { ensureVaultClone } from "../../src/sync/bootstrap.ts";
+
+const run = promisify(execFile);
+const cleanups: string[] = [];
+
+afterEach(async () => {
+  for (const path of cleanups.splice(0)) await rm(path, { recursive: true, force: true });
+});
+
+async function temp(): Promise<string> {
+  const path = await mkdtemp(join(tmpdir(), "brain-bootstrap-"));
+  cleanups.push(path);
+
+  return path;
+}
+
+async function bareRemote(withCommit: boolean): Promise<string> {
+  const root = await temp();
+  const remote = join(root, "vault.git");
+  await run("git", ["init", "--bare", "-b", "main", remote]);
+
+  if (withCommit) {
+    const seed = join(root, "seed");
+    await run("git", ["clone", remote, seed]);
+    await writeFile(join(seed, "note.md"), "# Hello\n");
+    await run("git", ["add", "-A"], { cwd: seed });
+    await run(
+      "git",
+      ["-c", "user.name=T", "-c", "user.email=t@example.test", "commit", "-m", "seed"],
+      {
+        cwd: seed,
+      },
+    );
+    await run("git", ["push", "origin", "HEAD:refs/heads/main"], { cwd: seed });
+  }
+
+  return remote;
+}
+
+describe("vault bootstrap", () => {
+  it("clones an existing repository on first start, then leaves the clone alone", async () => {
+    const remote = await bareRemote(true);
+    const vault = join(await temp(), "vault");
+
+    expect(await ensureVaultClone(vault, remote, "origin")).toBe("cloned");
+    expect(await readFile(join(vault, "note.md"), "utf8")).toBe("# Hello\n");
+    expect(await ensureVaultClone(vault, remote, "origin")).toBe("existing");
+  });
+
+  it("starts from an empty repository and creates its branch with the first push", async () => {
+    const remote = await bareRemote(false);
+    const vault = join(await temp(), "vault");
+
+    expect(await ensureVaultClone(vault, remote, "origin")).toBe("cloned-empty");
+
+    const queue = new GitQueue({
+      root: vault,
+      author: { name: "Ada", email: "ada@example.test" },
+      remote: "origin",
+    });
+
+    expect((await queue.pull()).ok).toBe(true);
+    await writeFile(join(vault, "first.md"), "# First\n");
+    await queue.commitStray();
+    expect((await queue.push()).ok).toBe(true);
+
+    const { stdout } = await run("git", ["--git-dir", remote, "log", "--format=%s", "main"]);
+    expect(stdout.trim()).not.toBe("");
+  });
+
+  it("refuses to clone over a folder that has other files", async () => {
+    const vault = join(await temp(), "vault");
+    await mkdir(vault);
+    await writeFile(join(vault, "keep.txt"), "mine");
+
+    await expect(ensureVaultClone(vault, await bareRemote(true), "origin")).rejects.toThrow(
+      "not empty",
+    );
+  });
+
+  it("reports an unreachable repository with git's reason", async () => {
+    const vault = join(await temp(), "vault");
+
+    await expect(
+      ensureVaultClone(vault, join(await temp(), "missing.git"), "origin"),
+    ).rejects.toThrow("Could not clone the vault");
+  });
+});

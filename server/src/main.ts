@@ -11,6 +11,7 @@ import { RunManager } from "./chat/runner.ts";
 import { openStore } from "./chat/store.ts";
 import { openTaskStore } from "./tasks/store.ts";
 import { loadConfig } from "./config.ts";
+import { ensureVaultClone } from "./sync/bootstrap.ts";
 import { createOidcProvider } from "./auth/oidc.ts";
 import { SessionStore } from "./auth/sessions.ts";
 import { EventHub, publishIndexChanges } from "./events/hub.ts";
@@ -24,6 +25,15 @@ import { git } from "./git/run.ts";
 import { startSyncLoop, syncTick } from "./sync/loop.ts";
 
 const config = loadConfig();
+
+const cloned = await ensureVaultClone(
+  config.vaultPath,
+  config.vaultRepo,
+  config.gitRemote ?? "origin",
+);
+
+if (cloned !== "existing") console.info(`Vault cloned from VAULT_REPO (${cloned})`);
+
 const index = await VaultIndex.open(config.vaultPath, { timezone: config.timezone });
 const hub = new EventHub();
 const unsubscribe = publishIndexChanges(index, hub);

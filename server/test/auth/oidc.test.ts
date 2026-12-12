@@ -523,8 +523,13 @@ describe("OIDC sign-in", () => {
       if (route.method !== "GET" || !route.path.startsWith("/api/") || route.path === "/api/events")
         continue;
 
-      const path = route.path.replace(/:([A-Za-z]+)\{[^}]*\}/g, "notes/about.md").replace(/:([A-Za-z]+)/g, "books");
-      const body = await (await h.app.request(`${PUBLIC}${path}`, withSession(session ?? ""))).text();
+      const path = route.path
+        .replace(/:([A-Za-z]+)\{[^}]*\}/g, "notes/about.md")
+        .replace(/:([A-Za-z]+)/g, "books");
+
+      const body = await (
+        await h.app.request(`${PUBLIC}${path}`, withSession(session ?? ""))
+      ).text();
 
       for (const secret of secrets) expect(body, path).not.toContain(secret);
       expect(body, path).not.toMatch(/eyJhbGci/);

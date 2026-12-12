@@ -7,6 +7,8 @@ const EnvSchema = z.object({
   VAULT_PATH: z.string().min(1, "VAULT_PATH is required: the path of the vault's git clone"),
   DATA_PATH: z.string().default("./data"),
   GIT_REMOTE: z.string().optional(),
+  /** The vault repository to clone on first start (e.g. git@github.com:you/vault.git). */
+  VAULT_REPO: z.string().optional(),
   GIT_AUTHOR_NAME: z.string().optional(),
   GIT_AUTHOR_EMAIL: z.string().optional(),
   ALLOWED_USER: z.string().optional(),
@@ -61,6 +63,7 @@ export interface Config {
   vaultPath: string;
   dataPath: string;
   gitRemote: string | null;
+  vaultRepo: string | null;
   gitAuthor: { name: string; email: string } | null;
   allowedUser: string | null;
   agentProviders: string[];
@@ -210,7 +213,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   return {
     vaultPath: resolve(parsed.VAULT_PATH),
     dataPath: resolve(parsed.DATA_PATH),
-    gitRemote: emptyToNull(parsed.GIT_REMOTE),
+    // Cloning from VAULT_REPO names its remote `origin` unless GIT_REMOTE says otherwise.
+    gitRemote: emptyToNull(parsed.GIT_REMOTE) ?? (emptyToNull(parsed.VAULT_REPO) ? "origin" : null),
+    vaultRepo: emptyToNull(parsed.VAULT_REPO),
     gitAuthor: name && email ? { name, email } : null,
     allowedUser: auth.mode === "tailscale" ? auth.allowedUser : null,
     agentProviders: parsed.AGENT_PROVIDERS.split(",")
