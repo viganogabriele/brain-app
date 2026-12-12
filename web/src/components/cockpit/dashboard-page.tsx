@@ -53,6 +53,7 @@ import {
   type ReactNode,
 } from "react";
 import { useIsMutating } from "@tanstack/react-query";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 
 import {
@@ -814,47 +815,51 @@ function DashboardView({
         </div>
       )}
 
-      {editing && (
-        <div role="region" aria-label="Editing this space" className="dash-editbar">
-          <span className="live-dot shrink-0" />
-          <p role="status" aria-live="polite" className="min-w-0 truncate text-xs">
-            {saveState.error ? (
-              <span className="text-destructive">Not saved: {saveState.error}</span>
-            ) : writing ? (
-              "Saving…"
-            ) : saveState.saved ? (
-              <>
-                Saved to <code className="font-mono">{dashboard.path}</code>
-              </>
-            ) : (
-              <span className="text-muted-foreground">
-                Drag, resize, click a widget for its settings
-                {!dashboard.file.exists && ": the first change creates the file"}
-              </span>
+      {/* In a portal: the page's entrance animation (transform) would anchor a fixed bar to the page
+          instead of the screen. */}
+      {editing &&
+        createPortal(
+          <div role="region" aria-label="Editing this space" className="dash-editbar">
+            <span className="live-dot shrink-0" />
+            <p role="status" aria-live="polite" className="min-w-0 truncate text-xs">
+              {saveState.error ? (
+                <span className="text-destructive">Not saved: {saveState.error}</span>
+              ) : writing ? (
+                "Saving…"
+              ) : saveState.saved ? (
+                <>
+                  Saved to <code className="font-mono">{dashboard.path}</code>
+                </>
+              ) : (
+                <span className="text-muted-foreground">
+                  Drag, resize, click a widget for its settings
+                  {!dashboard.file.exists && ": the first change creates the file"}
+                </span>
+              )}
+            </p>
+            {saveState.error && (
+              <Button variant="outline" size="sm" onClick={() => apply(latest.current.blocks)}>
+                <RotateCw /> Retry
+              </Button>
             )}
-          </p>
-          {saveState.error && (
-            <Button variant="outline" size="sm" onClick={() => apply(latest.current.blocks)}>
-              <RotateCw /> Retry
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!canUndo}
+              onClick={undo}
+              title="Undo the last change (⌘Z)"
+            >
+              <Undo2 /> <span className="max-sm:sr-only">Undo</span>
             </Button>
-          )}
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={!canUndo}
-            onClick={undo}
-            title="Undo the last change (⌘Z)"
-          >
-            <Undo2 /> <span className="max-sm:sr-only">Undo</span>
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => setGallery(true)}>
-            <Plus /> <span className="max-sm:sr-only">Widget</span>
-          </Button>
-          <Button size="sm" onClick={() => setEditing(false)} title="Done (E or Esc)">
-            <Check /> Done
-          </Button>
-        </div>
-      )}
+            <Button variant="outline" size="sm" onClick={() => setGallery(true)}>
+              <Plus /> <span className="max-sm:sr-only">Widget</span>
+            </Button>
+            <Button size="sm" onClick={() => setEditing(false)} title="Done (E or Esc)">
+              <Check /> Done
+            </Button>
+          </div>,
+          document.body,
+        )}
 
       <div className="relative">
         {overlay && (
