@@ -1,0 +1,62 @@
+import AxeBuilder from "@axe-core/playwright";
+import { expect, test } from "@playwright/test";
+
+/** WCAG 2.2 AA on the main pages: no serious or critical violation, on desktop and phone. */
+const pages = [
+  "/",
+  "/d/kitchen",
+  "/today",
+  "/tasks",
+  "/c/contacts",
+  "/c/books",
+  "/c/gatherings?view=calendar",
+  "/items/contacts/marta-quiroga.md",
+  "/notes",
+  "/problems",
+  "/browse",
+  "/chat",
+  "/customize",
+];
+
+for (const path of pages)
+  test(`axe: ${path}`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    await expect(page.locator('[role="status"][aria-label^="Loading"]')).toHaveCount(0);
+
+    const results = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa"])
+      .analyze();
+
+    const blocking = results.violations
+      .filter((violation) => violation.impact === "serious" || violation.impact === "critical")
+      .map(
+        (violation) =>
+          `${violation.id}: ${violation.nodes.map((node) => node.target.join(" ")).join(", ")}`,
+      );
+
+    expect(blocking).toEqual([]);
+  });
+
+test("no console errors or horizontal scroll on the main pages", async ({ page }) => {
+  const problems: string[] = [];
+
+  page.on("console", (message) => {
+    if (message.type() === "error" || message.type() === "warning") problems.push(message.text());
+  });
+  page.on("pageerror", (error) => problems.push(error.message));
+
+  for (const path of pages) {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
+    );
+
+    expect(overflow, `horizontal scroll on ${path}`).toBe(false);
+  }
+
+  expect(problems).toEqual([]);
+});

@@ -179,7 +179,7 @@ curl -sI https://brain.example.com/auth/logged-out | grep -iE \
 ```
 
 Expect `Strict-Transport-Security: max-age=31536000`, a `Content-Security-Policy` whose `style-src` has a
-`'nonce-…'` and no `'unsafe-inline'`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (camera and
+`'nonce-…'` and no `'unsafe-inline'`, `Referrer-Policy: same-origin`, `Permissions-Policy` (camera and
 geolocation off, microphone self), `Cross-Origin-Opener-Policy: same-origin`, `X-Frame-Options: SAMEORIGIN`
 and `X-Content-Type-Options: nosniff`.
 
@@ -211,7 +211,7 @@ cp .env.example .env
 # In .env: GIT_AUTHOR_NAME/EMAIL; VAULT_REPO= (empty); BRAIN_DOMAIN=brain.localhost;
 # PUBLIC_URL=https://brain.localhost:8443; OIDC_ISSUER_URL=https://id.localhost:8443;
 # OIDC_CLIENT_ID=brain; OIDC_CLIENT_SECRET=anything; OIDC_ALLOWED_GROUPS=brain;
-# SESSION_SECRET=$(openssl rand -base64 48); AGENT_PROVIDERS=
+# SESSION_SECRET=$(openssl rand -base64 48); AGENT_PROVIDERS=; BRAIN_UID=$(id -u); BRAIN_GID=$(id -g)
 mkdir -p data agent-auth/claude agent-auth/codex && printf '{}' > agent-auth/claude.json && touch deploy_key
 cp -r examples/vault vault && git -C vault init -q -b main && git -C vault add -A && \
   git -C vault -c user.name=t -c user.email=t@t commit -qm init

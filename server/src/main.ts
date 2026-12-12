@@ -34,7 +34,9 @@ const cloned = await ensureVaultClone(
 
 if (cloned !== "existing") console.info(`Vault cloned from VAULT_REPO (${cloned})`);
 
-const index = await VaultIndex.open(config.vaultPath, { timezone: config.timezone });
+const fixedNow = config.fixedNow;
+const now = fixedNow ? () => fixedNow : undefined;
+const index = await VaultIndex.open(config.vaultPath, { timezone: config.timezone, now });
 const hub = new EventHub();
 const unsubscribe = publishIndexChanges(index, hub);
 const watcher = watchVault(index, { onCockpit: () => hub.publish({ type: "cockpit" }) });
@@ -121,6 +123,7 @@ const app = createApp({
   hub,
   sync: queue,
   readLog,
+  now,
   agentEnabled: providers.size > 0,
   oidc:
     auth.mode === "oidc" && sessions ? { sessions, provider: createOidcProvider(auth) } : undefined,

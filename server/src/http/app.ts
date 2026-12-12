@@ -98,7 +98,9 @@ export function createApp(deps: AppDeps): Hono {
       },
       // HSTS only where the app is known to be served over HTTPS (never on localhost or a tailnet IP).
       strictTransportSecurity: publicUrl?.protocol === "https:" ? "max-age=31536000" : false,
-      referrerPolicy: "no-referrer",
+      // same-origin, not no-referrer: with no-referrer, browsers send `Origin: null` on form posts (Sign
+      // out), which the CSRF check must refuse. Nothing is sent to other sites either way.
+      referrerPolicy: "same-origin",
       crossOriginOpenerPolicy: "same-origin",
       crossOriginResourcePolicy: "same-origin",
       permissionsPolicy: {
@@ -108,7 +110,6 @@ export function createApp(deps: AppDeps): Hono {
         payment: [],
         usb: [],
         serial: [],
-        bluetooth: [],
       },
     }),
   );
@@ -138,7 +139,9 @@ export function createApp(deps: AppDeps): Hono {
   // SameSite cookies. With a known public URL, its origin is the only one accepted.
   app.use("*", async (c, next) => {
     if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
-      const origin = c.req.header("Origin");
+      const header = c.req.header("Origin");
+      // `null` is what a browser sends when it will not say; Sec-Fetch-Site still tells.
+      const origin = header === "null" ? undefined : header;
       const site = c.req.header("Sec-Fetch-Site");
       const expected = publicUrl ? new URL(publicUrl) : new URL(c.req.url);
 

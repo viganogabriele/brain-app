@@ -38,6 +38,8 @@ const EnvSchema = z.object({
   SESSION_ABSOLUTE_HOURS: z.coerce.number().int().min(1).max(2160).default(168),
   /** Read X-Forwarded-For / -Proto / -Host only from a reverse proxy you run in front of the app. */
   TRUST_PROXY: z.enum(["true", "false", "1", "0", ""]).default("false"),
+  /** Tests only: a fixed "now" (ISO date-time) for Today and the agenda. Refused unless AUTH_MODE=none. */
+  BRAIN_FIXED_NOW: z.iso.datetime().optional(),
 });
 
 export interface OidcConfig {
@@ -79,6 +81,7 @@ export interface Config {
   /** The app's own origin when PUBLIC_URL is set: the Host and Origin it accepts. */
   publicUrl: URL | null;
   trustProxy: boolean;
+  fixedNow: Date | null;
 }
 
 const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "::1"];
@@ -232,5 +235,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     auth,
     publicUrl,
     trustProxy: parsed.TRUST_PROXY === "true" || parsed.TRUST_PROXY === "1",
+    fixedNow:
+      parsed.BRAIN_FIXED_NOW && auth.mode === "none" ? new Date(parsed.BRAIN_FIXED_NOW) : null,
   };
 }
