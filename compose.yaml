@@ -14,7 +14,7 @@ services:
     build:
       context: .
       args:
-        # Must equal the owner of the volumes below (and of agent-auth/): `id -u` / `id -g`.
+        # Must equal the owner of the volumes below: `id -u` / `id -g`.
         BRAIN_UID: ${BRAIN_UID:-1000}
         BRAIN_GID: ${BRAIN_GID:-1000}
     restart: unless-stopped
@@ -37,7 +37,7 @@ services:
     expose: ["3000"]
     networks: [proxy]
     # Hardening: no privileges, no capabilities, a read-only root filesystem. Writable: the two data
-    # volumes, the agent logins, and two in-memory folders.
+    # volumes, and two in-memory folders.
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["ALL"]
     read_only: true
@@ -47,12 +47,8 @@ services:
     volumes:
       # The vault's git clone (cloned from VAULT_REPO on first start when empty).
       - ${VAULT_DIR:-./vault}:/data/vault
-      # app.db (+ its WAL), sessions and the agent worktrees.
+      # app.db (+ its WAL), sessions and tasks.
       - ${DATA_DIR:-./data}:/data/app
-      # Dedicated agent CLI logins, never the host's (docs/deploy.md).
-      - ${AGENT_AUTH_DIR:-./agent-auth}/claude:/home/brain/.claude
-      - ${AGENT_AUTH_DIR:-./agent-auth}/claude.json:/home/brain/.claude.json
-      - ${AGENT_AUTH_DIR:-./agent-auth}/codex:/home/brain/.codex
       # Deploy key for the vault repository (read and write to that repository only).
       - ${DEPLOY_KEY:-./deploy_key}:/home/brain/.ssh/deploy_key:ro
       # Pinned SSH host keys; GitHub's published ones by default.

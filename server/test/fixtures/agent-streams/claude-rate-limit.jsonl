@@ -1,2 +1,0 @@
-{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1792602000}}
-{"type":"result","is_error":true,"result":"Usage limit reached"}

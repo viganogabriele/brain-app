@@ -1,10 +1,8 @@
 import type { Meta } from "@brain/shared";
 import { useCanGoBack, useLocation, useRouter } from "@tanstack/react-router";
-import { ArrowLeft, MessageSquare, Search } from "lucide-react";
+import { ArrowLeft, Search } from "lucide-react";
 
-import { useChatDock } from "../../lib/chat-dock.tsx";
 import { useSearchDialog } from "../../lib/search-dialog.tsx";
-import { Button } from "../ui/button.tsx";
 import { Brand } from "./brand.tsx";
 import { Breadcrumb } from "./breadcrumb.tsx";
 import { PrivateSwitch } from "./private-switch.tsx";
@@ -12,7 +10,6 @@ import { SyncIndicator } from "./sync-status.tsx";
 
 export function TopBar({ meta }: { meta?: Meta }) {
   const search = useSearchDialog();
-  const chat = useChatDock();
   const router = useRouter();
   const canGoBack = useCanGoBack();
   const item = useLocation({ select: (location) => location.pathname.startsWith("/items/") });
@@ -57,17 +54,6 @@ export function TopBar({ meta }: { meta?: Meta }) {
       </button>
       <div className="hidden desk:block">{meta && <SyncIndicator sync={meta.sync} />}</div>
       <PrivateSwitch />
-      <div className="hidden desk:block">
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Toggle chat pane"
-          aria-expanded={chat.isOpen}
-          onClick={chat.toggle}
-        >
-          <MessageSquare />
-        </Button>
-      </div>
     </header>
   );
 }

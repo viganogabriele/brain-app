@@ -11,7 +11,6 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as BrowseRouteImport } from './routes/browse'
-import { Route as ChatRouteImport } from './routes/chat'
 import { Route as CustomizeRouteImport } from './routes/customize'
 import { Route as GraphRouteImport } from './routes/graph'
 import { Route as NotesRouteImport } from './routes/notes'
@@ -30,11 +29,6 @@ const IndexRoute = IndexRouteImport.update({
 const BrowseRoute = BrowseRouteImport.update({
   id: '/browse',
   path: '/browse',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const ChatRoute = ChatRouteImport.update({
-  id: '/chat',
-  path: '/chat',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CustomizeRoute = CustomizeRouteImport.update({
@@ -86,7 +80,6 @@ const ItemsSplatRoute = ItemsSplatRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
-  '/chat': typeof ChatRoute
   '/customize': typeof CustomizeRoute
   '/graph': typeof GraphRoute
   '/notes': typeof NotesRoute
@@ -100,7 +93,6 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
-  '/chat': typeof ChatRoute
   '/customize': typeof CustomizeRoute
   '/graph': typeof GraphRoute
   '/notes': typeof NotesRoute
@@ -115,7 +107,6 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/browse': typeof BrowseRoute
-  '/chat': typeof ChatRoute
   '/customize': typeof CustomizeRoute
   '/graph': typeof GraphRoute
   '/notes': typeof NotesRoute
@@ -131,7 +122,6 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/browse'
-    | '/chat'
     | '/customize'
     | '/graph'
     | '/notes'
@@ -145,7 +135,6 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/browse'
-    | '/chat'
     | '/customize'
     | '/graph'
     | '/notes'
@@ -159,7 +148,6 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/browse'
-    | '/chat'
     | '/customize'
     | '/graph'
     | '/notes'
@@ -174,7 +162,6 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   BrowseRoute: typeof BrowseRoute
-  ChatRoute: typeof ChatRoute
   CustomizeRoute: typeof CustomizeRoute
   GraphRoute: typeof GraphRoute
   NotesRoute: typeof NotesRoute
@@ -200,13 +187,6 @@ declare module '@tanstack/react-router' {
       path: '/browse'
       fullPath: '/browse'
       preLoaderRoute: typeof BrowseRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/chat': {
-      id: '/chat'
-      path: '/chat'
-      fullPath: '/chat'
-      preLoaderRoute: typeof ChatRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/customize': {
@@ -278,7 +258,6 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   BrowseRoute: BrowseRoute,
-  ChatRoute: ChatRoute,
   CustomizeRoute: CustomizeRoute,
   GraphRoute: GraphRoute,
   NotesRoute: NotesRoute,

@@ -96,11 +96,3 @@ type: activity
 size: xl
 days: 182
 ```
-
-```widget
-type: ask
-size: m
-prompts:
-  - What should I cook this week from my recipes?
-  - Who have I not seen in a while?
-```

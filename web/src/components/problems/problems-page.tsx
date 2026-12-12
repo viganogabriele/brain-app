@@ -1,13 +1,11 @@
-import { isPhoneShell } from "../../lib/viewport.ts";
 import "./problems.css";
 
 import type { Collection, Problem, ProblemKind } from "@brain/shared";
-import { Link, useNavigate } from "@tanstack/react-router";
-import { CircleCheck, FileWarning, Sparkles, TriangleAlert } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { CircleCheck, FileWarning, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 
 import { collectionDotClass } from "../../lib/collections.ts";
-import { useChatDock } from "../../lib/chat-dock.tsx";
 import { useMeta, useProblems } from "../../lib/queries.ts";
 import { cn } from "../../lib/utils.ts";
 import { Button } from "../ui/button.tsx";
@@ -26,10 +24,6 @@ const kindLabels: Record<ProblemKind, string> = {
 };
 
 const kindOrder = Object.keys(kindLabels);
-
-function slugOf(path: string) {
-  return path.split("/").at(-1)?.replace(/\.md$/i, "");
-}
 
 function collectionFor(path: string | null, collections: Collection[]) {
   if (!path) return undefined;
@@ -52,8 +46,7 @@ export function ProblemsPage() {
   const query = useProblems();
   const meta = useMeta();
   const [chosenKind, setKind] = useState<ProblemKind | null>(null);
-  const chat = useChatDock();
-  const navigate = useNavigate();
+
   const collections = meta.data?.collections ?? [];
   const counts = new Map<ProblemKind, number>();
   const groups = new Map<string | null, Problem[]>();
@@ -76,43 +69,7 @@ export function ProblemsPage() {
     ([a], [b]) => Number(a === null) - Number(b === null) || (a ?? "").localeCompare(b ?? ""),
   );
 
-  function openChat(text: string, paths: string[]) {
-    chat.prefill(text, paths);
-    chat.open();
-
-    if (isPhoneShell()) void navigate({ to: "/chat" });
-  }
-
-  function fix(problem: Problem) {
-    const slug = problem.path ? slugOf(problem.path) : undefined;
-
-    openChat(
-      slug
-        ? `Fix this problem in [[${slug}]]: ${problem.message}`
-        : `Fix this problem: ${problem.message}`,
-      problem.path ? [problem.path] : [],
-    );
-  }
-
-  function fixAll() {
-    const visible = ordered.flatMap(([, rows]) => rows);
-    const paths = [...new Set(visible.flatMap((problem) => (problem.path ? [problem.path] : [])))];
-
-    openChat(
-      [
-        "Fix these problems:",
-        ...visible.map((problem) => {
-          const slug = problem.path ? slugOf(problem.path) : undefined;
-
-          return `- ${slug ? `[[${slug}]]: ` : ""}${problem.message}`;
-        }),
-      ].join("\n"),
-      paths,
-    );
-  }
-
   const total = query.data?.length ?? 0;
-  const shown = ordered.reduce((sum, [, rows]) => sum + rows.length, 0);
 
   return (
     <div className="page-content" data-problems-page>
@@ -120,15 +77,8 @@ export function ProblemsPage() {
         title="Problems"
         icon={<TriangleAlert aria-hidden="true" className="size-6 text-warning" />}
         count={query.data?.length}
-        description="Checks run after every change. Fix opens the chat with the file attached."
-      >
-        {shown > 1 && (
-          <Button variant="outline" onClick={fixAll}>
-            <Sparkles aria-hidden="true" />
-            {kind ? `Fix all ${shown}` : "Fix all"}
-          </Button>
-        )}
-      </PageHeader>
+        description="Checks run after every change."
+      />
       <ReadState pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
       {query.data && total === 0 && (
         <EmptyState
@@ -206,9 +156,6 @@ export function ProblemsPage() {
                             </p>
                           )}
                         </div>
-                        <Button variant="outline" size="sm" onClick={() => fix(problem)}>
-                          Fix
-                        </Button>
                       </li>
                     ))}
                   </ul>

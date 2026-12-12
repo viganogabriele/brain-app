@@ -73,7 +73,7 @@ export function setField(content: string, key: string, value: WritableValue): Wr
   if (entry && isNested(before.fields[key])) {
     return {
       ok: false,
-      refusal: { code: "readonly", message: "Nested values are edited through the chat" },
+      refusal: { code: "readonly", message: "Edit nested values in Markdown source" },
     };
   }
 

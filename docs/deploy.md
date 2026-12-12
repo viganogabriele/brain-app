@@ -7,8 +7,7 @@ One Docker image on a server you own. Two ways to reach it:
 - **B. Tailscale only**: no public port; Tailscale Serve publishes it on your tailnet and the app trusts
   the `Tailscale-User-Login` header it adds.
 
-The agents in the app (Claude Code, Codex) can write to your vault: whoever gets past sign-in can read
-everything and run them. Follow the steps in order and run the checklist at the end.
+Anyone signed in can read and edit the vault. Follow the steps in order and run the checklist at the end.
 
 Placeholders below: `brain.example.com` (the app), `id.example.com` (Pocket ID), `you/vault` (the private
 GitHub repository of the vault). Replace them everywhere.
@@ -19,7 +18,6 @@ GitHub repository of the vault). Replace them everywhere.
   reachable from the internet. For path B, Tailscale installed and HTTPS enabled for the tailnet.
 - The vault in a **private** GitHub repository (it may be empty).
 - Pocket ID already running at `https://id.example.com` (path A).
-- A Claude and/or ChatGPT subscription for the agent CLIs (optional: without them the chat is off).
 
 ## 1. Get the code and the configuration file
 
@@ -110,20 +108,9 @@ Secure, SameSite=Lax, Path=/), stored in `app.db` by keyed hash, with an idle li
 12 h) and an absolute one (`SESSION_ABSOLUTE_HOURS`, 7 days); a new id on every sign-in; Sign out revokes it
 and ends the Pocket ID session too.
 
-## 4. Agent CLI logins (optional)
+## 4. Build the image
 
-The app never uses your host's `~/.claude` or `~/.codex`. Create dedicated logins for the container:
-
-```sh
-mkdir -p agent-auth/claude agent-auth/codex
-printf '{}' > agent-auth/claude.json
-docker compose build
-docker compose run --rm --no-deps brain-app claude auth login
-docker compose run --rm --no-deps brain-app codex login --device-auth
-```
-
-Without them, set `AGENT_PROVIDERS=` (empty) in `.env`: the chat is then disabled. The folders must still
-exist (`mkdir` and `printf` above) so Docker does not create directories in their place.
+Run `docker compose build` from the project directory.
 
 ## 5. DNS
 
@@ -155,7 +142,7 @@ to start with `TRUST_PROXY=true` (that is, behind Caddy): only Tailscale Serve m
 
 How the containers are set up: brain-app has no published port in path A (only Caddy reaches it, on the
 compose network), runs as `BRAIN_UID` with every capability dropped, `no-new-privileges` and a read-only root
-filesystem (writable: the vault, the data folder, the agent logins, and in-memory `/tmp` and home); logs
+filesystem (writable: the vault, the data folder, and in-memory `/tmp` and home); logs
 rotate at 3 × 10 MB per container. It refuses to start without sign-in on a non-loopback address
 (`AUTH_MODE=none` is for development on 127.0.0.1 only), and in `oidc` mode it ignores any
 `Tailscale-User-Login` header and any `Host` other than `PUBLIC_URL`'s.
@@ -214,8 +201,8 @@ cp .env.example .env
 # In .env: GIT_AUTHOR_NAME/EMAIL; VAULT_REPO= (empty); BRAIN_DOMAIN=brain.localhost;
 # PUBLIC_URL=https://brain.localhost:8443; OIDC_ISSUER_URL=https://id.localhost:8443;
 # OIDC_CLIENT_ID=brain; OIDC_CLIENT_SECRET=anything; OIDC_ALLOWED_GROUPS=brain;
-# SESSION_SECRET=$(openssl rand -base64 48); AGENT_PROVIDERS=; BRAIN_UID=$(id -u); BRAIN_GID=$(id -g)
-mkdir -p data agent-auth/claude agent-auth/codex && printf '{}' > agent-auth/claude.json && touch deploy_key
+# SESSION_SECRET=$(openssl rand -base64 48); BRAIN_UID=$(id -u); BRAIN_GID=$(id -g)
+mkdir -p data && touch deploy_key
 cp -r examples/vault vault && git -C vault init -q -b main && git -C vault add -A && \
   git -C vault -c user.name=t -c user.email=t@t commit -qm init
 docker compose -f compose.yaml -f deploy/test/compose.test.yaml up -d --build
@@ -228,7 +215,7 @@ deploy/test/compose.test.yaml down -v` removes everything.
 
 ## Backups
 
-- **`DATA_DIR`** holds `app.db` (tasks, chat threads, run history, sessions) and its write-ahead log
+- **`DATA_DIR`** holds `app.db` (tasks, preferences, sessions) and its write-ahead log
   `app.db-wal`. Copy them together while the app is stopped, or take a consistent copy while it runs:
 
   ```sh
@@ -236,13 +223,13 @@ deploy/test/compose.test.yaml down -v` removes everything.
   cp data/backup.db /safe/place/app-$(date +%F).db
   ```
 
-  The agent worktrees under `DATA_DIR/worktrees` are disposable. Restoring: stop, put the file back as
+  Restoring: stop, put the file back as
   `app.db`, delete any `app.db-wal` and `app.db-shm` next to it, start.
 
 - **The vault** is backed up by its GitHub repository (every change is a commit that the app pushes); the
   sync status in the top bar shows commits waiting to be pushed.
-- **`.env`, `deploy_key`, `agent-auth/`**: keep a copy somewhere safe; without them you recreate the key, the
-  OIDC secret (sessions survive only with the same `SESSION_SECRET`) and the CLI logins.
+- **`.env`, `deploy_key`**: keep a copy somewhere safe; without them you recreate the key, the
+  OIDC secret (sessions survive only with the same `SESSION_SECRET`).
 
 ## Updating and rolling back
 
@@ -291,6 +278,5 @@ The token is read by the server only; it never reaches the browser or an API res
   mismatch) and Retry. `Permission denied (publickey)`: the deploy key lacks write access or its mode is not
   `600`. A **sync conflict** stops writing: resolve it in `VAULT_DIR` (`git status`, fix, commit) or
   `git merge --abort`; the banner clears on the next sync.
-- **Chat says the CLI is logged out**: repeat step 4; the mounted folders update in place.
 - **Unhealthy container**: `docker compose logs brain-app`; most often `DATA_DIR` or `VAULT_DIR` are not
   writable by `BRAIN_UID`.

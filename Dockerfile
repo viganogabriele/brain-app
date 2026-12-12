@@ -37,8 +37,6 @@ RUN pnpm install --frozen-lockfile --prod --filter @brain/server...
 # ---- runtime ----
 FROM ${NODE_IMAGE} AS runtime
 
-ARG CLAUDE_CODE_VERSION=2.1.304
-ARG CODEX_VERSION=0.163.0
 ARG BRAIN_UID=1000
 ARG BRAIN_GID=1000
 
@@ -46,15 +44,12 @@ RUN apt-get update \
  && apt-get install -y --no-install-recommends git python3 ca-certificates openssh-client tini \
  && rm -rf /var/lib/apt/lists/*
 
-RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" "@openai/codex@${CODEX_VERSION}" \
- && npm cache clean --force
-
 # The base image ships a `node` user at uid 1000: replace it with `brain` at the requested ids.
 RUN (userdel -r node 2>/dev/null || true) \
  && (groupdel node 2>/dev/null || true) \
  && groupadd --gid "${BRAIN_GID}" brain \
  && useradd --uid "${BRAIN_UID}" --gid "${BRAIN_GID}" --create-home --shell /bin/bash brain \
- && mkdir -p /data/vault /data/app /home/brain/.claude /home/brain/.codex /home/brain/.ssh \
+ && mkdir -p /data/vault /data/app /home/brain/.ssh \
  && chown -R brain:brain /data /home/brain
 
 WORKDIR /app

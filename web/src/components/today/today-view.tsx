@@ -1,6 +1,6 @@
 import "./today.css";
 import type { Collection, Today } from "@brain/shared";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import {
   ArrowUpRight,
   CalendarDays,
@@ -8,12 +8,10 @@ import {
   ListChecks,
   Hourglass,
   Activity,
-  Sparkles,
 } from "lucide-react";
 import { useState } from "react";
 import { collectionDotClass } from "../../lib/collections.ts";
 import { cn } from "../../lib/utils.ts";
-import { useChatDock } from "../../lib/chat-dock.tsx";
 import { formatDay, relativeAge } from "../../lib/format.ts";
 import { useTasks } from "../../lib/tasks.ts";
 import { useAgenda } from "../../lib/queries.ts";
@@ -69,8 +67,7 @@ export function QuickAdd() {
 
 export function TodayView({ data, collections }: { data: Today; collections: Collection[] }) {
   const tasks = useTasks();
-  const chat = useChatDock();
-  const navigate = useNavigate();
+
   const [showAll, setShowAll] = useState(false);
   const open = tasks.data?.filter((task) => !task.done) ?? [];
   const due = open.filter((task) => task.due && task.due <= data.today);
@@ -347,25 +344,6 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
                             )}
                           </p>
                         </div>
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          data-today-ask
-                          aria-label={`Ask about ${entry.item.title}`}
-                          onClick={() => {
-                            chat.prefill(
-                              `[[${entry.item.slug}]] is getting stale (${fieldLabel(entry.field)}: ${entry.date}). What should I do next?`,
-                              [entry.item.path],
-                            );
-                            chat.open();
-
-                            if (window.matchMedia?.("(max-width:767px)").matches)
-                              void navigate({ to: "/chat" });
-                          }}
-                        >
-                          <Sparkles aria-hidden="true" />
-                          Ask
-                        </Button>
                       </li>
                     );
                   })}

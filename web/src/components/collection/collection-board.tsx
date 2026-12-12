@@ -145,7 +145,7 @@ function BoardCard({
 }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
     id: item.path,
-    disabled: item.readonly,
+    disabled: item.readonly || pending,
     data: { origin },
   });
 
@@ -264,7 +264,8 @@ export function CollectionBoard({
   function moveTo(item: ItemSummary, target: Column) {
     const from = columnOf(item);
 
-    if (target.drop === undefined || from === target) return;
+    if (item.readonly || isPending(item.path) || target.drop === undefined || from === target)
+      return;
 
     setPlaced((current) => new Map(current).set(item.path, { column: target.id, hash: item.hash }));
 

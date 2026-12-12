@@ -15,7 +15,7 @@
 	header -Server
 
 	reverse_proxy brain-app:3000 {
-		# Server-sent events (live updates, chat) must reach the browser as they are written.
+		# Server-sent events (live updates) must reach the browser as they are written.
 		flush_interval -1
 	}
 

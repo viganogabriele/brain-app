@@ -8,7 +8,7 @@ import { remarkWikilinks, wikilinkPrefix } from "./remark-wikilinks.ts";
 export interface MarkdownProps {
   text: string;
   resolve: (target: string) => { path: string; title: string } | null;
-  /** `inline` for running text (item bodies); `chip` for chat messages (SPEC §4.5). */
+  /** `inline` for running text (item bodies); `chip` for compact links. */
   links?: "inline" | "chip";
 }
 

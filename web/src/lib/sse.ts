@@ -1,4 +1,4 @@
-import { ServerEventSchema, type Meta, type ServerEvent, type SessionInfo } from "@brain/shared";
+import { ServerEventSchema, type Meta, type SessionInfo } from "@brain/shared";
 import { useQueryClient, type Query } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
@@ -18,27 +18,6 @@ const CLOSED = 2;
 const RECONNECT_MS = 3000;
 
 export type EventSourceFactory = (url: string) => EventStream;
-
-type ServerEventListener = (event: ServerEvent) => void;
-
-const listeners = new Set<ServerEventListener>();
-
-/** Subscribe to every parsed server event (chat runs, messages, …) while the component is mounted. */
-export function useServerEvents(listener: ServerEventListener) {
-  const latest = useRef(listener);
-
-  latest.current = listener;
-
-  useEffect(() => {
-    const forward: ServerEventListener = (event) => latest.current(event);
-
-    listeners.add(forward);
-
-    return () => {
-      listeners.delete(forward);
-    };
-  }, []);
-}
 
 const createEventSource: EventSourceFactory = (url) => new EventSource(url);
 
@@ -76,10 +55,6 @@ export function useSSE(
 
       const data = event.data;
 
-      for (const listener of listeners) {
-        listener(data);
-      }
-
       // Optimistic task writes refresh the list themselves once the last one settles.
       if (data.type === "tasks" && client.isMutating({ mutationKey: ["tasks"] }) === 0)
         void client.invalidateQueries({ queryKey: ["tasks"] });
@@ -100,7 +75,9 @@ export function useSSE(
           (query.state.dataUpdatedAt < openedAt && query.state.fetchStatus !== "fetching");
 
         greeted = true;
-        void client.invalidateQueries({ queryKey: ["cockpit"], predicate: stale });
+
+        if (client.isMutating({ mutationKey: ["cockpit-write"] }) === 0)
+          void client.invalidateQueries({ queryKey: ["cockpit"], predicate: stale });
         void client.invalidateQueries({ queryKey: ["tasks"], predicate: stale });
 
         const previous =
@@ -126,18 +103,7 @@ export function useSSE(
       }
     };
 
-    for (const type of [
-      "hello",
-      "index",
-      "sync",
-      "run",
-      "run-text",
-      "run-tool",
-      "message",
-      "tasks",
-      "threads",
-      "cockpit",
-    ]) {
+    for (const type of ["hello", "index", "sync", "tasks", "cockpit"]) {
       stream.addEventListener(type, receive);
     }
 

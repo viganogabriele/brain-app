@@ -2,7 +2,7 @@
   "name": "brain",
   "short_name": "brain",
   "description": "A personal knowledge base over a folder of Markdown files.",
-  "start_url": "/chat",
+  "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "theme_color": "#05060a",

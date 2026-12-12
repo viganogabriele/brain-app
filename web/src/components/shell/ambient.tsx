@@ -83,9 +83,12 @@ function Starfield({ still, color }: { still: boolean; color: string }) {
           const b = stars[j];
 
           if (!b || b.z < 0.55) continue;
-          const distance = Math.hypot(a.x - b.x, a.y - b.y);
+          const dx = a.x - b.x;
+          const dy = a.y - b.y;
+          const squared = dx * dx + dy * dy;
 
-          if (distance < 110) {
+          if (squared < 110 * 110) {
+            const distance = Math.sqrt(squared);
             context.globalAlpha = (1 - distance / 110) * 0.22;
             context.beginPath();
             context.moveTo(a.x, a.y);

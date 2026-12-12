@@ -24,7 +24,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("separates app tasks from upcoming events, opens message drafts and exposes recent undo", async () => {
+it("separates app tasks from upcoming events, exposes recent undo", async () => {
   const first = items[0];
 
   if (!first) throw new Error("Missing fixture item");
@@ -96,11 +96,6 @@ it("separates app tasks from upcoming events, opens message drafts and exposes r
   expect(screen.queryByText("Legacy task date")).toBeNull();
   const stale = screen.getByRole("region", { name: "Getting stale" });
   expect(within(stale).getByText("When 4 months ago")).toBeTruthy();
-  fireEvent.click(within(stale).getByRole("button", { name: "Ask about Alpha" }));
-  expect(screen.getByRole("textbox", { name: "Draft" }).textContent).toBe(
-    "[[alpha]] is getting stale (When: 2026-06-20). What should I do next?",
-  );
-  expect(screen.getByRole("list", { name: "Attachments" }).textContent).toBe(first.path);
   const activity = screen.getByRole("region", { name: "Workspace activity" });
   expect(within(activity).getByText("Adjust a caption")).toBeTruthy();
   expect(within(activity).getByRole("link", { name: "2 to review" }).getAttribute("href")).toBe(

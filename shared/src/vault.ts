@@ -289,10 +289,6 @@ export const MetaSchema = z.object({
   notesCount: z.number(),
   problemCount: z.number(),
   sync: SyncStatusSchema,
-  agent: z.object({
-    enabled: z.boolean(),
-    providers: z.array(z.string()),
-  }),
 });
 
 export type Meta = z.infer<typeof MetaSchema>;

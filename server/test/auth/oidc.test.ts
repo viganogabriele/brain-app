@@ -12,8 +12,6 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 import { createOidcProvider } from "../../src/auth/oidc.ts";
 import { safeReturnTo, type SecurityEvent } from "../../src/auth/routes.ts";
 import { SessionStore } from "../../src/auth/sessions.ts";
-import { RunManager } from "../../src/chat/runner.ts";
-import { openStore } from "../../src/chat/store.ts";
 import { loadConfig, type Config } from "../../src/config.ts";
 import { EventHub } from "../../src/events/hub.ts";
 import { readLog } from "../../src/git/log.ts";
@@ -82,18 +80,7 @@ async function harness(authRateLimit = 1000): Promise<Harness> {
 
   const hub = new EventHub();
   const queue = new GitQueue({ root: vault.root, author: null, remote: null });
-  const store = openStore(join(data, "app.db"));
   const tasks = openTaskStore(join(data, "app.db"));
-
-  const manager = new RunManager({
-    config,
-    store,
-    queue,
-    index,
-    hub,
-    providers: new Map(),
-    worktreesDir: join(data, "worktrees"),
-  });
 
   const events: SecurityEvent[] = [];
 
@@ -116,8 +103,6 @@ async function harness(authRateLimit = 1000): Promise<Harness> {
         hub,
         queue,
         tasks,
-        store,
-        manager,
         isRepository: true,
       });
     },
@@ -135,7 +120,6 @@ async function harness(authRateLimit = 1000): Promise<Harness> {
       await provider.stop();
       sessions.close();
       tasks.close();
-      store.close();
       index.close();
       await vault.cleanup();
       await rm(data, { recursive: true, force: true });
@@ -472,7 +456,7 @@ describe("OIDC sign-in", () => {
       `${PUBLIC}/auth/logout`,
       withSession(session ?? "", { method: "POST", headers: { Origin: PUBLIC } }),
     );
-    h.hub.publish({ type: "threads" });
+    h.hub.publish({ type: "tasks" });
 
     const next = await reader?.read();
     expect(next?.done).toBe(true);
@@ -533,8 +517,6 @@ describe("OIDC sign-in", () => {
 
     const checked = new Set<string>();
 
-    expect(routes.length).toBeGreaterThan(40);
-
     for (const route of routes) {
       if (route.path === "/*" || route.path === "*") continue;
 
@@ -565,7 +547,16 @@ describe("OIDC sign-in", () => {
       expect(refused, `${key} answered ${response.status}`).toBe(true);
     }
 
-    expect(checked.size).toBeGreaterThan(40);
+    expect([...checked]).toEqual(
+      expect.arrayContaining([
+        "GET /api/meta",
+        "GET /api/events",
+        "POST /api/ops/undo",
+        "POST /api/cockpit/write",
+        "GET /api/tasks",
+      ]),
+    );
+    expect([...checked].some((key) => /\/api\/(chat|threads|runs)\b/.test(key))).toBe(false);
 
     // Pages and assets of the built app are behind the same gate.
     for (const path of ["/", "/tasks", "/assets/index.js", "/sw.js", "/manifest.webmanifest"]) {

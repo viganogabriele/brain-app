@@ -8,7 +8,6 @@ import {
   GitFork,
   LayoutGrid,
   ListChecks,
-  MessageSquare,
   Paintbrush,
   Plus,
   Search,
@@ -21,7 +20,6 @@ import type { ReactNode } from "react";
 
 import { collectionTextClass } from "../../lib/collections.ts";
 import { useDashboards, useTheme } from "../../lib/cockpit.tsx";
-import { useChatDock } from "../../lib/chat-dock.tsx";
 import { formatCount } from "../../lib/format.ts";
 import { usePrefetchPage } from "../../lib/queries.ts";
 import { useSearchDialog } from "../../lib/search-dialog.tsx";
@@ -257,8 +255,6 @@ function SpacesSection() {
 }
 
 function WorkspaceSection() {
-  const chat = useChatDock();
-
   return (
     <>
       <SectionTitle>Workspace</SectionTitle>
@@ -269,11 +265,6 @@ function WorkspaceSection() {
         label="Today"
       />
       <GraphLink />
-      <button type="button" className={rowClass} onClick={chat.toggle} aria-pressed={chat.isOpen}>
-        <MessageSquare aria-hidden="true" className="size-4" />
-        <span className="min-w-0 flex-1 truncate text-left">Chat</span>
-        <kbd className="kbd">⌘J</kbd>
-      </button>
     </>
   );
 }
@@ -356,7 +347,6 @@ export function BottomTabs() {
     <nav data-shell-tabs aria-label="Bottom tabs" className="shell-dock flex shrink-0 desk:hidden">
       {[
         { to: "/", label: "Home", Icon: Sparkles },
-        { to: "/chat", label: "Chat", Icon: MessageSquare },
         { to: "/tasks", label: "Tasks", Icon: ListChecks },
         { to: "/browse", label: "Browse", Icon: LayoutGrid },
       ].map(({ to, label, Icon }) => (

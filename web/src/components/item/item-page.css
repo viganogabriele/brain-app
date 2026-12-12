@@ -89,7 +89,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding-top: 6px;
+  margin-inline-start: auto;
 }
 
 /* Reading column */
@@ -381,4 +381,19 @@
   [data-item-page-actions] > * {
     flex: 0 0 auto;
   }
+}
+@media (hover: hover) and (pointer: fine) {
+  [data-property-row] [data-property-edit] {
+    opacity: 0;
+    transition: opacity 140ms ease-out;
+  }
+  [data-property-row]:is(:hover, :focus-within) [data-property-edit] {
+    opacity: 1;
+  }
+}
+[data-item-summary-value],
+[data-property-row] dd,
+[data-item-page-body] {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }

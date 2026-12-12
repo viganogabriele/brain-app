@@ -1,5 +1,5 @@
 import { expect, it } from "vite-plus/test";
-import { toolEnvironment } from "../../src/agent/environment.ts";
+import { toolEnvironment } from "../../src/index/environment.ts";
 
 it("passes only the documented tool environment, excluding credentials and executable injection", () => {
   expect(

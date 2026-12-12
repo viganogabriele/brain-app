@@ -474,6 +474,14 @@
   box-shadow: inset 0 0 0 1px var(--border);
 }
 [data-calendar] [data-calendar-event] {
+  user-select: none;
+  cursor: grab;
+  &:focus-visible {
+    outline-offset: -2px;
+  }
+  &:active {
+    cursor: grabbing;
+  }
   min-height: 32px;
   font-size: 12px;
   line-height: 1.5;

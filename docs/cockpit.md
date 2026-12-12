@@ -1,8 +1,8 @@
 # The cockpit: dashboards and theme as Markdown
 
 brain's home page, its other "spaces" and its look are not settings in a database: they are two kinds of
-Markdown file inside the vault. They are versioned with the rest of the vault, can be edited in any editor
-(or by an agent in the chat), and the app follows every change within a second.
+Markdown file inside the vault. They are versioned with the rest of the vault, can be edited in any editor,
+and the app follows every change within a second.
 
 ```
 .brain/
@@ -83,39 +83,32 @@ buttons, settings for every option, duplicate and remove; **Edit Markdown source
 
 ### Widgets
 
-| type          | what it shows                                                | options                                                                     |
-| ------------- | ------------------------------------------------------------ | --------------------------------------------------------------------------- |
-| `hero`        | greeting, live clock, day / week / month / year progress     | `greeting`, `name`, `subtitle`, `style: full\|compact`, `clock`, `progress` |
-| `tasks`       | open tasks with check-off and quick add                      | `show: open\|due\|today`, `list` (a task list name), `limit`                |
-| `agenda`      | dated items ahead, on a timeline                             | `days`, `limit`, `collections`                                              |
-| `stat`        | a count with a 12-month sparkline                            | `collection`, `where`, `field` (date for the trend), `label`                |
-| `breakdown`   | a collection split by one field                              | `collection`, `field`                                                       |
-| `collection`  | items of a collection                                        | `collection`, `where`, `sort`, `display`, `limit`                           |
-| `stale`       | items past their `stale_after_days`                          | `limit`, `prompt` (`{slug}`, `{title}`, `{age}`)                            |
-| `resurface`   | random notes, the same all day, with Shuffle                 | `count`, `collections` (`notes` = outside collections), `excerpt`           |
-| `graph`       | the link graph, with signals travelling along links          | `collections`                                                               |
-| `activity`    | vault changes per day as a heatmap, with streaks             | `days`                                                                      |
-| `changes`     | the latest commits to the vault, with Undo                   | `limit`, `origin` (`app`, `agent`, `sync`, `external`)                      |
-| `capture`     | one field that saves a task, a collection item or a question | `targets` (`task`, `ask`, collection names, in order), `placeholder`        |
-| `ask`         | prompts that open the chat                                   | `prompts`                                                                   |
-| `note`        | one note, rendered                                           | `note` (a slug)                                                             |
-| `text`        | Markdown written in the block                                | `text`, `large`                                                             |
-| `links`       | tiles for sites and notes                                    | `links` (`Label \| https://…` or `Label \| [[slug]]`)                       |
-| `countdown`   | days to (or since) a date, or to the next dated item         | `date`, `label`, `from` (fills the ring), or `collection` + `field`         |
-| `focus-timer` | pomodoro rounds with a chime                                 | `minutes`, `break`                                                          |
-| `clock`       | world clocks (none listed: this device's zone)               | `zones` (IANA names), `hour24`                                              |
-| `habits`      | daily ticks with streaks, kept in the file under `log:`      | `habits`, `days`                                                            |
-| `goals`       | progress bars nudged with + and −, written back to the file  | `goals` (`Label \| now \| target \| unit`), `step`                          |
-| `problems`    | vault health                                                 | —                                                                           |
+| type          | what it shows                                               | options                                                                     |
+| ------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `hero`        | greeting, live clock, day / week / month / year progress    | `greeting`, `name`, `subtitle`, `style: full\|compact`, `clock`, `progress` |
+| `tasks`       | open tasks with check-off and quick add                     | `show: open\|due\|today`, `list` (a task list name), `limit`                |
+| `agenda`      | dated items ahead, on a timeline                            | `days`, `limit`, `collections`                                              |
+| `stat`        | a count with a 12-month sparkline                           | `collection`, `where`, `field` (date for the trend), `label`                |
+| `breakdown`   | a collection split by one field                             | `collection`, `field`                                                       |
+| `collection`  | items of a collection                                       | `collection`, `where`, `sort`, `display`, `limit`                           |
+| `stale`       | items past their `stale_after_days`                         | `limit`, `prompt` (`{slug}`, `{title}`, `{age}`)                            |
+| `resurface`   | random notes, the same all day, with Shuffle                | `count`, `collections` (`notes` = outside collections), `excerpt`           |
+| `graph`       | the link graph, with signals travelling along links         | `collections`                                                               |
+| `activity`    | vault changes per day as a heatmap, with streaks            | `days`                                                                      |
+| `changes`     | the latest commits to the vault, with Undo                  | `limit`, `origin` (`app`, `agent`, `sync`, `external`)                      |
+| `capture`     | one field that saves a task or a collection item            | `targets` (`task`, collection names, in order), `placeholder`               |
+| `note`        | one note, rendered                                          | `note` (a slug)                                                             |
+| `text`        | Markdown written in the block                               | `text`, `large`                                                             |
+| `links`       | tiles for sites and notes                                   | `links` (`Label \| https://…` or `Label \| [[slug]]`)                       |
+| `countdown`   | days to (or since) a date, or to the next dated item        | `date`, `label`, `from` (fills the ring), or `collection` + `field`         |
+| `focus-timer` | pomodoro rounds with a chime                                | `minutes`, `break`                                                          |
+| `clock`       | world clocks (none listed: this device's zone)              | `zones` (IANA names), `hour24`                                              |
+| `habits`      | daily ticks with streaks, kept in the file under `log:`     | `habits`, `days`                                                            |
+| `goals`       | progress bars nudged with + and −, written back to the file | `goals` (`Label \| now \| target \| unit`), `step`                          |
+| `problems`    | vault health                                                | —                                                                           |
 
 `where:` matches every listed field: a value, a list of accepted values, `true`/`false`, or an empty value
 for "not set". `sort:` is a field name, `-field` for descending, or `title`.
-
-## Asking the agent
-
-The chat agent knows these formats. "Add a countdown to the next event on my home", "make a Study space with
-my courses and a focus timer" or "switch to the stars background with a coral accent" produce an edit to
-these files. Edits under `.brain/` always wait for your approval in the chat before they land.
 
 ## API
 

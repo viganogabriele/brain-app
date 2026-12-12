@@ -5,7 +5,6 @@ import {
   CalendarCheck2,
   Dices,
   Hourglass,
-  MessageCircle,
   Network,
   Pin,
   SearchX,
@@ -14,7 +13,6 @@ import {
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 
-import { useChatDock } from "../../../lib/chat-dock.tsx";
 import { useActivity } from "../../../lib/cockpit.tsx";
 import { collectionDotClass } from "../../../lib/collections.ts";
 import { formatDay } from "../../../lib/format.ts";
@@ -230,11 +228,7 @@ export function AgendaWidget({ options, meta }: WidgetProps) {
 
 export function StaleWidget({ options, meta }: WidgetProps) {
   const today = useToday();
-  const chat = useChatDock();
   const limit = num(options.limit, 5);
-
-  const prompt =
-    str(options.prompt) || "What should I do about [[{slug}]]? It has not been touched in {age}.";
 
   const entries = (today.data?.stale ?? []).slice(0, limit);
   const state = queryState(today, <WidgetLoading rows={4} />);
@@ -276,25 +270,6 @@ export function StaleWidget({ options, meta }: WidgetProps) {
               ref={styleVars({ "--ratio": ratio })}
               className="stale-bar pointer-events-none absolute bottom-0.5 left-3 h-px"
             />
-            {meta.agent.enabled && (
-              <button
-                type="button"
-                aria-label={`Ask about ${entry.item.title}`}
-                title="Ask the agent"
-                className="absolute right-12 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-full bg-raised-strong text-subtle-foreground hover-reveal hover:text-primary focus-visible:outline-2 focus-visible:outline-primary"
-                onClick={() =>
-                  chat.prefill(
-                    prompt
-                      .replaceAll("{slug}", entry.item.slug)
-                      .replaceAll("{title}", entry.item.title)
-                      .replaceAll("{age}", `${entry.ageDays} days`),
-                    [entry.item.path],
-                  )
-                }
-              >
-                <MessageCircle className="size-3.5" />
-              </button>
-            )}
           </motion.li>
         );
       })}
@@ -696,7 +671,6 @@ export function ActivityWidget({ options }: WidgetProps) {
               day ? (
                 <span
                   key={day.date}
-                  ref={styleVars({ "--i": Math.floor(index / 7) })}
                   className="heatmap-cell"
                   data-level={level(day.count)}
                   title={`${day.date}: ${day.count} ${day.count === 1 ? "change" : "changes"}`}

@@ -48,7 +48,6 @@ export const metaFixture = MetaSchema.parse({
     conflictFiles: [],
     message: null,
   },
-  agent: { enabled: false, providers: [] },
 });
 
 export class FakeEventSource extends EventTarget {

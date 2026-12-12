@@ -9,7 +9,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { SearchDialog } from "../../src/components/search/search-dialog.tsx";
-import { ChatDockProvider, useChatDock } from "../../src/lib/chat-dock.tsx";
 import { PrivateModeProvider } from "../../src/lib/private-mode.tsx";
 import { ApiProvider } from "../../src/lib/queries.ts";
 import { SearchDialogProvider, useSearchDialog } from "../../src/lib/search-dialog.tsx";
@@ -26,13 +25,10 @@ const result = {
 
 function Harness() {
   const search = useSearchDialog();
-  const chat = useChatDock();
 
   return (
     <>
       <button onClick={search.open}>Open search</button>
-      <output aria-label="Draft">{chat.draft}</output>
-      <output aria-label="Chat open">{String(chat.isOpen)}</output>
       <SearchDialog />
     </>
   );
@@ -49,11 +45,9 @@ function setup(
       <QueryClientProvider client={client}>
         <ApiProvider fetch={fetcher}>
           <PrivateModeProvider>
-            <ChatDockProvider>
-              <SearchDialogProvider>
-                <Harness />
-              </SearchDialogProvider>
-            </ChatDockProvider>
+            <SearchDialogProvider>
+              <Harness />
+            </SearchDialogProvider>
           </PrivateModeProvider>
         </ApiProvider>
       </QueryClientProvider>
@@ -83,7 +77,7 @@ afterEach(() => {
 });
 
 describe("search palette", () => {
-  it("groups items and actions, keeps Ask last, and prefills chat", async () => {
+  it("groups items and actions", async () => {
     setup();
     fireEvent.click(await screen.findByRole("button", { name: "Open search" }));
     expect(await screen.findByText(result.title)).toBeTruthy();
@@ -92,15 +86,9 @@ describe("search palette", () => {
     expect(screen.getByText(result.path)).toBeTruthy();
     expect(screen.getByText(result.snippet)).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "quiet garden" } });
-    const options = screen.getAllByRole("option");
-    expect(options.at(-1)?.textContent).toBe("Ask: quiet garden");
     // Go-to actions follow the query, and there is no placeholder "New …" action.
     expect(screen.queryByRole("option", { name: "Go to Books" })).toBeNull();
     expect(screen.queryByRole("option", { name: /^New / })).toBeNull();
-    fireEvent.click(screen.getByRole("option", { name: "Ask: quiet garden" }));
-    expect(screen.getByLabelText("Draft").textContent).toBe("quiet garden");
-    expect(screen.getByLabelText("Chat open").textContent).toBe("true");
-    expect(screen.queryByRole("dialog")).toBeNull();
   });
   it("navigates Go to actions and item selections", async () => {
     const { router } = setup();
@@ -122,7 +110,7 @@ describe("search palette", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(router.state.location.pathname).toBe(`/items/${result.path}`));
   });
-  it("shows empty and failed search states while keeping Ask available", async () => {
+  it("shows empty and failed search states", async () => {
     const fetcher = vi.fn<typeof fetch>(async (input) => {
       if (input === "/api/meta") return Response.json(metaFixture);
 
@@ -137,7 +125,6 @@ describe("search palette", () => {
     expect(await screen.findByText("No items found")).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "broken" } });
     expect(await screen.findByText("Could not search your vault.")).toBeTruthy();
-    expect(screen.getAllByRole("option").at(-1)?.textContent).toBe("Ask: broken");
   });
   it("debounces queries for 150 ms", async () => {
     const fetcher = vi.fn<typeof fetch>(async (input) =>
@@ -156,13 +143,5 @@ describe("search palette", () => {
     await act(() => vi.advanceTimersByTimeAsync(1));
     expect(fetcher).toHaveBeenCalledWith("/api/search?q=quiet", undefined);
     expect(fetcher).not.toHaveBeenCalledWith("/api/search?q=qui", undefined);
-  });
-  it("navigates to chat on a phone when asking", async () => {
-    vi.stubGlobal("matchMedia", mediaAt(390));
-    const { router } = setup();
-    fireEvent.click(await screen.findByRole("button", { name: "Open search" }));
-    fireEvent.change(await screen.findByRole("textbox"), { target: { value: "Explain this" } });
-    fireEvent.click(screen.getByRole("option", { name: "Ask: Explain this" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/chat"));
   });
 });

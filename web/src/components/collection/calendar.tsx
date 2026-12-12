@@ -23,6 +23,8 @@ import { collectionTextClass } from "../../lib/collections.ts";
 import { calendarSteps, detectCollision, useFieldMove, useDragSensors } from "../edit/dnd.ts";
 import { isText } from "../fields/field-value-view.tsx";
 
+const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
+
 function formatDayForWeek(day: string) {
   return new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
@@ -63,7 +65,7 @@ function DayCell({
   outside: boolean;
   children: ReactNode;
 }) {
-  const { setNodeRef, isOver } = useDroppable({ id: day });
+  const { setNodeRef, isOver } = useDroppable({ id: day, disabled: outside });
 
   return (
     <div
@@ -93,7 +95,7 @@ function CalendarChip({
 
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging } = useDraggable({
     id: `${entry.item.path}:${entry.field}`,
-    disabled: entry.item.readonly,
+    disabled: entry.item.readonly || pending,
     data: { origin: entry.day },
   });
 
@@ -111,6 +113,7 @@ function CalendarChip({
             entry.item.readonly ? undefined : attributes["aria-roledescription"]
           }
           aria-describedby={entry.item.readonly ? undefined : attributes["aria-describedby"]}
+          draggable={false}
           data-calendar-event
           className={`${chipClass} ${color}`}
           to="/items/$"
@@ -123,6 +126,7 @@ function CalendarChip({
             <Button
               type="button"
               variant="outline"
+              disabled={pending}
               aria-label={`Move ${entry.item.title} to…`}
               onClick={() => setMoving(!moving)}
             >
@@ -193,16 +197,49 @@ export function MonthCalendar({
     timeZone: "UTC",
   }).format(new Date(`${first}T00:00:00Z`));
 
-  const valid = entries.filter(
-    (entry) => parseVaultDate(entry.day)?.day != null && entry.day >= first && entry.day <= last,
-  );
+  const [moves, setMoves] = useState<Record<string, string>>({});
+
+  const valid = entries
+    .map((entry) => {
+      const day = moves[`${entry.item.path}:${entry.field}`];
+
+      return day ? { ...entry, day } : entry;
+    })
+    .filter(
+      (entry) => parseVaultDate(entry.day)?.day != null && entry.day >= first && entry.day <= last,
+    );
+
+  const byDay = new Map<string, AgendaEntry[]>();
+
+  for (const entry of valid) {
+    const group = byDay.get(entry.day);
+
+    if (group) group.push(entry);
+    else byDay.set(entry.day, [entry]);
+  }
 
   function entryFor(id: string | number) {
     return valid.find((entry) => `${entry.item.path}:${entry.field}` === id);
   }
 
   function moveEntry(entry: AgendaEntry, day: string) {
-    if (day !== entry.day) void move(entry.item, entry.field, entry.day, day, day);
+    if (day === entry.day || isPending(entry.item.path) || entry.item.readonly) return;
+    const id = `${entry.item.path}:${entry.field}`;
+    setMoves((current) => ({ ...current, [id]: day }));
+    void move(entry.item, entry.field, entry.day, day, day).then((saved) => {
+      setMoves((current) => {
+        const next = { ...current };
+        delete next[id];
+
+        return next;
+      });
+
+      if (saved) {
+        setWeekDay(day);
+
+        if (day < first || day > last) onMonth(day);
+      }
+    });
   }
 
   const announcements: Announcements = {
@@ -338,29 +375,23 @@ export function MonthCalendar({
                       : "inline-flex min-h-8 min-w-8 items-center justify-center px-2 text-sm text-subtle-foreground"
                   }
                 >
-                  <span className="md:hidden">
-                    {new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" }).format(
-                      new Date(`${day}T00:00:00Z`),
-                    )}{" "}
-                  </span>
+                  <span className="md:hidden">{weekday.format(new Date(`${day}T00:00:00Z`))} </span>
                   {Number(day.slice(-2))}
                 </time>
-                {valid.flatMap((entry) => {
-                  if (entry.day !== day) return [];
-
+                {(byDay.get(day) ?? []).map((entry) => {
                   const collection = collections.find(
                     (candidate) => candidate.name === entry.item.collection,
                   );
 
-                  return [
+                  return (
                     <CalendarChip
                       key={`${entry.item.path}:${entry.field}`}
                       entry={entry}
                       collection={collection}
                       pending={isPending(entry.item.path)}
                       onMove={(target) => moveEntry(entry, target)}
-                    />,
-                  ];
+                    />
+                  );
                 })}
               </DayCell>
             ))}
@@ -370,9 +401,9 @@ export function MonthCalendar({
           <p className="text-sm text-muted-foreground">No dated items this month.</p>
         )}
       </section>
-      <DragOverlay>
+      <DragOverlay dropAnimation={null}>
         {dragging && (
-          <div className="rounded-md border bg-card px-2 py-2 text-sm font-semibold shadow-lg">
+          <div className="pointer-events-none truncate rounded-md border bg-card px-2 py-2 text-sm font-semibold shadow-lg">
             {dragging.item.title}
           </div>
         )}

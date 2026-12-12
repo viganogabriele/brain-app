@@ -13,7 +13,6 @@ import {
   Inbox,
   Link2,
   ListChecks,
-  MessageSquareText,
   Network,
   PanelsTopLeft,
   Pin,
@@ -24,14 +23,7 @@ import {
   Type,
 } from "lucide-react";
 
-import {
-  AskWidget,
-  CaptureWidget,
-  LinksWidget,
-  TasksAside,
-  TasksWidget,
-  TextWidget,
-} from "./capture.tsx";
+import { CaptureWidget, LinksWidget, TasksAside, TasksWidget, TextWidget } from "./capture.tsx";
 import { ChangesWidget } from "./changes.tsx";
 import {
   BreakdownWidget,
@@ -257,15 +249,7 @@ export const WIDGETS: WidgetDefinition[] = [
     size: "m",
     height: 2,
     component: StaleWidget,
-    fields: [
-      { key: "limit", label: "At most", kind: "number", min: 1, max: 5 },
-      {
-        key: "prompt",
-        label: "Ask prompt",
-        kind: "text",
-        help: "{slug}, {title} and {age} are filled in",
-      },
-    ],
+    fields: [{ key: "limit", label: "At most", kind: "number", min: 1, max: 5 }],
   },
   {
     type: "resurface",
@@ -346,7 +330,7 @@ export const WIDGETS: WidgetDefinition[] = [
   {
     type: "capture",
     label: "Quick capture",
-    description: "Drop a thought into a task, a collection or the chat",
+    description: "Drop a thought into a task or a collection",
     icon: Inbox,
     group: "Capture",
     defaults: {},
@@ -358,24 +342,10 @@ export const WIDGETS: WidgetDefinition[] = [
         key: "targets",
         label: "Targets",
         kind: "lines",
-        placeholder: "task\nask",
-        help: "task, ask, or collection names, one per line; empty offers tasks, the first collections and ask",
+        placeholder: "task",
+        help: "task, or collection names, one per line; empty offers tasks, the first collections",
       },
       { key: "placeholder", label: "Placeholder", kind: "text" },
-    ],
-  },
-  {
-    type: "ask",
-    label: "Ask",
-    description: "Prompts for the chat, one click away",
-    icon: MessageSquareText,
-    group: "Capture",
-    defaults: { prompts: ["What should I focus on today?"] },
-    size: "m",
-    height: 1,
-    component: AskWidget,
-    fields: [
-      { key: "prompts", label: "Prompts", kind: "lines", placeholder: "One prompt per line" },
     ],
   },
   {

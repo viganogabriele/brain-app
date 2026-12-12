@@ -1,9 +1,9 @@
 import { useEffect } from "react";
 
-/** The desktop shell (sidebar, chat pane): the same query as the `desk:` variant in index.css. */
+/** The desktop shell (sidebar): the same query as the `desk:` variant in index.css. */
 export const DESKTOP_SHELL = "(min-width: 768px) and (min-height: 512px)";
 
-/** True when the phone shell (dock, full-screen chat) is in use. */
+/** True when the phone shell (dock) is in use. */
 export function isPhoneShell(): boolean {
   return !(window.matchMedia?.(DESKTOP_SHELL).matches ?? true);
 }

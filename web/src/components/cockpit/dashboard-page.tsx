@@ -3,6 +3,7 @@ import {
   KeyboardSensor,
   PointerSensor,
   closestCenter,
+  pointerWithin,
   useSensor,
   useSensors,
   type DragEndEvent,
@@ -10,7 +11,7 @@ import {
 import {
   SortableContext,
   arrayMove,
-  rectSortingStrategy,
+  type SortingStrategy,
   sortableKeyboardCoordinates,
   useSortable,
 } from "@dnd-kit/sortable";
@@ -37,7 +38,6 @@ import {
   Pencil,
   Plus,
   Settings2,
-  Sparkles,
   RotateCw,
   Trash2,
   Undo2,
@@ -60,11 +60,9 @@ import {
   cockpitWriteKey,
   useDashboards,
   useRemoveDashboard,
-  useSaveCockpitFile,
   useSaveDashboard,
   type LoadedDashboard,
 } from "../../lib/cockpit.tsx";
-import { useChatDock } from "../../lib/chat-dock.tsx";
 import { useLinkTargets, useMeta } from "../../lib/queries.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { styleVars } from "../../lib/style-vars.ts";
@@ -263,7 +261,7 @@ function WidgetFrame({
   return (
     <section
       aria-label={title}
-      data-spotlight
+      data-spotlight={bare || editing ? undefined : true}
       data-bare={bare || undefined}
       data-editing={editing || undefined}
       ref={styleVars({ "--i": index })}
@@ -440,6 +438,10 @@ function MarkdownSection({
   );
 }
 
+// Different spans cannot be previewed by translating neighbours into each other's rectangles.
+// Keep the grid stable, highlight the destination and let CSS lay out the final order on drop.
+const stableGrid: SortingStrategy = () => null;
+
 function SortableBlock({
   id,
   className,
@@ -455,17 +457,23 @@ function SortableBlock({
 }) {
   const sortable = useSortable({ id });
 
-  const handle = (
-    <button
-      type="button"
-      aria-label="Drag to move"
-      className="edit-button cursor-grab touch-none active:cursor-grabbing"
-      {...sortable.attributes}
-      {...sortable.listeners}
-    >
-      <GripVertical className="size-3.5" />
-    </button>
+  const handle = useMemo(
+    () => (
+      <button
+        type="button"
+        aria-label="Drag to move"
+        ref={sortable.setActivatorNodeRef}
+        className="edit-button cursor-grab touch-none active:cursor-grabbing"
+        {...sortable.attributes}
+        {...sortable.listeners}
+      >
+        <GripVertical className="size-3.5" />
+      </button>
+    ),
+    [sortable.attributes, sortable.listeners, sortable.setActivatorNodeRef],
   );
+
+  const content = useMemo(() => children(handle), [children, handle]);
 
   return (
     <div
@@ -478,10 +486,11 @@ function SortableBlock({
       }}
       className={cn(className, "draggable")}
       data-dragging={sortable.isDragging || undefined}
+      data-drop-target={(sortable.isOver && !sortable.isDragging) || undefined}
       data-size={size}
       data-height={height}
     >
-      {children(handle)}
+      {content}
     </div>
   );
 }
@@ -503,11 +512,9 @@ function DashboardView({
   isHome: boolean;
 }) {
   const saveDashboard = useSaveDashboard();
-  const saveFile = useSaveCockpitFile();
   const remove = useRemoveDashboard();
   const navigate = useNavigate();
   const { dashboards } = useDashboards();
-  const chat = useChatDock();
   const [editing, setEditing] = useState(false);
   const [gallery, setGallery] = useState(false);
   const [source, setSource] = useState(false);
@@ -515,7 +522,7 @@ function DashboardView({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [settingsKey, setSettingsKey] = useState<string | null>(null);
   const [blocks, setBlocks] = useState(dashboard.blocks);
-  const dragging = useRef(false);
+  const dragSource = useRef<string | null>(null);
   const unreadable = dashboard.error !== null;
 
   // The latest blocks and file, for callbacks that run later (a toast's Undo, a menu action).
@@ -523,7 +530,7 @@ function DashboardView({
   latest.current = { blocks, dashboard };
 
   useEffect(() => {
-    if (!dragging.current) setBlocks(dashboard.blocks);
+    if (dragSource.current === null) setBlocks(dashboard.blocks);
   }, [dashboard.blocks]);
 
   useEffect(() => {
@@ -546,7 +553,7 @@ function DashboardView({
         setEditing((value) => !value);
       }
 
-      if (event.key === "Escape") setEditing(false);
+      if (event.key === "Escape" && dragSource.current === null) setEditing(false);
     };
 
     window.addEventListener("keydown", keydown);
@@ -568,6 +575,11 @@ function DashboardView({
 
     return next;
   }, [blocks]);
+
+  // Keep retired widgets in the user's Markdown without exposing phantom drag targets.
+  const visible = keyed.flatMap(({ key, block }, index) =>
+    block.kind === "widget" && block.type === "ask" ? [] : [{ key, block, index }],
+  );
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -668,7 +680,17 @@ function DashboardView({
   }
 
   function onDragEnd(event: DragEndEvent) {
-    dragging.current = false;
+    const originalSource = dragSource.current;
+    dragSource.current = null;
+
+    // A disk update during a drag must never be overwritten by the old arrangement.
+    if (originalSource !== dashboard.file.source) {
+      setBlocks(dashboard.blocks);
+      toast.error("The layout changed while you were moving a widget. Try again.");
+
+      return;
+    }
+
     const from = keyed.findIndex((entry) => entry.key === event.active.id);
     const to = keyed.findIndex((entry) => entry.key === event.over?.id);
 
@@ -694,7 +716,7 @@ function DashboardView({
 
   // The actions sit on the greeting's date line only when the greeting opens the page; over any other
   // first block (a framed card, Markdown) they would cover its edge.
-  const firstBlock = blocks[0];
+  const firstBlock = visible[0]?.block;
   const hasHero = firstBlock?.kind === "widget" && firstBlock.type === "hero";
   const overlay = hasHero;
 
@@ -722,8 +744,8 @@ function DashboardView({
         )}
       </AnimatePresence>
       <Button
-        variant={editing ? "default" : "outline"}
-        size="sm"
+        variant={editing ? "default" : "ghost"}
+        size={editing ? "sm" : "icon-sm"}
         disabled={unreadable}
         onClick={() => setEditing((value) => !value)}
         aria-pressed={editing}
@@ -731,11 +753,11 @@ function DashboardView({
         title={editing ? "Done (E or Esc)" : "Edit this space (E)"}
       >
         {editing ? <Check /> : <Pencil />}
-        <span className="max-[559px]:sr-only">{editing ? "Done" : "Edit"}</span>
+        {editing && <span>Done</span>}
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon-sm" aria-label="Dashboard actions">
+          <Button variant="ghost" size="icon-sm" aria-label="Dashboard actions">
             <MoreHorizontal />
           </Button>
         </DropdownMenuTrigger>
@@ -749,13 +771,6 @@ function DashboardView({
           <DropdownMenuItem onSelect={() => setGallery(true)} disabled={unreadable}>
             <Plus /> Add a widget
           </DropdownMenuItem>
-          {meta.agent.enabled && (
-            <DropdownMenuItem
-              onSelect={() => chat.prefill(`Redesign my dashboard in ${dashboard.path}: `, [])}
-            >
-              <Sparkles /> Ask the agent to change it
-            </DropdownMenuItem>
-          )}
           {!isHome && (
             <DropdownMenuItem onSelect={() => void makeHome()} disabled={unreadable}>
               <Home /> Make this the home page
@@ -869,18 +884,21 @@ function DashboardView({
         )}
         <DndContext
           sensors={sensors}
-          collisionDetection={closestCenter}
+          collisionDetection={(args) =>
+            args.pointerCoordinates ? pointerWithin(args) : closestCenter(args)
+          }
           onDragStart={() => {
-            dragging.current = true;
+            dragSource.current = dashboard.file.source;
           }}
           onDragCancel={() => {
-            dragging.current = false;
+            dragSource.current = null;
+            setBlocks(dashboard.blocks);
           }}
           onDragEnd={onDragEnd}
         >
-          <SortableContext items={keyed.map((entry) => entry.key)} strategy={rectSortingStrategy}>
+          <SortableContext items={visible.map((entry) => entry.key)} strategy={stableGrid}>
             <div className="dash-grid" data-editing={editing || undefined}>
-              {keyed.map(({ key, block }, index) =>
+              {visible.map(({ key, block, index }) =>
                 block.kind === "markdown" ? (
                   <SortableBlock key={key} id={key} className="dash-cell" size="section">
                     {(handle) => (
@@ -946,7 +964,7 @@ function DashboardView({
         </DndContext>
       </div>
 
-      {blocks.length === 0 && !editing && (
+      {visible.length === 0 && !editing && (
         <div className="dash-empty">
           <span className="widget-icon size-14">
             <LayoutDashboard className="size-6" />
@@ -962,14 +980,6 @@ function DashboardView({
             <Button onClick={() => setGallery(true)} disabled={unreadable}>
               <Plus /> Add a widget
             </Button>
-            {meta.agent.enabled && (
-              <Button
-                variant="outline"
-                onClick={() => chat.prefill(`Design a dashboard in ${dashboard.path} for: `, [])}
-              >
-                <Sparkles /> Ask the agent
-              </Button>
-            )}
           </div>
         </div>
       )}
@@ -1037,7 +1047,6 @@ function DashboardView({
           void navigate({ to: "/" });
         }}
       />
-      {saveFile.isPending && <span className="sr-only">Saving</span>}
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
-import { AppTaskSchema, ItemDetailSchema, ThreadSchema } from "../shared/src/index.ts";
+import { AppTaskSchema, ItemDetailSchema } from "../shared/src/index.ts";
 
 function vaultState() {
   const cwd = process.env.E2E_VAULT;
@@ -241,7 +241,7 @@ test("keeps main views and custom controls within narrow and wide screens", asyn
       await expect(page.locator("main h1").first()).toBeVisible();
 
       const overflow = await page
-        .locator("main [data-slot=scroll-area-viewport]")
+        .locator("main.app-main")
         .first()
         .evaluate((viewport) => viewport.scrollWidth - viewport.clientWidth);
 
@@ -292,39 +292,6 @@ test("organizes tasks in named lists, moves them and preserves tasks when deleti
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
   await expect(section.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
   await expect(section.getByText(taskName, { exact: true })).toBeVisible();
-});
-
-test("renames and deletes conversations, and lists actual configured OpenAI models", async ({
-  page,
-  request,
-}) => {
-  const response = await request.post("/api/threads", { data: { title: "Chat to rename" } });
-  const thread = ThreadSchema.parse(await response.json());
-  await page.goto(`/chat?thread=${thread.id}`);
-  await page
-    .getByRole("button", { name: "Conversation actions: Chat to rename", exact: true })
-    .click();
-  await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
-  await page.getByRole("textbox", { name: "Conversation title" }).fill("Renamed conversation");
-  await page.getByRole("button", { name: "Save title", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: "Renamed conversation", exact: true }),
-  ).toBeVisible();
-  await page.getByRole("combobox", { name: "Chat model", exact: true }).click();
-  await expect(
-    page.getByRole("group", { name: "OpenAI" }).getByRole("option").first(),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
-  await page
-    .getByRole("button", { name: "Conversation actions: Renamed conversation", exact: true })
-    .click();
-  await page.getByRole("menuitem", { name: "Delete conversation", exact: true }).click();
-  await page
-    .getByRole("dialog", { name: "Delete conversation?", exact: true })
-    .getByRole("button", { name: "Delete conversation", exact: true })
-    .click();
-  await expect(page).toHaveURL(/\/chat$/);
-  expect((await request.get(`/api/threads/${thread.id}`)).status()).toBe(404);
 });
 
 test("opens note folders from the real vault hierarchy and remembers the selected note in the URL", async ({

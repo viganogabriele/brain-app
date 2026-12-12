@@ -8,22 +8,11 @@ import {
   type YamlValue,
 } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
-import {
-  ArrowUp,
-  CheckCheck,
-  CornerDownLeft,
-  ExternalLink,
-  Flag,
-  Link2,
-  MessageSquareOff,
-  Sparkles,
-  Type,
-} from "lucide-react";
+import { ArrowUp, CheckCheck, CornerDownLeft, ExternalLink, Flag, Link2, Type } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
-import { useChatDock } from "../../../lib/chat-dock.tsx";
 import { useCreateItem } from "../../../lib/ops.ts";
 import { useLinkTargets } from "../../../lib/queries.ts";
 import { useCreateTask, useTaskActions, useTaskLists, useTasks } from "../../../lib/tasks.ts";
@@ -236,17 +225,15 @@ export function CaptureWidget({ options, meta, block }: WidgetProps) {
   const createTask = useCreateTask();
   const taskLists = useTaskLists();
   const createItem = useCreateItem();
-  const chat = useChatDock();
   const [text, setText] = useState("");
   const [form, setForm] = useState<{ collection: Collection; title: string } | null>(null);
   const wanted = strings(options.targets);
   const collections = meta.collections.filter((collection) => !collection.doneField);
 
-  // `targets:` lists what to offer, in its order; empty offers tasks, the first collections and ask.
+  // `targets:` lists what to offer, in its order; empty offers tasks, the first collections.
   const available = [
     { id: "task", label: "Task" },
     ...collections.map((collection) => ({ id: collection.name, label: collection.label })),
-    ...(meta.agent.enabled ? [{ id: "ask", label: "Ask" }] : []),
   ];
 
   const targets =
@@ -255,7 +242,6 @@ export function CaptureWidget({ options, meta, block }: WidgetProps) {
       : available.filter(
           (entry) =>
             entry.id === "task" ||
-            entry.id === "ask" ||
             collections.slice(0, 3).some((collection) => collection.name === entry.id),
         );
 
@@ -287,9 +273,6 @@ export function CaptureWidget({ options, meta, block }: WidgetProps) {
           onError: () => setText((current) => current || value),
         },
       );
-      setText("");
-    } else if (target === "ask") {
-      chat.prefill(value);
       setText("");
     } else {
       const collection = collections.find((entry) => entry.name === target);
@@ -324,7 +307,7 @@ export function CaptureWidget({ options, meta, block }: WidgetProps) {
   if (targets.length === 0) {
     return (
       <WidgetEmpty>
-        None of the targets in the settings exist: use task, ask or a collection name.
+        None of the targets in the settings exist: use task or a collection name.
       </WidgetEmpty>
     );
   }
@@ -391,60 +374,6 @@ export function CaptureWidget({ options, meta, block }: WidgetProps) {
           }}
         />
       )}
-    </div>
-  );
-}
-
-/* ---- ask ----------------------------------------------------------------------------------------- */
-
-export function AskWidget({ options, meta }: WidgetProps) {
-  const chat = useChatDock();
-  const [text, setText] = useState("");
-  const prompts = strings(options.prompts);
-
-  if (!meta.agent.enabled) {
-    return (
-      <WidgetEmpty icon={<MessageSquareOff className="size-5" />}>
-        The chat is turned off on this server: set AGENT_PROVIDERS to use it.
-      </WidgetEmpty>
-    );
-  }
-
-  return (
-    <div className="flex h-full flex-col gap-3">
-      <form
-        className="field-shell group flex items-center gap-2 rounded-2xl p-1.5 pl-3"
-        onSubmit={(event) => {
-          event.preventDefault();
-
-          if (text.trim()) {
-            chat.prefill(text.trim());
-            setText("");
-          }
-        }}
-      >
-        <Sparkles className="size-4 text-primary" />
-        <input
-          aria-label="Ask your brain"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          placeholder="Ask your brain…"
-          className="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-        />
-      </form>
-      <ul className="flex flex-col gap-1.5">
-        {prompts.map((prompt) => (
-          <li key={prompt}>
-            <button
-              type="button"
-              onClick={() => chat.prefill(prompt)}
-              className="w-full rounded-xl px-3 py-2 text-left text-sm text-subtle-foreground transition-colors hover:bg-raised hover:text-foreground"
-            >
-              {prompt}
-            </button>
-          </li>
-        ))}
-      </ul>
     </div>
   );
 }

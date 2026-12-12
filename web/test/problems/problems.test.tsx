@@ -10,7 +10,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { ProblemsPage } from "../../src/components/problems/problems-page.tsx";
-import { ChatDockProvider, useChatDock } from "../../src/lib/chat-dock.tsx";
 import { PrivateModeProvider } from "../../src/lib/private-mode.tsx";
 import { ApiProvider, queryKeys } from "../../src/lib/queries.ts";
 import { mediaAt } from "../fixtures.ts";
@@ -35,18 +34,6 @@ const problems: Problem[] = [
   { id: "c", path: null, kind: "check", message: "Check failed", line: null, field: null },
 ];
 
-function Draft() {
-  const chat = useChatDock();
-
-  return (
-    <>
-      <output aria-label="Draft">{chat.draft}</output>
-      <output aria-label="Attachments">{chat.attachments.join(",")}</output>
-      <output aria-label="Chat open">{String(chat.isOpen)}</output>
-    </>
-  );
-}
-
 function setup(fetcher: typeof fetch = async () => Response.json(problems)) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
 
@@ -55,10 +42,7 @@ function setup(fetcher: typeof fetch = async () => Response.json(problems)) {
       <QueryClientProvider client={client}>
         <ApiProvider fetch={fetcher}>
           <PrivateModeProvider>
-            <ChatDockProvider>
-              <Draft />
-              <ProblemsPage />
-            </ChatDockProvider>
+            <ProblemsPage />
           </PrivateModeProvider>
         </ApiProvider>
       </QueryClientProvider>
@@ -120,30 +104,6 @@ describe("Problems", () => {
     );
     expect(screen.getByText("Missing target")).toBeTruthy();
     expect(screen.getByText("Check failed")).toBeTruthy();
-  });
-  it("Fix prefills the file slug and attachment", async () => {
-    setup();
-    const file = await screen.findByRole("region", { name: problems[0]?.path ?? "" });
-    fireEvent.click(within(file).getAllByRole("button", { name: "Fix" })[0] ?? file);
-    expect(screen.getByLabelText("Draft").textContent).toBe(
-      "Fix this problem in [[the-quiet-garden]]: Header needs repair",
-    );
-    expect(screen.getByLabelText("Attachments").textContent).toBe(
-      "reading/books/the-quiet-garden.md",
-    );
-    expect(screen.getByLabelText("Chat open").textContent).toBe("true");
-  });
-  it("handles pathless Fix and opens chat on phone", async () => {
-    vi.stubGlobal("matchMedia", mediaAt(390));
-    const { router } = setup();
-    fireEvent.click(
-      within(await screen.findByRole("region", { name: "Other" })).getByRole("button", {
-        name: "Fix",
-      }),
-    );
-    expect(screen.getByLabelText("Draft").textContent).toBe("Fix this problem: Check failed");
-    expect(screen.getByLabelText("Attachments").textContent).toBe("");
-    await waitFor(() => expect(router.state.location.pathname).toBe("/chat"));
   });
   it("shows the empty state", async () => {
     setup(async () => Response.json([]));

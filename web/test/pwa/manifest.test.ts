@@ -7,7 +7,7 @@ const PUBLIC = join(import.meta.dirname, "..", "..", "public");
 
 const ManifestSchema = z.object({
   name: z.literal("brain"),
-  start_url: z.literal("/chat"),
+  start_url: z.literal("/"),
   display: z.literal("standalone"),
   theme_color: z.literal("#05060a"),
   background_color: z.literal("#05060a"),

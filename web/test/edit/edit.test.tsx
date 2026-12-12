@@ -19,7 +19,6 @@ import { UndoButton } from "../../src/components/edit/undo-button.tsx";
 import { CollectionBoard } from "../../src/components/collection/collection-board.tsx";
 import { QuickAdd } from "../../src/components/today/today-view.tsx";
 import { Toaster } from "../../src/components/ui/sonner.tsx";
-import { ChatDockProvider } from "../../src/lib/chat-dock.tsx";
 import { PrivateModeProvider } from "../../src/lib/private-mode.tsx";
 import { ApiProvider, useToday } from "../../src/lib/queries.ts";
 import { CollectionSchema, type FieldDef } from "@brain/shared";
@@ -110,10 +109,8 @@ function setup(content: ReactNode, fetcher: typeof fetch) {
     <QueryClientProvider client={client}>
       <ApiProvider fetch={fetcher}>
         <PrivateModeProvider>
-          <ChatDockProvider>
-            {content}
-            <Toaster />
-          </ChatDockProvider>
+          {content}
+          <Toaster />
         </PrivateModeProvider>
       </ApiProvider>
     </QueryClientProvider>,
@@ -362,7 +359,7 @@ it("shows raw and readonly properties without edit controls", () => {
     async () => Response.json({ commit: "commit01", path: null, hash: null }),
   );
   expect(document.querySelector("pre")?.textContent).toBe("inner: value");
-  expect(screen.getAllByText("Edit through the chat")).toHaveLength(2);
+  expect(screen.getAllByText(/Read only|Edit in Markdown source/)).toHaveLength(2);
   expect(screen.queryByRole("textbox", { name: "nested" })).toBeNull();
 });
 
@@ -567,9 +564,7 @@ it("keyboard drops a board card and sends the field write", async () => {
     <QueryClientProvider client={client}>
       <ApiProvider fetch={fetcher}>
         <PrivateModeProvider>
-          <ChatDockProvider>
-            <RouterProvider router={router} />
-          </ChatDockProvider>
+          <RouterProvider router={router} />
         </PrivateModeProvider>
       </ApiProvider>
     </QueryClientProvider>,

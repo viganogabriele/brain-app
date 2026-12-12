@@ -133,13 +133,13 @@ export function EditItemDialog({
       <DialogTrigger asChild>
         <Button
           type="button"
-          variant="outline"
-          size="sm"
+          variant="ghost"
+          size="icon-sm"
+          title={label}
           disabled={item.readonly}
           aria-label={`${label}: ${item.title}`}
         >
           <Pencil aria-hidden="true" />
-          Edit
         </Button>
       </DialogTrigger>
       <DialogContent data-item-dialog>

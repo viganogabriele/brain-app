@@ -11,7 +11,6 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { ItemPage } from "../../src/components/item/item-page.tsx";
-import { ChatDockProvider, useChatDock } from "../../src/lib/chat-dock.tsx";
 import { PrivateModeProvider, usePrivateMode } from "../../src/lib/private-mode.tsx";
 import { ApiProvider, queryKeys } from "../../src/lib/queries.ts";
 import { Toaster } from "../../src/components/ui/sonner.tsx";
@@ -153,15 +152,11 @@ const item = ItemDetailSchema.parse({
   ],
 });
 
-function ChatState() {
-  const chat = useChatDock();
+function PrivacyControl() {
   const privacy = usePrivateMode();
 
   return (
     <>
-      <output aria-label="Chat draft">{chat.draft}</output>
-      <output aria-label="Chat attachments">{chat.attachments.join(",")}</output>
-      <output aria-label="Chat open">{String(chat.isOpen)}</output>
       <button type="button" onClick={() => privacy.setPrivate(true)}>
         Enable private
       </button>
@@ -184,7 +179,7 @@ function setup(
     component: () => (
       <>
         <ItemPage path={item.path} />
-        <ChatState />
+        <PrivacyControl />
         <Toaster />
       </>
     ),
@@ -199,9 +194,7 @@ function setup(
     <QueryClientProvider client={client}>
       <ApiProvider fetch={fetcher}>
         <PrivateModeProvider>
-          <ChatDockProvider>
-            <RouterProvider router={router} />
-          </ChatDockProvider>
+          <RouterProvider router={router} />
         </PrivateModeProvider>
       </ApiProvider>
     </QueryClientProvider>,
@@ -322,21 +315,6 @@ describe("item page", () => {
     expect(within(linked).getByRole("link", { name: /Sourdough/ })).toBeTruthy();
   });
 
-  it("prefills Fix and Ask with the item attached and opens chat", async () => {
-    setup();
-    await screen.findByRole("heading", { name: item.title });
-    fireEvent.click(screen.getByText("1 item to review"));
-    fireEvent.click(await screen.findByRole("button", { name: "Fix" }));
-    expect(screen.getByLabelText("Chat draft").textContent).toBe(
-      "Fix this problem in [[the-quiet-garden]]: Repair the header",
-    );
-    expect(screen.getByLabelText("Chat attachments").textContent).toBe(item.path);
-    fireEvent.click(screen.getByRole("button", { name: "Ask about this" }));
-    expect(screen.getByLabelText("Chat draft").textContent).toBe("");
-    expect(screen.getByLabelText("Chat attachments").textContent).toBe(item.path);
-    expect(screen.getByLabelText("Chat open").textContent).toBe("true");
-  });
-
   it("opens repository linking with the latest hash and resets the form on reopening", async () => {
     const fetcher = vi.fn<typeof fetch>(async (input) => {
       if (input === "/api/meta") return Response.json(meta);
@@ -380,14 +358,7 @@ describe("item page", () => {
     expect(within(screen.getByRole("dialog")).queryByRole("alert")).toBeNull();
   });
 
-  it("switches to chat on the phone", async () => {
-    vi.stubGlobal("matchMedia", mediaAt(390));
-    const { router } = setup();
-    fireEvent.click(await screen.findByRole("button", { name: "Ask about this" }));
-    await waitFor(() => expect(router.state.location.pathname).toBe("/chat"));
-  });
-
-  it("shows Not found or private with a home link on 404", async () => {
+  it("shows Not found or private with a Today link on 404", async () => {
     setup(async (input) =>
       input === "/api/meta"
         ? Response.json(meta)

@@ -85,17 +85,6 @@ export function defaultHomeSource(collections: Collection[]): string {
   add("resurface", { count: 3 }, { size: "m", height: 2 });
   add("graph", {}, { size: "m", height: 2 });
   add("activity", { days: 182 }, { size: "xl" });
-  add(
-    "ask",
-    {
-      prompts: [
-        "What should I focus on today?",
-        "Summarize what changed in the vault this week",
-        "What is getting stale and deserves attention?",
-      ],
-    },
-    { size: "s" },
-  );
 
   return joinFrontmatter(
     { title: "Home", icon: "sparkles", description: "Everything at a glance", order: 0 },

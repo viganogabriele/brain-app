@@ -1,7 +1,7 @@
 import { cp, copyFile, lstat, mkdir, mkdtemp, readdir, rm } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { tmpdir } from "node:os";
-import { toolEnvironment } from "../agent/environment.ts";
+import { toolEnvironment } from "./environment.ts";
 import { spawn } from "node:child_process";
 
 export interface CheckRunner {

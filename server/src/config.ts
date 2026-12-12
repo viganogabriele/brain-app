@@ -12,11 +12,6 @@ const EnvSchema = z.object({
   GIT_AUTHOR_NAME: z.string().optional(),
   GIT_AUTHOR_EMAIL: z.string().optional(),
   ALLOWED_USER: z.string().optional(),
-  AGENT_PROVIDERS: z.string().default("claude,codex"),
-  CLAUDE_MODEL: z.string().default("sonnet"),
-  CLAUDE_DEEP_MODEL: z.string().default("opus"),
-  CODEX_MODEL: z.string().optional(),
-  AGENT_REVIEW: z.enum(["guarded", "always"]).default("guarded"),
   TZ: z.string().optional(),
   PORT: z.coerce.number().int().min(1).max(65_535).default(3000),
   HOST: z.string().default("127.0.0.1"),
@@ -68,11 +63,6 @@ export interface Config {
   vaultRepo: string | null;
   gitAuthor: { name: string; email: string } | null;
   allowedUser: string | null;
-  agentProviders: string[];
-  claudeModel: string;
-  claudeDeepModel: string;
-  codexModel: string | null;
-  agentReview: "guarded" | "always";
   timezone: string;
   port: number;
   host: string;
@@ -229,13 +219,6 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     vaultRepo: emptyToNull(parsed.VAULT_REPO),
     gitAuthor: name && email ? { name, email } : null,
     allowedUser: auth.mode === "tailscale" ? auth.allowedUser : null,
-    agentProviders: parsed.AGENT_PROVIDERS.split(",")
-      .map((provider) => provider.trim())
-      .filter((provider) => provider !== ""),
-    claudeModel: parsed.CLAUDE_MODEL,
-    claudeDeepModel: parsed.CLAUDE_DEEP_MODEL,
-    codexModel: emptyToNull(parsed.CODEX_MODEL),
-    agentReview: parsed.AGENT_REVIEW,
     timezone: emptyToNull(parsed.TZ) ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
     port: parsed.PORT,
     host: parsed.HOST,

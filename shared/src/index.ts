@@ -1,7 +1,5 @@
 export * from "./api.ts";
 
-export * from "./chat.ts";
-
 export * from "./dates.ts";
 
 export * from "./events.ts";

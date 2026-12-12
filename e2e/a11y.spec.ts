@@ -14,7 +14,6 @@ const pages = [
   "/notes",
   "/problems",
   "/browse",
-  "/chat",
   "/customize",
 ];
 
@@ -40,7 +39,7 @@ for (const path of pages)
   });
 
 test("no console errors or horizontal scroll on the main pages", async ({ page }) => {
-  // Thirteen pages in one test: more than the default 30 s on a slow runner.
+  // Twelve pages in one test: more than the default 30 s on a slow runner.
   test.setTimeout(120_000);
   const problems: string[] = [];
 

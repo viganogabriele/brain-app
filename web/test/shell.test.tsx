@@ -4,7 +4,6 @@ import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/rea
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { ChatDockProvider, useChatDock } from "../src/lib/chat-dock.tsx";
 import { ApiProvider, queryKeys } from "../src/lib/queries.ts";
 import { routeTree } from "../src/routeTree.gen.ts";
 import { FakeEventSource, mediaAt, metaFixture, TestResizeObserver } from "./fixtures.ts";
@@ -145,23 +144,6 @@ describe("application shell", () => {
     expect(screen.getByRole("button", { name: "Sync conflict" })).toBeTruthy();
   });
 
-  it("toggles the chat pane with both keyboard modifiers and restores main after expansion", async () => {
-    setup();
-    await screen.findByRole("navigation", { name: "Main navigation" });
-    expect(screen.queryByRole("complementary", { name: "Chat pane" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Toggle chat pane" }));
-    await screen.findByRole("complementary", { name: "Chat pane" });
-    fireEvent.keyDown(window, { key: "j", metaKey: true });
-    expect(screen.queryByRole("complementary", { name: "Chat pane" })).toBeNull();
-    expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
-    fireEvent.keyDown(window, { key: "j", ctrlKey: true });
-    expect(screen.getByRole("complementary", { name: "Chat pane" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Expand chat pane" }));
-    expect(screen.queryByRole("heading", { name: "Home" })).toBeNull();
-    fireEvent.keyDown(window, { key: "j", metaKey: true });
-    expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
-  });
-
   it("opens search with the shortcut and search button and closes with Escape", async () => {
     setup();
     await screen.findByRole("navigation", { name: "Main navigation" });
@@ -219,7 +201,7 @@ describe("application shell", () => {
       within(tabs)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Home", "Chat", "Tasks", "Browse"]);
+    ).toEqual(["Home", "Tasks", "Browse"]);
     expect(within(tabs).getByRole("link", { name: "Browse" }).getAttribute("aria-current")).toBe(
       "page",
     );
@@ -229,18 +211,6 @@ describe("application shell", () => {
         screen.getByRole("switch", { name: "Show private files" }).getAttribute("aria-checked"),
       ).toBe("true"),
     );
-    fireEvent.click(within(tabs).getByRole("link", { name: "Chat" }));
-    await screen.findByRole("textbox", { name: "Draft" });
-    expect(screen.queryByRole("complementary", { name: "Chat pane" })).toBeNull();
-  });
-
-  it("starts with chat collapsed on a tablet", async () => {
-    vi.stubGlobal("matchMedia", mediaAt(900));
-    setup();
-    await screen.findByRole("link", { name: /^Books\W*4$/ });
-    expect(screen.queryByRole("complementary", { name: "Chat pane" })).toBeNull();
-    fireEvent.keyDown(window, { key: "j", metaKey: true });
-    expect(screen.getByRole("complementary", { name: "Chat pane" })).toBeTruthy();
   });
 
   it("returns from a phone item to the previous screen", async () => {
@@ -259,9 +229,7 @@ describe("application shell", () => {
   });
 
   it("makes every placeholder reachable, preserving collection and item params", async () => {
-    const { router } = setup("/chat");
-    await screen.findByRole("textbox", { name: "Draft" });
-    expect(screen.queryByRole("complementary", { name: "Chat pane" })).toBeNull();
+    const { router } = setup("/");
 
     for (const name of ["Notes", "Graph", "Problems"]) {
       await act(async () => {
@@ -314,51 +282,6 @@ describe("application shell", () => {
 
     expect(metaCalls).toHaveLength(2);
   });
-});
-
-function PrefillEntry() {
-  const chat = useChatDock();
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() =>
-          chat.prefill("Ask about [[the-quiet-garden]]", ["reading/books/the-quiet-garden.md"])
-        }
-      >
-        Ask about this
-      </button>
-      <button type="button" onClick={() => chat.setAttachments([])}>
-        Clear attachments
-      </button>
-      <textarea aria-label="Draft" readOnly value={chat.draft} />
-      {chat.attachments.length > 0 && (
-        <ul aria-label="Attachments">
-          {chat.attachments.map((path) => (
-            <li key={path}>{path}</li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
-
-it("prefills the chat dock with a draft and attachments without sending", () => {
-  const onPrefill = vi.fn();
-  render(
-    <ChatDockProvider onPrefill={onPrefill}>
-      <PrefillEntry />
-    </ChatDockProvider>,
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Ask about this" }));
-  expect(screen.getByDisplayValue("Ask about [[the-quiet-garden]]")).toBeTruthy();
-  expect(screen.getByRole("list", { name: "Attachments" }).textContent).toBe(
-    "reading/books/the-quiet-garden.md",
-  );
-  expect(onPrefill).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole("button", { name: "Clear attachments" }));
-  expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
 });
 
 const detail = (path: string, collection: string | null) =>

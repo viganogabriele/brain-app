@@ -31,8 +31,7 @@ export interface AppDeps {
   sync: SyncStatusSource;
   readLog: typeof readLog;
   now?: () => Date;
-  agentEnabled?: boolean;
-  /** Registers further `/api` routes (chat, operations) before the catch-all. */
+  /** Registers further `/api` routes (operations) before the catch-all. */
   register?: (app: Hono) => void;
   /** Required with AUTH_MODE=oidc: the session store and the provider client. */
   oidc?: Omit<OidcAuthDeps, "config" | "trustProxy">;
@@ -218,7 +217,6 @@ export function createApp(deps: AppDeps): Hono {
       notesCount: index.notesCount(v),
       problemCount: index.problems(v).length,
       sync: deps.sync.get(),
-      agent: { enabled: deps.agentEnabled ?? false, providers: config.agentProviders },
     });
   });
   app.get("/api/collections/:name/items", (c) => {

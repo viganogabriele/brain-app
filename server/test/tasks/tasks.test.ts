@@ -7,7 +7,7 @@ import { Hono } from "hono";
 import { afterEach, expect, it } from "vite-plus/test";
 import { AppTaskSchema, TaskInputSchema, type ServerEvent, type TaskInput } from "@brain/shared";
 import { openTaskStore, type TaskStore } from "../../src/tasks/store.ts";
-import { openStore } from "../../src/chat/store.ts";
+import { openPreferences } from "../../src/preferences.ts";
 import { registerTaskRoutes } from "../../src/http/routes/tasks.ts";
 import { EventHub } from "../../src/events/hub.ts";
 
@@ -28,20 +28,12 @@ function memoryStore() {
   return store;
 }
 
-it("persists tasks across restarts in app.db alongside chat data", async () => {
+it("persists tasks across restarts in app.db alongside preferences", async () => {
   const directory = await mkdtemp(join(tmpdir(), "brain-native-tasks-"));
   directories.push(directory);
   const file = join(directory, "app.db");
-  const chat = openStore(file);
-  chat.createThread({
-    id: "existing",
-    title: "Existing chat",
-    model: "default",
-    pinnedProvider: null,
-    pinnedUntil: null,
-    createdAt: "2026-10-21T10:00:00Z",
-    updatedAt: "2026-10-21T10:00:00Z",
-  });
+  const preferences = openPreferences(file);
+  preferences.setPreference("existing", z.boolean(), true);
   const store = openTaskStore(file);
 
   const task = store.create(
@@ -57,8 +49,8 @@ it("persists tasks across restarts in app.db alongside chat data", async () => {
   const reopened = openTaskStore(file);
   opened.push(reopened);
   expect(reopened.list()).toEqual([task]);
-  expect(chat.getThread("existing")?.title).toBe("Existing chat");
-  chat.close();
+  expect(preferences.getPreference("existing", z.boolean())).toBe(true);
+  preferences.close();
 });
 
 it("imports each legacy item once and keeps native changes after a subsequent import", () => {
@@ -300,11 +292,11 @@ it("marks existing task databases as already imported during migration", async (
     sourcePath TEXT UNIQUE
   )`);
   old.close();
-  const chat = openStore(file);
+  const preferences = openPreferences(file);
 
   try {
-    expect(chat.getPreference("legacyTasksImported", z.boolean())).toBe(true);
+    expect(preferences.getPreference("legacyTasksImported", z.boolean())).toBe(true);
   } finally {
-    chat.close();
+    preferences.close();
   }
 });

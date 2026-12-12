@@ -27,7 +27,6 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -93,53 +92,44 @@ export interface CockpitSave {
 export function useSaveCockpitFile() {
   const api = useApiClient();
   const client = useQueryClient();
-  const chains = useRef(new Map<string, Promise<unknown>>());
 
+  // Share the queue across widgets, dialogs and route remounts for this query client.
   const mutation = useMutation({
     mutationKey: cockpitWriteKey,
+    scope: { id: "cockpit-files" },
     mutationFn: async ({ path, content, baseHash }: CockpitSave) => {
-      const previous = chains.current.get(path) ?? Promise.resolve();
+      const cached = client.getQueryData<CockpitFiles>(cockpitKey);
 
-      const run = previous
-        .catch(() => {})
-        .then(async () => {
-          const files = client.getQueryData<CockpitFiles>(cockpitKey);
+      const current =
+        cached?.theme.path === path
+          ? cached.theme
+          : cached?.dashboards.find((file) => file.path === path);
 
-          const current =
-            files?.theme.path === path
-              ? files.theme
-              : files?.dashboards.find((file) => file.path === path);
+      const result = await api.post(
+        "cockpit/write",
+        {
+          path,
+          content,
+          baseHash: baseHash === undefined ? (current?.exists ? current.hash : null) : baseHash,
+        },
+        CockpitWriteResultSchema,
+      );
 
-          return api.post(
-            "cockpit/write",
-            {
-              path,
-              content,
-              baseHash: baseHash === undefined ? (current?.exists ? current.hash : null) : baseHash,
-            },
-            CockpitWriteResultSchema,
-          );
-        })
-        .then((result) => {
-          client.setQueryData<CockpitFiles>(cockpitKey, (files) => {
-            if (!files) return files;
+      client.setQueryData<CockpitFiles>(cockpitKey, (files) => {
+        if (!files) return files;
 
-            const file =
-              files.theme.path === path
-                ? files.theme
-                : files.dashboards.find((entry) => entry.path === path);
+        const file =
+          files.theme.path === path
+            ? files.theme
+            : files.dashboards.find((entry) => entry.path === path);
 
-            return file ? replaceFile(files, { ...file, hash: result.hash, exists: true }) : files;
-          });
+        return file ? replaceFile(files, { ...file, hash: result.hash, exists: true }) : files;
+      });
 
-          return result;
-        });
-
-      chains.current.set(path, run);
-
-      return run;
+      return result;
     },
-    onMutate: ({ path, content }: CockpitSave) => {
+    onMutate: async ({ path, content }: CockpitSave) => {
+      await client.cancelQueries({ queryKey: cockpitKey });
       client.setQueryData<CockpitFiles>(cockpitKey, (files) => {
         if (!files) return files;
 
@@ -162,8 +152,6 @@ export function useSaveCockpitFile() {
       } else {
         toast.error(error.message);
       }
-
-      void client.invalidateQueries({ queryKey: cockpitKey });
     },
     onSettled: () => {
       // The last save to settle catches up with anything that changed on disk meanwhile.
@@ -510,7 +498,12 @@ export function useSpotlight() {
     const move = (event: PointerEvent) => {
       last = event;
 
-      if (!frame) frame = requestAnimationFrame(update);
+      if (
+        !frame &&
+        event.pointerType !== "touch" &&
+        document.documentElement.dataset.spotlight === "true"
+      )
+        frame = requestAnimationFrame(update);
     };
 
     window.addEventListener("pointermove", move, { passive: true });

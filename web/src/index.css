@@ -894,11 +894,6 @@ summary {
 @utility shell-search {
   transition: background 180ms ease-out;
 }
-@utility shell-chat {
-  box-shadow:
-    var(--surface-shadow),
-    inset 0 1px 0 var(--glass-highlight);
-}
 @utility shell-dock {
   position: relative;
 }
