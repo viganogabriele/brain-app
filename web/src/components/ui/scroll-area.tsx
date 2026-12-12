@@ -20,13 +20,16 @@ function ScrollArea({
     >
       <ScrollAreaPrimitive.Viewport
         data-slot="scroll-area-viewport"
-        tabIndex={0}
+        // Inside a dialog the content is reachable control by control; the viewport must not take the
+        // first focus (it would ring the whole dialog).
+        tabIndex={variant === "dialog" ? -1 : 0}
         className={cn(
           "w-full rounded-[inherit] transition-[color,box-shadow] duration-200 outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-1",
           variant === "fill" && "h-full",
           variant === "list" && "max-h-64",
           variant === "notes" && "max-h-[calc(100dvh-240px)]",
-          variant === "dialog" && "max-h-[calc(100dvh-128px)]",
+          variant === "dialog" &&
+            "max-h-[calc(100dvh-var(--keyboard-inset,0px)-96px)] sm:max-h-[calc(100dvh-128px)]",
         )}
       >
         {children}
