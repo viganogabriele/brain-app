@@ -1,12 +1,20 @@
-import type { Handler } from "hono";
+import type { Context, Handler } from "hono";
 import { streamSSE } from "hono/streaming";
 import type { ServerEvent } from "@brain/shared";
 import type { EventHub } from "../events/hub.ts";
 import type { VaultIndex } from "../index/vault-index.ts";
 
-export function eventsHandler(deps: { hub: EventHub; index: VaultIndex }): Handler {
+/** For a request, a check that its session is still valid (signed out, idle or expired ends the stream). */
+export type StreamGuard = (context: Context) => () => boolean;
+
+export function eventsHandler(deps: {
+  hub: EventHub;
+  index: VaultIndex;
+  streamGuard?: StreamGuard;
+}): Handler {
   return (context) => {
     const includePrivate = context.req.query("private") === "1";
+    const stillAllowed = deps.streamGuard?.(context) ?? (() => true);
 
     return streamSSE(context, async (stream) => {
       let finish: (() => void) | undefined;
@@ -22,6 +30,16 @@ export function eventsHandler(deps: { hub: EventHub; index: VaultIndex }): Handl
 
       function enqueue(data: string, event?: string) {
         if (closed) return;
+
+        // An open stream must not outlive its session: checked before every event and heartbeat.
+        if (!stillAllowed()) {
+          closed = true;
+          stream.abort();
+          finish?.();
+
+          return;
+        }
+
         const bytes = Buffer.byteLength(data);
 
         if (frames >= 256 || buffered + bytes > 1024 * 1024) {

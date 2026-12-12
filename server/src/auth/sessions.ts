@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, hkdfSync, randomBytes } from "node:crypto";
 
 import type Database from "better-sqlite3";
 import { z } from "zod";
@@ -44,6 +44,9 @@ export interface SessionStoreOptions {
 
 const FLOW_TTL_MS = 10 * 60_000;
 
+/** Pending sign-ins kept at most; the oldest go first (a flood of /auth/login cannot grow the table). */
+const MAX_FLOWS = 2000;
+
 /** Writing last_seen on every request would turn reads into writes; once a minute is precise enough. */
 const TOUCH_EVERY_MS = 60_000;
 
@@ -82,6 +85,43 @@ export class SessionStore {
     return createHmac("sha256", this.#options.secret).update(value).digest("base64url");
   }
 
+  /** The ID token is stored encrypted (AES-256-GCM, key derived from SESSION_SECRET): a copy of app.db
+   * does not reveal it. */
+  #key(): Buffer {
+    return Buffer.from(hkdfSync("sha256", this.#options.secret, "brain-app", "id-token", 32));
+  }
+
+  #seal(value: string | null): string | null {
+    if (value === null) return null;
+
+    const iv = randomBytes(12);
+    const cipher = createCipheriv("aes-256-gcm", this.#key(), iv);
+    const sealed = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
+
+    return [
+      "v1",
+      ...[iv, cipher.getAuthTag(), sealed].map((part) => part.toString("base64url")),
+    ].join(".");
+  }
+
+  #open(value: string | null): string | null {
+    const [version, iv, tag, sealed] = value?.split(".") ?? [];
+
+    if (version !== "v1" || !iv || !tag || sealed === undefined) return null;
+
+    try {
+      const decipher = createDecipheriv("aes-256-gcm", this.#key(), Buffer.from(iv, "base64url"));
+      decipher.setAuthTag(Buffer.from(tag, "base64url"));
+
+      return Buffer.concat([
+        decipher.update(Buffer.from(sealed, "base64url")),
+        decipher.final(),
+      ]).toString("utf8");
+    } catch {
+      return null;
+    }
+  }
+
   /** A new session for a person who just signed in; the returned id goes in the cookie only. */
   create(user: SessionUser, idToken: string | null): NewSession {
     const id = newOpaqueId();
@@ -92,7 +132,15 @@ export class SessionStore {
       .prepare(
         "INSERT INTO auth_sessions (id_hash, subject, profile, id_token, created_at, last_seen_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
       )
-      .run(this.#hash(id), user.sub, JSON.stringify(user), idToken, now, now, expiresAt);
+      .run(
+        this.#hash(id),
+        user.sub,
+        JSON.stringify(user),
+        this.#seal(idToken),
+        now,
+        now,
+        expiresAt,
+      );
 
     return {
       id,
@@ -144,11 +192,28 @@ export class SessionStore {
 
     return {
       user: user.data,
-      idToken: row.data.id_token,
+      idToken: this.#open(row.data.id_token),
       createdAt: row.data.created_at,
       expiresAt: row.data.expires_at,
       idleExpiresAt: lastSeen + this.#options.idleMs,
     };
+  }
+
+  /** Whether a cookie value still names a live session, without counting this as activity. */
+  isLive(id: string): boolean {
+    const row = SessionRowSchema.safeParse(
+      this.#db
+        .prepare(
+          "SELECT subject, profile, id_token, created_at, last_seen_at, expires_at FROM auth_sessions WHERE id_hash = ?",
+        )
+        .get(this.#hash(id)),
+    );
+
+    const now = this.#now();
+
+    return (
+      row.success && now < row.data.expires_at && now < row.data.last_seen_at + this.#options.idleMs
+    );
   }
 
   revoke(id: string): void {
@@ -162,6 +227,11 @@ export class SessionStore {
         "INSERT INTO auth_login_flows (state_hash, nonce, code_verifier, return_to, created_at) VALUES (?, ?, ?, ?, ?)",
       )
       .run(this.#hash(state), flow.nonce, flow.codeVerifier, flow.returnTo, this.#now());
+    this.#db
+      .prepare(
+        "DELETE FROM auth_login_flows WHERE state_hash NOT IN (SELECT state_hash FROM auth_login_flows ORDER BY created_at DESC LIMIT ?)",
+      )
+      .run(MAX_FLOWS);
   }
 
   takeFlow(state: string): LoginFlow | null {

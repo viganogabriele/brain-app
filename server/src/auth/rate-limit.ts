@@ -17,7 +17,10 @@ export class RateLimiter {
     const entry = this.#hits.get(key);
 
     if (!entry || now - entry.start >= this.#windowMs) {
-      if (this.#hits.size > 10_000) this.#hits.clear();
+      // Bounded memory: drop finished windows, never live ones (that would reset everyone's limit).
+      if (this.#hits.size > 10_000)
+        for (const [other, hit] of this.#hits)
+          if (now - hit.start >= this.#windowMs) this.#hits.delete(other);
       this.#hits.set(key, { start: now, count: 1 });
 
       return true;

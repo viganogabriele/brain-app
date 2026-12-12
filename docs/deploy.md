@@ -141,14 +141,17 @@ docker compose ps            # brain-app "healthy", caddy "running"
 docker compose logs -f brain-app
 ```
 
-Path B (Tailscale only): set `AUTH_MODE=tailscale` and `ALLOWED_USER=<your tailscale login>` in `.env`, then
+Path B (Tailscale only): set `AUTH_MODE=tailscale`, `ALLOWED_USER=<your tailscale login>` and
+`PUBLIC_URL=https://<machine>.<tailnet>.ts.net` (or leave `PUBLIC_URL` empty) in `.env`, then
 
 ```sh
 docker compose -f compose.yaml -f deploy/compose.tailscale.yaml up -d --build brain-app
 tailscale serve --bg --https=443 http://127.0.0.1:3000
 ```
 
-The app is at `https://<machine>.<tailnet>.ts.net`. Never `tailscale funnel` it.
+The app is at `https://<machine>.<tailnet>.ts.net`. Never `tailscale funnel` it. The Tailscale mode refuses
+to start with `TRUST_PROXY=true` (that is, behind Caddy): only Tailscale Serve may vouch for the
+`Tailscale-User-Login` header, which Caddy also strips from incoming requests.
 
 How the containers are set up: brain-app has no published port in path A (only Caddy reaches it, on the
 compose network), runs as `BRAIN_UID` with every capability dropped, `no-new-privileges` and a read-only root

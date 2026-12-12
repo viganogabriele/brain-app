@@ -173,7 +173,15 @@ function authConfig(parsed: ParsedEnv): AuthConfig {
     auth = { mode: "none" };
   } else if (mode === "tailscale") {
     if (!allowedUser) problems.push("ALLOWED_USER is required with AUTH_MODE=tailscale");
-    else auth = { mode: "tailscale", allowedUser };
+
+    // Only Tailscale Serve may set Tailscale-User-Login. Behind another proxy (Caddy) anyone on the
+    // internet could send it.
+    if (parsed.TRUST_PROXY === "true" || parsed.TRUST_PROXY === "1")
+      problems.push(
+        "AUTH_MODE=tailscale cannot be used with TRUST_PROXY=true: behind a public proxy the Tailscale-User-Login header can be forged. Use AUTH_MODE=oidc, or the Tailscale setup (deploy/compose.tailscale.yaml)",
+      );
+
+    if (allowedUser) auth = { mode: "tailscale", allowedUser };
   } else {
     const oidc = oidcConfig(parsed, problems);
 

@@ -201,6 +201,20 @@ it("never caches a 401, a redirect to sign in or an error as the shell", async (
   await expect(redirected.dispatch("install", {})).rejects.toThrow("Shell unavailable");
 });
 
+it("keeps only HTML as the offline page", async () => {
+  const worker = setup({
+    ...shell,
+    "/manifest.webmanifest": () =>
+      new Response("{}", { headers: { "content-type": "application/manifest+json" } }),
+  });
+
+  await worker.dispatch("install", {});
+  await worker.request("/manifest.webmanifest", { mode: "navigate" });
+
+  const cached = await worker.stores.get("brain-shell-__BUILD_ID__")?.match("/index.html");
+  expect(await cached?.text()).toContain('<div id="root">');
+});
+
 it("serves navigations network-first and refreshes the cached shell", async () => {
   const worker = setup({
     ...shell,

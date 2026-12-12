@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { ApiErrorSchema } from "@brain/shared";
 import type { Hono } from "hono";
+import Database from "better-sqlite3";
 import { z } from "zod";
 import { Events, OAuth2Server, type MutableToken } from "oauth2-mock-server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
@@ -30,6 +31,8 @@ interface Harness {
   app: Hono;
   provider: OAuth2Server;
   sessions: SessionStore;
+  hub: EventHub;
+  data: string;
   events: SecurityEvent[];
   clock: { now: number };
   close: () => Promise<void>;
@@ -124,6 +127,8 @@ async function harness(authRateLimit = 1000): Promise<Harness> {
     app,
     provider,
     sessions,
+    hub,
+    data,
     events,
     clock,
     async close() {
@@ -364,6 +369,12 @@ describe("OIDC sign-in", () => {
       "/\\evil.test",
       "/auth/logout",
       "javascript:alert(1)",
+      // Dot segments that the URL parser folds into a protocol-relative `//host`.
+      "/.//evil.test",
+      "/..//evil.test",
+      "/a/..//evil.test/x",
+      "/%2e//evil.test",
+      "/./\\evil.test",
     ])
       expect(safeReturnTo(raw)).toBe("/");
     expect(safeReturnTo("/items/notes/a.md?x=1#top")).toBe("/items/notes/a.md?x=1#top");
@@ -382,6 +393,10 @@ describe("OIDC sign-in", () => {
 
     expect(logout.status).toBe(303);
     expect(logout.headers.get("Location")).toContain("/endsession");
+    // The ID token went back to the provider as the hint, yet it is not readable in app.db.
+    expect(new URL(logout.headers.get("Location") ?? "").searchParams.get("id_token_hint")).toMatch(
+      /^eyJ/,
+    );
     expect(logout.headers.get("Location")).toContain(
       encodeURIComponent(`${PUBLIC}/auth/logged-out`),
     );
@@ -443,6 +458,56 @@ describe("OIDC sign-in", () => {
     expect((await post({ "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
     expect((await post({})).status).toBe(403);
     expect((await post({ Origin: PUBLIC })).status).not.toBe(403);
+  });
+
+  it("closes an open event stream once its session is signed out", async () => {
+    const { session } = await signIn(h);
+    const stream = await h.app.request(`${PUBLIC}/api/events`, withSession(session ?? ""));
+    const reader = stream.body?.getReader();
+
+    expect(stream.status).toBe(200);
+    expect(new TextDecoder().decode((await reader?.read())?.value)).toContain("hello");
+
+    await h.app.request(
+      `${PUBLIC}/auth/logout`,
+      withSession(session ?? "", { method: "POST", headers: { Origin: PUBLIC } }),
+    );
+    h.hub.publish({ type: "threads" });
+
+    const next = await reader?.read();
+    expect(next?.done).toBe(true);
+  });
+
+  it("keeps ID tokens encrypted in app.db and bounds pending sign-ins", async () => {
+    await signIn(h);
+    const db = new Database(join(h.data, "app.db"), { readonly: true });
+
+    try {
+      const tokens = z
+        .array(z.object({ id_token: z.string().nullable() }))
+        .parse(db.prepare("SELECT id_token FROM auth_sessions").all());
+
+      expect(tokens.length).toBeGreaterThan(0);
+
+      for (const { id_token } of tokens) expect(id_token ?? "").not.toMatch(/eyJ/);
+    } finally {
+      db.close();
+    }
+
+    for (let attempt = 0; attempt < 2100; attempt += 1)
+      h.sessions.startFlow(`state-${attempt}`, { nonce: "n", codeVerifier: "v", returnTo: "/" });
+
+    const count = new Database(join(h.data, "app.db"), { readonly: true });
+
+    try {
+      const rows = z
+        .object({ count: z.number() })
+        .parse(count.prepare("SELECT count(*) AS count FROM auth_login_flows").get());
+
+      expect(rows.count).toBeLessThanOrEqual(2000);
+    } finally {
+      count.close();
+    }
   });
 
   it("ignores a forged Tailscale-User-Login header", async () => {
@@ -590,6 +655,12 @@ describe("configuration", () => {
     expect(message).toContain("OIDC_CLIENT_ID is required");
     expect(message).toContain("SESSION_SECRET must be at least 32 characters");
     expect(message).toContain("OIDC_ALLOWED_SUBJECTS");
+  });
+
+  it("refuses the Tailscale mode behind a trusted proxy, where the header could be forged", () => {
+    expect(() =>
+      loadConfig({ ...base, ALLOWED_USER: "ada@example.test", TRUST_PROXY: "true" }),
+    ).toThrow("cannot be used with TRUST_PROXY=true");
   });
 
   it("keeps the Tailscale mode as it was", () => {

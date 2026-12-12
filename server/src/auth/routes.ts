@@ -65,7 +65,14 @@ export function safeReturnTo(raw: string | undefined): string {
   try {
     const url = new URL(raw, "https://brain.invalid");
 
-    if (url.origin !== "https://brain.invalid" || url.pathname.startsWith("/auth/")) return "/";
+    // Checked on the result too: dot segments can turn `/.//host` into the protocol-relative `//host`.
+    if (
+      url.origin !== "https://brain.invalid" ||
+      url.pathname.startsWith("//") ||
+      url.pathname.startsWith("/auth/") ||
+      hasUnsafeCharacter(url.pathname)
+    )
+      return "/";
 
     return `${url.pathname}${url.search}${url.hash}`;
   } catch {
@@ -90,6 +97,15 @@ function wantsPage(c: Context): boolean {
     (c.req.header("Sec-Fetch-Mode") === "navigate" ||
       (c.req.header("Accept") ?? "").includes("text/html"))
   );
+}
+
+/** For the event stream: whether the session it was opened with is still live. */
+export function sessionGuard(sessions: SessionStore): (c: Context) => () => boolean {
+  return (c) => {
+    const id = getCookie(c, SESSION_COOKIE, "host");
+
+    return () => (id ? sessions.isLive(id) : false);
+  };
 }
 
 /** The session behind the request's cookie, or null. */

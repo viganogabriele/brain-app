@@ -64,7 +64,9 @@ async function navigate(request) {
   try {
     const response = await fetch(request);
 
-    if (cacheable(response)) await cache.put(SHELL, response.clone());
+    // Only the app's own HTML may become the offline page (not a manifest or a file opened in a tab).
+    if (cacheable(response) && (response.headers.get("content-type") ?? "").includes("text/html"))
+      await cache.put(SHELL, response.clone());
 
     return response;
   } catch (error) {

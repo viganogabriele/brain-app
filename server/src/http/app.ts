@@ -18,7 +18,7 @@ import type { readLog } from "../git/log.ts";
 import type { SyncStatusSource } from "../sync/status.ts";
 import { access, isLoopback } from "./access.ts";
 import { connectionAddress } from "./client-ip.ts";
-import { registerOidcAuth, sessionFor, type OidcAuthDeps } from "../auth/routes.ts";
+import { registerOidcAuth, sessionFor, sessionGuard, type OidcAuthDeps } from "../auth/routes.ts";
 import { apiError } from "./errors.ts";
 import { health } from "./routes/health.ts";
 import { changes } from "./routes/changes.ts";
@@ -286,7 +286,14 @@ export function createApp(deps: AppDeps): Hono {
       await changes(deps, query.data.private === "1", query.data.limit, query.data.path),
     );
   });
-  app.get("/api/events", eventsHandler(deps));
+  app.get(
+    "/api/events",
+    eventsHandler({
+      hub: deps.hub,
+      index,
+      streamGuard: auth.mode === "oidc" && deps.oidc ? sessionGuard(deps.oidc.sessions) : undefined,
+    }),
+  );
   deps.register?.(app);
   app.all("/api/*", (c) => c.json(apiError("not-found", "Route not found"), 404));
   app.all("/api", (c) => c.json(apiError("not-found", "Route not found"), 404));

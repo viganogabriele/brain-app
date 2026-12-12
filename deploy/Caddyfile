@@ -8,6 +8,9 @@
 {$BRAIN_DOMAIN} {
 	encode zstd gzip
 
+	# Only Tailscale Serve may assert who you are with this header; from the internet it is a forgery.
+	request_header -Tailscale-User-Login
+
 	# brain-app sets its own security headers (CSP with nonces, HSTS, COOP...): Caddy only hides itself.
 	header -Server
 
