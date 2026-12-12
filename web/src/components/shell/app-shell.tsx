@@ -172,7 +172,7 @@ export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSou
         Skip to content
       </a>
       <Ambient />
-      {desktop && <LeftNav meta={meta.data} />}
+      {desktop && <LeftNav meta={meta.data} loading={meta.isPending} />}
       <div className="shell-workspace flex min-w-0 flex-1 flex-col">
         <TopBar meta={meta.data} />
         {meta.data && <ConflictBanner sync={meta.data.sync} />}

@@ -194,8 +194,23 @@ function SectionTitle({ children, action }: { children: ReactNode; action?: Reac
   );
 }
 
+const PLACEHOLDER_ROWS = ["a", "b", "c", "d"] as const;
+
+/** Rows with the size of the entries that are still loading, so a section never shows only its title. */
+function NavPlaceholder({ rows }: { rows: 2 | 4 }) {
+  return (
+    <div aria-hidden="true" data-nav-placeholder className="flex flex-col">
+      {PLACEHOLDER_ROWS.slice(0, rows).map((row) => (
+        <span key={row} className="flex min-h-13 items-center px-4 desk:min-h-10">
+          <span className="widget-shimmer h-4 w-full rounded-full" />
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function SpacesSection() {
-  const { dashboards } = useDashboards();
+  const { dashboards, pending } = useDashboards();
   const pathname = useLocation({ select: (location) => location.pathname });
 
   return (
@@ -217,6 +232,7 @@ function SpacesSection() {
       >
         Spaces
       </SectionTitle>
+      {pending && dashboards.length === 0 && <NavPlaceholder rows={2} />}
       {dashboards.map((dashboard, index) => {
         const home = index === 0;
 
@@ -262,15 +278,17 @@ function WorkspaceSection() {
   );
 }
 
-function CollectionsSection({ meta }: { meta?: Meta }) {
+function CollectionsSection({ meta, loading }: { meta?: Meta; loading: boolean }) {
   return (
     <>
       <SectionTitle>Collections</SectionTitle>
-      {meta && (
+      {meta ? (
         <>
           <CollectionLinks meta={meta} />
           <NotesLink count={meta.notesCount} />
         </>
+      ) : (
+        loading && <NavPlaceholder rows={4} />
       )}
     </>
   );
@@ -279,7 +297,7 @@ function CollectionsSection({ meta }: { meta?: Meta }) {
 const SECTIONS = ["dashboards", "workspace", "collections"] as const;
 const SectionSchema = z.enum(SECTIONS);
 
-export function LeftNav({ meta }: { meta?: Meta }) {
+export function LeftNav({ meta, loading = false }: { meta?: Meta; loading?: boolean }) {
   const search = useSearchDialog();
   const { theme } = useTheme();
 
@@ -313,7 +331,7 @@ export function LeftNav({ meta }: { meta?: Meta }) {
               ) : section === "workspace" ? (
                 <WorkspaceSection key={section} />
               ) : (
-                <CollectionsSection key={section} meta={meta} />
+                <CollectionsSection key={section} meta={meta} loading={loading} />
               ),
             )}
           </nav>

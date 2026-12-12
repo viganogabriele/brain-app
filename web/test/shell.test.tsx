@@ -297,6 +297,8 @@ describe("application shell", () => {
 
     setup("/", fetcher);
     await screen.findByRole("status", { name: "Loading dashboard" });
+    // The sidebar shows rows the size of the entries to come, not a bare "Collections" heading.
+    expect(document.querySelector("[data-nav-placeholder]")).not.toBeNull();
     await act(async () => {
       finish?.(
         Response.json({ error: { code: "internal", message: "Try again" } }, { status: 500 }),

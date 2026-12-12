@@ -71,9 +71,9 @@ items are 4 and 5 below.
 9. ✅ **[S] P2 · Dashboard edit.** Saving is invisible: no "Saving…" or "Saved", and a failed save is only a toast
    that disappears; there is no Undo for the last layout change other than removal.
    → Floating edit bar: Saving… / Saved to … / Not saved: reason + Retry, Undo (and ⌘Z) for every change of the visit (test in `dashboard.test.tsx`).
-10. ⏳ **[S] P3 · shell.** While loading or after an error the sidebar shows empty "Collections" and "Spaces"
+10. ✅ **[S] P3 · shell.** While loading or after an error the sidebar shows empty "Collections" and "Spaces"
     headings.
-    → P3: the empty headings last a fraction of a second on a normal connection; the page itself now shows a page-shaped skeleton and the right error.
+    → While loading, Spaces and Collections show placeholder rows the size of their entries; after an error they stay quiet (the page explains it).
 11. ✅ **[S] P3 · `/items/<missing>`.** The not-found page offers "Go to Today" while the home is the Dashboard.
     → "Go home".
 
