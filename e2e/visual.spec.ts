@@ -40,7 +40,7 @@ for (const width of widths)
       await expect(page.getByText(target.ready, { exact: false }).first()).toBeVisible();
       await page.waitForLoadState("networkidle");
       // Fonts and skeletons settle before the picture.
-      await page.evaluate(() => document.fonts.ready);
+      await page.evaluate("document.fonts.ready");
       await expect(page.locator('[role="status"][aria-label^="Loading"]')).toHaveCount(0);
       await expect(page).toHaveScreenshot(`${target.name}-${width.label}.png`);
       await page.context().close();

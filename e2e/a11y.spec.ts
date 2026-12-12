@@ -1,4 +1,4 @@
-import AxeBuilder from "@axe-core/playwright";
+import { AxeBuilder } from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
 
 /** WCAG 2.2 AA on the main pages: no serious or critical violation, on desktop and phone. */
@@ -51,9 +51,9 @@ test("no console errors or horizontal scroll on the main pages", async ({ page }
     await page.goto(path);
     await page.waitForLoadState("networkidle");
 
-    const overflow = await page.evaluate(
-      () => document.documentElement.scrollWidth > document.documentElement.clientWidth + 1,
-    );
+    const overflow = await page
+      .locator("html")
+      .evaluate((root) => root.scrollWidth > root.clientWidth + 1);
 
     expect(overflow, `horizontal scroll on ${path}`).toBe(false);
   }
