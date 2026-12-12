@@ -48,11 +48,11 @@ export const metaFixture = MetaSchema.parse({
     conflictFiles: [],
     message: null,
   },
-  agent: { enabled: false, providers: [] },
 });
 
 export class FakeEventSource extends EventTarget {
   closed = false;
+  readyState = 1;
   readonly url: string;
 
   constructor(url: string) {
@@ -64,6 +64,11 @@ export class FakeEventSource extends EventTarget {
   }
   emit(type: string, data: string) {
     this.dispatchEvent(new MessageEvent(type, { data }));
+  }
+  /** What the browser does when the server refuses the stream (a 401): it stops retrying. */
+  refuse() {
+    this.readyState = 2;
+    this.dispatchEvent(new Event("error"));
   }
 }
 

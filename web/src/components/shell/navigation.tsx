@@ -1,4 +1,5 @@
 import { ScrollArea } from "../ui/scroll-area.tsx";
+import { UserMenu } from "./user-menu.tsx";
 import type { Collection, Meta } from "@brain/shared";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
@@ -7,7 +8,6 @@ import {
   GitFork,
   LayoutGrid,
   ListChecks,
-  MessageSquare,
   Paintbrush,
   Plus,
   Search,
@@ -20,7 +20,6 @@ import type { ReactNode } from "react";
 
 import { collectionTextClass } from "../../lib/collections.ts";
 import { useDashboards, useTheme } from "../../lib/cockpit.tsx";
-import { useChatDock } from "../../lib/chat-dock.tsx";
 import { formatCount } from "../../lib/format.ts";
 import { usePrefetchPage } from "../../lib/queries.ts";
 import { useSearchDialog } from "../../lib/search-dialog.tsx";
@@ -40,7 +39,7 @@ function CollectionIcon({ collection }: { collection: Collection }) {
 }
 
 const rowClass =
-  "nav-row relative flex min-h-13 items-center gap-3 rounded-full px-4 text-sm text-subtle-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground md:min-h-10";
+  "nav-row relative flex min-h-13 items-center gap-3 rounded-full px-4 text-sm text-subtle-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground desk:min-h-10";
 
 /** The moving pill behind the active sidebar entry. */
 function ActivePill() {
@@ -64,14 +63,12 @@ function NavLink({
   icon,
   label,
   trailing,
-  ariaLabel,
 }: {
   target: NavTarget;
   exact?: boolean;
   icon: ReactNode;
   label: ReactNode;
   trailing?: ReactNode;
-  ariaLabel?: string;
 }) {
   const prefetchData = usePrefetchPage();
 
@@ -88,7 +85,6 @@ function NavLink({
       onPointerEnter={() => prefetch(target)}
       onFocus={() => prefetch(target)}
       onTouchStart={() => prefetch(target)}
-      aria-label={ariaLabel}
       activeOptions={{ exact: exact ?? false }}
       className={rowClass}
       activeProps={{ "aria-current": "page" }}
@@ -106,7 +102,10 @@ function NavLink({
 }
 
 const count = (value: number) => (
-  <span className="text-xs tabular-nums text-muted-foreground">{formatCount(value)}</span>
+  <span className="text-xs tabular-nums text-muted-foreground">
+    <span className="sr-only">, </span>
+    {formatCount(value)}
+  </span>
 );
 
 function CollectionLinks({ meta }: { meta: Meta }) {
@@ -118,7 +117,6 @@ function CollectionLinks({ meta }: { meta: Meta }) {
           <NavLink
             key={collection.name}
             target={{ to: "/c/$name", params: { name: collection.name } }}
-            ariaLabel={`${collection.label} ${formatCount(collection.count)}`}
             icon={<CollectionIcon collection={collection} />}
             label={collection.label}
             trailing={count(collection.count)}
@@ -132,7 +130,6 @@ function NotesLink({ count: notes }: { count: number }) {
   return (
     <NavLink
       target={{ to: "/notes" }}
-      ariaLabel={`Notes ${formatCount(notes)}`}
       icon={<FileText aria-hidden="true" className="size-4" />}
       label="Notes"
       trailing={count(notes)}
@@ -168,12 +165,12 @@ function ProblemsLink({ count: problems }: { count: number }) {
   return (
     <NavLink
       target={{ to: "/problems" }}
-      ariaLabel={`Problems ${formatCount(problems)}`}
       icon={<TriangleAlert aria-hidden="true" className="size-4" />}
       label="Problems"
       trailing={
         <Badge variant="outline">
           <span className="tabular-nums">
+            <span className="sr-only">, </span>
             <span className={problems > 0 ? "text-warning" : "text-muted-foreground"}>
               {formatCount(problems)}
             </span>
@@ -195,8 +192,23 @@ function SectionTitle({ children, action }: { children: ReactNode; action?: Reac
   );
 }
 
+const PLACEHOLDER_ROWS = ["a", "b", "c", "d"] as const;
+
+/** Rows with the size of the entries that are still loading, so a section never shows only its title. */
+function NavPlaceholder({ rows }: { rows: 2 | 4 }) {
+  return (
+    <div aria-hidden="true" data-nav-placeholder className="flex flex-col">
+      {PLACEHOLDER_ROWS.slice(0, rows).map((row) => (
+        <span key={row} className="flex min-h-13 items-center px-4 desk:min-h-10">
+          <span className="widget-shimmer h-4 w-full rounded-full" />
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function SpacesSection() {
-  const { dashboards } = useDashboards();
+  const { dashboards, pending } = useDashboards();
   const pathname = useLocation({ select: (location) => location.pathname });
 
   return (
@@ -218,6 +230,7 @@ function SpacesSection() {
       >
         Spaces
       </SectionTitle>
+      {pending && dashboards.length === 0 && <NavPlaceholder rows={2} />}
       {dashboards.map((dashboard, index) => {
         const home = index === 0;
 
@@ -242,8 +255,6 @@ function SpacesSection() {
 }
 
 function WorkspaceSection() {
-  const chat = useChatDock();
-
   return (
     <>
       <SectionTitle>Workspace</SectionTitle>
@@ -254,24 +265,21 @@ function WorkspaceSection() {
         label="Today"
       />
       <GraphLink />
-      <button type="button" className={rowClass} onClick={chat.toggle} aria-pressed={chat.isOpen}>
-        <MessageSquare aria-hidden="true" className="size-4" />
-        <span className="min-w-0 flex-1 truncate text-left">Chat</span>
-        <kbd className="kbd">⌘J</kbd>
-      </button>
     </>
   );
 }
 
-function CollectionsSection({ meta }: { meta?: Meta }) {
+function CollectionsSection({ meta, loading }: { meta?: Meta; loading: boolean }) {
   return (
     <>
       <SectionTitle>Collections</SectionTitle>
-      {meta && (
+      {meta ? (
         <>
           <CollectionLinks meta={meta} />
           <NotesLink count={meta.notesCount} />
         </>
+      ) : (
+        loading && <NavPlaceholder rows={4} />
       )}
     </>
   );
@@ -280,7 +288,7 @@ function CollectionsSection({ meta }: { meta?: Meta }) {
 const SECTIONS = ["dashboards", "workspace", "collections"] as const;
 const SectionSchema = z.enum(SECTIONS);
 
-export function LeftNav({ meta }: { meta?: Meta }) {
+export function LeftNav({ meta, loading = false }: { meta?: Meta; loading?: boolean }) {
   const search = useSearchDialog();
   const { theme } = useTheme();
 
@@ -302,19 +310,19 @@ export function LeftNav({ meta }: { meta?: Meta }) {
         className="sidebar-search mx-1 mb-2 flex h-10 items-center gap-2.5 rounded-full px-3.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
         <Search className="size-4" />
-        <span className="flex-1 text-left">Search or jump…</span>
+        <span className="min-w-0 flex-1 truncate text-left">Search or jump…</span>
         <kbd className="kbd">⌘K</kbd>
       </button>
       <div className="min-h-0 flex-1">
         <ScrollArea>
-          <nav aria-label="Main navigation" className="isolate pb-2">
+          <nav aria-label="Main navigation" className="isolate pb-8">
             {order.map((section) =>
               section === "dashboards" ? (
                 <SpacesSection key={section} />
               ) : section === "workspace" ? (
                 <WorkspaceSection key={section} />
               ) : (
-                <CollectionsSection key={section} meta={meta} />
+                <CollectionsSection key={section} meta={meta} loading={loading} />
               ),
             )}
           </nav>
@@ -328,6 +336,7 @@ export function LeftNav({ meta }: { meta?: Meta }) {
           label="Customize"
           trailing={<kbd className="kbd">⌘,</kbd>}
         />
+        <UserMenu />
       </div>
     </aside>
   );
@@ -335,10 +344,9 @@ export function LeftNav({ meta }: { meta?: Meta }) {
 
 export function BottomTabs() {
   return (
-    <nav data-shell-tabs aria-label="Bottom tabs" className="shell-dock flex shrink-0 md:hidden">
+    <nav data-shell-tabs aria-label="Bottom tabs" className="shell-dock flex shrink-0 desk:hidden">
       {[
         { to: "/", label: "Home", Icon: Sparkles },
-        { to: "/chat", label: "Chat", Icon: MessageSquare },
         { to: "/tasks", label: "Tasks", Icon: ListChecks },
         { to: "/browse", label: "Browse", Icon: LayoutGrid },
       ].map(({ to, label, Icon }) => (

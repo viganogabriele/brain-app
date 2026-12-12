@@ -35,11 +35,16 @@ export default defineConfig(({ mode }) => ({
     // The 3D graph (three.js) and the source editor (CodeMirror) load only when opened, as their own
     // chunks; they are large by nature. Everything on the first paint stays well under this.
     chunkSizeWarningLimit: 1600,
+    // Fonts and images are files, never data: URLs, so the CSP needs no `data:` for fonts.
+    assetsInlineLimit: 0,
     rolldownOptions: {
       output: {
         // Libraries change less often than the app: their own chunks stay cached across releases.
         codeSplitting: {
           groups: [
+            // Its own chunk, imported first by the entry: it must run before any library adds a
+            // <style> (the entry chunk's own code runs after every chunk it imports).
+            { name: "csp", test: /src[\\/]lib[\\/]csp-nonce\.ts/, priority: 100 },
             { name: "react", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
             { name: "tanstack", test: /node_modules[\\/]@tanstack[\\/]/ },
             { name: "radix", test: /node_modules[\\/](radix-ui|@radix-ui)[\\/]/ },

@@ -5,12 +5,22 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { PrivateModeProvider, usePrivateMode } from "../src/lib/private-mode.tsx";
 import { queryKeys } from "../src/lib/queries.ts";
 import { useSSE, type EventSourceFactory } from "../src/lib/sse.ts";
+import type { SessionInfo } from "@brain/shared";
+
 import { FakeEventSource, metaFixture } from "./fixtures.ts";
 
 afterEach(cleanup);
 
-function Listener({ factory }: { factory: EventSourceFactory }) {
-  useSSE(factory);
+const signedIn = async () => ({ mode: "oidc" as const, user: null, expiresAt: null });
+
+function Listener({
+  factory,
+  checkSession = signedIn,
+}: {
+  factory: EventSourceFactory;
+  checkSession?: () => Promise<SessionInfo | null>;
+}) {
+  useSSE(factory, checkSession);
   const { isPrivate, setPrivate } = usePrivateMode();
 
   return (
@@ -64,8 +74,8 @@ describe("SSE", () => {
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 5 })));
     // A reconnect refreshes tasks and the cockpit files, which the index version does not cover.
     expect(invalidate).toHaveBeenCalledTimes(3);
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["cockpit"] });
-    expect(invalidate).toHaveBeenLastCalledWith({ queryKey: ["tasks"] });
+    expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["cockpit"] }));
+    expect(invalidate).toHaveBeenLastCalledWith(expect.objectContaining({ queryKey: ["tasks"] }));
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 6 })));
     expect(invalidate).toHaveBeenCalledTimes(6);
   });
@@ -73,9 +83,51 @@ describe("SSE", () => {
   it("compares the initial hello with the meta version", () => {
     const { source, invalidate } = setup();
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 4 })));
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["tasks"] });
+    expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["tasks"] }));
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 7 })));
     expect(invalidate).toHaveBeenCalledTimes(5);
+  });
+
+  it("does not refetch on the first hello what was loaded alongside the stream, but does on a reconnect", () => {
+    const { source, client } = setup();
+    client.setQueryData(["tasks"], []);
+    act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 4 })));
+    expect(client.getQueryState(["tasks"])?.isInvalidated).toBe(false);
+    act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 4 })));
+    expect(client.getQueryState(["tasks"])?.isInvalidated).toBe(true);
+  });
+
+  it("opens a new stream after the browser gave up on one, once the session is confirmed", async () => {
+    vi.useFakeTimers();
+
+    try {
+      const { sources, source } = setup();
+      act(() => source.refuse());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000);
+      });
+      expect(source.closed).toBe(true);
+      expect(sources).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not cancel and repeat a first fetch still in flight when the stream says hello", async () => {
+    const { source, client } = setup();
+    let calls = 0;
+    void client.fetchQuery({
+      queryKey: ["tasks"],
+      queryFn: async () => {
+        calls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        return [];
+      },
+    });
+    act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 4 })));
+    await waitFor(() => expect(client.getQueryState(["tasks"])?.status).toBe("success"));
+    expect(calls).toBe(1);
   });
 
   it("refreshes the cockpit files when one changes", () => {

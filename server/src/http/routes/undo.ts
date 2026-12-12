@@ -1,23 +1,61 @@
 import type { Hono } from "hono";
-import { UndoRequestSchema } from "@brain/shared";
-import type { WriteResult } from "@brain/shared";
-import type { RunManager } from "../../chat/runner.ts";
-import { badRequest, guarded, jsonBody } from "./chat.ts";
+import { UndoRequestSchema, type WriteResult } from "@brain/shared";
+import { z } from "zod";
+import type { GitQueue } from "../../git/queue.ts";
+import { git } from "../../git/run.ts";
+import type { VaultIndex } from "../../index/vault-index.ts";
+import { apiError } from "../errors.ts";
 
-export interface UndoRouteDeps {
-  manager: RunManager;
-}
+export function registerUndoRoute(
+  app: Hono,
+  {
+    root,
+    queue,
+    index,
+  }: {
+    root: string;
+    queue: GitQueue;
+    index: VaultIndex;
+  },
+): void {
+  app.post("/api/ops/undo", async (c) => {
+    const body = UndoRequestSchema.safeParse(await c.req.json().catch(() => null));
 
-export function registerUndoRoute(app: Hono, deps: UndoRouteDeps): void {
-  app.post("/api/ops/undo", (c) =>
-    guarded(c, async () => {
-      const body = UndoRequestSchema.safeParse(await jsonBody(c));
+    if (!body.success) return c.json(apiError("bad-request", "Invalid undo request"), 400);
 
-      if (!body.success) return badRequest(c, "Invalid undo request");
-      const { commit } = await deps.manager.undo(body.data.commit);
-      const result: WriteResult = { commit, path: null, hash: null };
+    const resolved = await git(root, [
+      "rev-parse",
+      "--verify",
+      "--end-of-options",
+      `${body.data.commit}^{commit}`,
+    ]);
 
-      return c.json(result);
-    }),
-  );
+    if (resolved.code !== 0) return c.json(apiError("not-found", "Commit not found"), 404);
+
+    try {
+      await queue.commitStray();
+      await queue.pull();
+      const result = await queue.revert(resolved.stdout.trim());
+
+      if (!result.ok) {
+        if (result.reason === "conflict") return c.json(apiError("conflict", result.message), 409);
+
+        if (result.reason === "not-found")
+          return c.json(apiError("not-found", result.message), 404);
+
+        return c.json(apiError("invalid", result.message), 422);
+      }
+
+      // A local revert has already succeeded. A sync failure must not invite a second revert.
+      await index.reload().catch((error) => console.error("Could not reload the index", error));
+      await queue.push().catch((error) => console.error("Could not push undo", error));
+
+      return c.json({ commit: result.commit, path: null, hash: null } satisfies WriteResult);
+    } catch (error) {
+      if (z.object({ status: z.literal(423) }).safeParse(error).success)
+        return c.json(apiError("sync-blocked", "Sync conflict: writes are stopped"), 423);
+
+      throw error;
+    }
+  });
 }

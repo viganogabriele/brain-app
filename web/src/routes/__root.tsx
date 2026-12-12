@@ -1,8 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
-import { createRootRouteWithContext, useNavigate } from "@tanstack/react-router";
+import { createRootRouteWithContext } from "@tanstack/react-router";
 
 import { AppShell } from "../components/shell/app-shell.tsx";
-import { ChatDockProvider } from "../lib/chat-dock.tsx";
 import { ThemeProvider } from "../lib/cockpit.tsx";
 import { PrivateModeProvider } from "../lib/private-mode.tsx";
 import { SearchDialogProvider } from "../lib/search-dialog.tsx";
@@ -16,22 +15,12 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 });
 
 function RootLayout() {
-  const navigate = useNavigate();
-
   return (
     <PrivateModeProvider>
       <ThemeProvider>
-        <ChatDockProvider
-          onPrefill={() => {
-            if (window.matchMedia("(max-width: 767px)").matches) {
-              void navigate({ to: "/chat" });
-            }
-          }}
-        >
-          <SearchDialogProvider>
-            <AppShell />
-          </SearchDialogProvider>
-        </ChatDockProvider>
+        <SearchDialogProvider>
+          <AppShell />
+        </SearchDialogProvider>
       </ThemeProvider>
     </PrivateModeProvider>
   );

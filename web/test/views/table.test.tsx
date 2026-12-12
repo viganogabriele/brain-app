@@ -59,19 +59,19 @@ it("searches field values and filters by declared choices, preserving filters in
   fireEvent.change(screen.getByRole("searchbox", { name: "Search collection" }), {
     target: { value: "" },
   });
-  expect(
-    screen.getByRole("button", { name: "Filter and sort" }).getAttribute("aria-expanded"),
-  ).toBe("false");
-  fireEvent.click(screen.getByRole("button", { name: "Filter and sort" }));
+  expect(screen.getByRole("button", { name: "Filters" }).getAttribute("aria-expanded")).toBe(
+    "false",
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Filters" }));
   await chooseOption("Filter field", "Phase");
   await chooseOption("Filter value", "Second");
   await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(2));
   expect(within(table).getByRole("link").textContent).toBe("Beta");
   expect(router.state.location.search).toMatchObject({ filter: "phase", value: "Second" });
-  fireEvent.click(screen.getByRole("button", { name: "Filter and sort" }));
+  fireEvent.click(screen.getByRole("button", { name: "Filters" }));
   expect(screen.queryByRole("combobox", { name: "Filter value" })).toBeNull();
   expect(within(table).getAllByRole("row")).toHaveLength(2);
-  fireEvent.click(screen.getByRole("button", { name: "Filter and sort" }));
+  fireEvent.click(screen.getByRole("button", { name: "Filters" }));
   fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
   await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(5));
   expect(router.state.location.search.filter).toBeUndefined();
@@ -91,7 +91,7 @@ it("shows read errors with retry and an empty result", async () => {
   });
   expect((await screen.findByRole("alert")).textContent).toContain("Unavailable");
   failed = false;
-  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  fireEvent.click(screen.getByRole("button", { name: "Retry now" }));
   expect(await screen.findByText("No items in this collection.")).toBeTruthy();
 });
 

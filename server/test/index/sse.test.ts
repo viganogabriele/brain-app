@@ -292,8 +292,7 @@ it("disconnects a client when its event backlog exceeds the bound", async () => 
     await reader?.read();
     expect(hub.subscribers.size).toBe(1);
 
-    for (let count = 0; count < 300; count++)
-      hub.publish({ type: "run-text", threadId: "thread", runId: "run", text: "stream" });
+    for (let count = 0; count < 300; count++) hub.publish({ type: "tasks" });
     await expect.poll(() => hub.subscribers.size).toBe(0);
   } finally {
     controller.abort();

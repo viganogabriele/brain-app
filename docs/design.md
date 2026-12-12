@@ -28,6 +28,21 @@ and `web/src/styles/cockpit.css`. Semantic names are stable, so every page follo
 | Radius (theme)                    | `--radius` panels, `--radius-inner` (64%) nested blocks             | `rounded-3xl` / `rounded-xl`, `rounded-2xl` / `rounded-md`                       |
 | Density (theme)                   | `--density` multiplies page padding, grid gaps and widget padding   | —                                                                                |
 
+Accent rules (2026-12): `--accent-color` is the theme accent **lifted until it reaches 4.5:1 against the
+darkest panel** (`#171a24`), keeping its hue, so it works as text (`text-primary`, links, the active pill) as
+well as a fill; `--accent-ink` is whichever of `#05060a` and white contrasts more with it (WCAG ratio, not a
+luminance threshold). Both are computed in `applyTheme` (`web/src/lib/cockpit.tsx`); tests in
+`web/test/cockpit/accent.test.ts`.
+
+Focus: one indicator for everything, a solid 2px `--ring` (the accent) outline at 2px offset on
+`:focus-visible`; field shells (`field-shell`) show it as an accent border with a 3px halo instead. A
+"Skip to content" link is the first Tab stop on every page.
+
+Breakpoints: the desktop shell (sidebar) needs width ≥ 768px **and** height ≥ 512px: the `desk:`
+custom variant in CSS and `DESKTOP_SHELL` / `isPhoneShell()` in `web/src/lib/viewport.ts`. Page layouts still
+use width breakpoints. Dialogs are bottom sheets below 640px (`sm`), riding above the on-screen keyboard
+through `--keyboard-inset`.
+
 Small type tokens: `text-2xs` (11px), `text-3xs` (10px), `tracking-eyebrow`, `leading-display`. Never use
 arbitrary values (`text-[11px]`): the shadcn lint refuses them. Runtime values (an index for a stagger, a
 ratio, a swatch colour) go through `styleVars()` (`web/src/lib/style-vars.ts`), a ref that sets CSS custom
@@ -80,7 +95,9 @@ variant when the system needs one. Use static classes and `cn`; do not construct
   a raised active pill, primary has a lime active pill, line retains the underline option.
 - **Card**: `variant="default" | "raised" | "glass" | "hero"`; default card, grey highlight, glass,
   or deep green gradient. Keep CardHeader/Title/Description/Action/Content/Footer for consistent padding.
-- **Dialog / Sheet**: 24px radius, soft shadow, blurred scrim, circular close action. Sheet retains
+- **Dialog / Sheet**: 24px radius, soft shadow, blurred scrim, circular close action. Below 640px a dialog is a
+  full-width bottom sheet (rounded top, safe-area padding); its scroll viewport never takes focus, so the
+  first control does. Sheet retains
   `side="top" | "right" | "bottom" | "left"`; use bottom on phones. Popovers and menu surfaces use
   16px radius and floating shadows; menu rows use 12px hover blocks with ≥44px phone targets.
 - **Checkbox**: circular 20px visual with lime checked state. **Switch**: `size="default" | "sm"`,
@@ -111,7 +128,21 @@ shared colour per origin; Today and item History both use it.
 **No vault-specific branching.** Pages never change behaviour because of a collection's name, icon or field names
 (no "people", "events" or "projects" special cases). They read structure instead: a calendar view without a `done`
 field reads as a timeline, a date field with `stale_after_days` drives "Getting stale" and the overdue filter,
-`summary` fields drive card and row details, and every item gets the same Edit, Ask and graph actions.
+`summary` fields drive card and row details, and every item gets the same Edit and graph actions.
+
+## Page states
+
+Every page loads and fails the same way, from `web/src/components/shell/page-state.tsx`:
+
+- `PageSkeleton layout="dashboard" | "list" | "item" | "page"`: shimmer blocks with the outline of the page
+  that is coming, so nothing jumps when it arrives (`layoutFor(pathname)` picks one).
+- `LoadError`: an `EmptyState` that says what happened in plain words: **offline** (retries when the device
+  reconnects), **unreachable** (502/503/504 or no answer: retries every 8 s), **server error** (the message and
+  status; Retry only), **not found**. Never a raw `error.message` alone.
+
+Dashboard edit mode puts its controls in one floating bar (`dash-editbar`) at the bottom: save state
+("Saving…", "Saved to …", "Not saved: … Retry"), Undo (also ⌘Z, the whole visit's history), + Widget and
+Done. Entering edit mode moves nothing on the page.
 
 ## Shared utility classes
 
@@ -130,12 +161,12 @@ field reads as a timeline, a date field with `stale_after_days` drives "Getting 
 
 Desktop: a 240px glass sidebar inset 12px: the brain orb and vault name, a "Search or jump" pill (⌘K),
 then **Spaces** (one entry per dashboard, `+` creates one from a template), **Workspace** (Tasks with the
-open count, Today, Graph, Chat ⌘J) and **Collections** (from the schema), in the order `sidebar:` in
+open count, Today, Graph) and **Collections** (from the schema), in the order `sidebar:` in
 theme.md sets. Problems and Customize (⌘,) sit at the bottom. The active entry has an accent-tinted pill
 that slides between entries. The top bar keeps breadcrumbs (rooted at the home dashboard's title), sync
-status, private mode and the chat toggle; search lives in the sidebar on desktop.
+status and private mode. Search lives in the desktop sidebar.
 
-Phone: header with the orb, search and private control; a floating glass dock **Home · Chat · Tasks ·
+Phone: header with the orb, search and private control; a floating glass dock **Home · Tasks ·
 Browse** with a sliding active pill. Browse lists spaces, workspace pages, collections and Customize.
 
 ## Dashboards (`/`, `/d/<name>`; [`cockpit.md`](cockpit.md))
@@ -155,8 +186,7 @@ Cards in a responsive grid (one column on the phone, two on desktop):
    first in warning colour. Each row: collection dot, title, collection label, the date field name in mono
    muted. Items of collections with a `done` field get a checkbox (read-only until Phase 4). A quick-add input
    at the bottom ("Add a task…").
-2. **Getting stale** (the old "Reconnect"): oldest first, max 5: title, relative age ("4 months"), an "Ask"
-   ghost button that pre-fills the chat with `Draft a message to [[slug]]`.
+2. **Getting stale** lists up to five items, oldest first, with their title and relative age.
 3. **Problems**: the count, big number in mono, links to Problems (the old "health" card).
 4. **Recent changes**: last 10 commits: origin badge (app / agent / sync / external), subject, files in mono,
    relative time; Undo on app and agent commits (Phase 2).
@@ -180,10 +210,9 @@ Cards in a responsive grid (one column on the phone, two on desktop):
 
 ```
 ┌──────────────────────────────────────────────┬───────────────────┐
-│ ● Contacts                                   │ Properties        │
+│ ● Contacts                        [Edit] […] │ Properties        │
 │ Marta Quiroga                    🔒          │ name   Marta …    │
 │ Head of data · Lumen Labs                    │ role   …          │
-│ [Ask about this] [Open in graph] [Copy …]    │ …                 │
 ├──────────────────────────────────────────────┤                   │
 │ Body (rendered markdown, wikilinks)          ├───────────────────┤
 │                                              │ Linked            │
@@ -213,29 +242,10 @@ the side card is a bottom sheet.
 ## Search (D18 → SPEC §5.6)
 
 `⌘K` dialog (shadcn Command): input, results grouped "Items" (title, collection dot, path in mono muted,
-snippet), "Actions" ("New <collection>", "Go to <collection>"), and last "Ask: <query>" with a sparkle icon.
+snippet) and "Actions" for navigation and quick commands.
 On the phone it opens full screen from the header search button.
 
 ## Problems (D17 → SPEC §5.7)
 
 List grouped by file: path in mono (link), then one row per problem: kind pill (unresolved link, duplicate
-slug, frontmatter, missing field, enum value, wrong type, check), message, "Fix" button (pre-fills the chat:
-`Fix this problem in [[slug]]: <message>`). Empty state: a check icon and "No problems".
-
-## Chat (D7 / M19 → SPEC §4.5)
-
-Persistent right pane on desktop, Chat tab on the phone. Thread list (collapsible on desktop, a sheet on the
-phone), messages (user right-aligned on `bg-muted`, assistant left on plain background, markdown rendered,
-`[[slug]]` as chips), a collapsed tool trace line ("› 5 steps · read 3, edit 2, check"), and the change card:
-
-```
-┌ Applied · 2 files +3 −1 · ✓ checks ─────────────────┐
-│ contacts/new-person.md            +12              │
-│ gatherings/river-city-meetup.md   +1 −0            │
-│ [View diff]                                 [Undo] │
-└────────────────────────────────────────────────────┘
-```
-
-Needs review: same card, warning border, the reason line ("deletes a file"), Approve (primary) / Reject.
-Composer: auto-growing textarea, context chips (current page attached, removable ×), model chip
-(Sonnet / Opus), mic button when speech recognition exists, Send (becomes Stop while running).
+slug, frontmatter, missing field, enum value, wrong type, check) and message.

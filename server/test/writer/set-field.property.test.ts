@@ -67,7 +67,7 @@ for (const [rootIndex, root] of roots.entries()) {
           if (isNested(original)) {
             expect(outcome).toEqual({
               ok: false,
-              refusal: { code: "readonly", message: "Nested values are edited through the chat" },
+              refusal: { code: "readonly", message: "Edit nested values in Markdown source" },
             });
 
             continue;

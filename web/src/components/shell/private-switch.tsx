@@ -12,7 +12,8 @@ export function PrivateSwitch() {
     <Hint text={label}>
       <Button
         variant={isPrivate ? "soft" : "ghost"}
-        size="icon"
+        // While private files are on screen the switch says so in words, not only with its icon.
+        size={isPrivate ? "sm" : "icon"}
         disabled={pending}
         aria-busy={pending}
         role="switch"
@@ -21,6 +22,7 @@ export function PrivateSwitch() {
         onClick={() => setPrivate(!isPrivate)}
       >
         {isPrivate ? <Eye /> : <EyeOff />}
+        {isPrivate && <span>Private</span>}
       </Button>
     </Hint>
   );

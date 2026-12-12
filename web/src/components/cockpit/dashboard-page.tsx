@@ -3,6 +3,7 @@ import {
   KeyboardSensor,
   PointerSensor,
   closestCenter,
+  pointerWithin,
   useSensor,
   useSensors,
   type DragEndEvent,
@@ -10,7 +11,7 @@ import {
 import {
   SortableContext,
   arrayMove,
-  rectSortingStrategy,
+  type SortingStrategy,
   sortableKeyboardCoordinates,
   useSortable,
 } from "@dnd-kit/sortable";
@@ -36,10 +37,10 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
-  RotateCw,
   Settings2,
-  Sparkles,
+  RotateCw,
   Trash2,
+  Undo2,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -51,16 +52,17 @@ import {
   type ErrorInfo,
   type ReactNode,
 } from "react";
+import { useIsMutating } from "@tanstack/react-query";
+import { createPortal } from "react-dom";
 import { toast } from "sonner";
 
 import {
+  cockpitWriteKey,
   useDashboards,
   useRemoveDashboard,
-  useSaveCockpitFile,
   useSaveDashboard,
   type LoadedDashboard,
 } from "../../lib/cockpit.tsx";
-import { useChatDock } from "../../lib/chat-dock.tsx";
 import { useLinkTargets, useMeta } from "../../lib/queries.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { styleVars } from "../../lib/style-vars.ts";
@@ -79,35 +81,13 @@ import { typing } from "../shell/shortcuts.tsx";
 import { SourceDialog } from "./source-dialog.tsx";
 import { SpaceDetailsDialog } from "./space-details-dialog.tsx";
 import { VaultIcon } from "./vault-icon.tsx";
+import { reconcileKeys, type KeyedBlock } from "./block-keys.ts";
+import { LoadError, PageSkeleton } from "../shell/page-state.tsx";
 import { WidgetGallery } from "./widget-gallery.tsx";
 import { WidgetSettings } from "./widget-settings.tsx";
 import { WIDGET_MAP } from "./widgets/registry.tsx";
 import { WidgetEmpty } from "./widgets/parts.tsx";
 import type { WidgetLink } from "./widgets/types.ts";
-
-/* ---- keys ---------------------------------------------------------------------------------------- */
-
-function signature(block: DashboardBlock): string {
-  return block.kind === "markdown"
-    ? `md:${block.text.slice(0, 80)}`
-    : `${block.type}:${block.title ?? ""}`;
-}
-
-/**
- * Keys that survive a reorder and an option change (a ticked habit must not remount its widget): the
- * widget's type and title, plus its occurrence number.
- */
-function withKeys(blocks: DashboardBlock[]): Array<{ key: string; block: DashboardBlock }> {
-  const seen = new Map<string, number>();
-
-  return blocks.map((block) => {
-    const base = signature(block);
-    const count = seen.get(base) ?? 0;
-    seen.set(base, count + 1);
-
-    return { key: `${base}#${count}`, block };
-  });
-}
 
 /* ---- error boundary ------------------------------------------------------------------------------ */
 
@@ -281,7 +261,7 @@ function WidgetFrame({
   return (
     <section
       aria-label={title}
-      data-spotlight
+      data-spotlight={bare || editing ? undefined : true}
       data-bare={bare || undefined}
       data-editing={editing || undefined}
       ref={styleVars({ "--i": index })}
@@ -458,6 +438,10 @@ function MarkdownSection({
   );
 }
 
+// Different spans cannot be previewed by translating neighbours into each other's rectangles.
+// Keep the grid stable, highlight the destination and let CSS lay out the final order on drop.
+const stableGrid: SortingStrategy = () => null;
+
 function SortableBlock({
   id,
   className,
@@ -473,17 +457,23 @@ function SortableBlock({
 }) {
   const sortable = useSortable({ id });
 
-  const handle = (
-    <button
-      type="button"
-      aria-label="Drag to move"
-      className="edit-button cursor-grab touch-none active:cursor-grabbing"
-      {...sortable.attributes}
-      {...sortable.listeners}
-    >
-      <GripVertical className="size-3.5" />
-    </button>
+  const handle = useMemo(
+    () => (
+      <button
+        type="button"
+        aria-label="Drag to move"
+        ref={sortable.setActivatorNodeRef}
+        className="edit-button cursor-grab touch-none active:cursor-grabbing"
+        {...sortable.attributes}
+        {...sortable.listeners}
+      >
+        <GripVertical className="size-3.5" />
+      </button>
+    ),
+    [sortable.attributes, sortable.listeners, sortable.setActivatorNodeRef],
   );
+
+  const content = useMemo(() => children(handle), [children, handle]);
 
   return (
     <div
@@ -496,10 +486,11 @@ function SortableBlock({
       }}
       className={cn(className, "draggable")}
       data-dragging={sortable.isDragging || undefined}
+      data-drop-target={(sortable.isOver && !sortable.isDragging) || undefined}
       data-size={size}
       data-height={height}
     >
-      {children(handle)}
+      {content}
     </div>
   );
 }
@@ -521,11 +512,9 @@ function DashboardView({
   isHome: boolean;
 }) {
   const saveDashboard = useSaveDashboard();
-  const saveFile = useSaveCockpitFile();
   const remove = useRemoveDashboard();
   const navigate = useNavigate();
   const { dashboards } = useDashboards();
-  const chat = useChatDock();
   const [editing, setEditing] = useState(false);
   const [gallery, setGallery] = useState(false);
   const [source, setSource] = useState(false);
@@ -533,7 +522,7 @@ function DashboardView({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [settingsKey, setSettingsKey] = useState<string | null>(null);
   const [blocks, setBlocks] = useState(dashboard.blocks);
-  const dragging = useRef(false);
+  const dragSource = useRef<string | null>(null);
   const unreadable = dashboard.error !== null;
 
   // The latest blocks and file, for callbacks that run later (a toast's Undo, a menu action).
@@ -541,7 +530,7 @@ function DashboardView({
   latest.current = { blocks, dashboard };
 
   useEffect(() => {
-    if (!dragging.current) setBlocks(dashboard.blocks);
+    if (dragSource.current === null) setBlocks(dashboard.blocks);
   }, [dashboard.blocks]);
 
   useEffect(() => {
@@ -564,7 +553,7 @@ function DashboardView({
         setEditing((value) => !value);
       }
 
-      if (event.key === "Escape") setEditing(false);
+      if (event.key === "Escape" && dragSource.current === null) setEditing(false);
     };
 
     window.addEventListener("keydown", keydown);
@@ -572,26 +561,100 @@ function DashboardView({
     return () => window.removeEventListener("keydown", keydown);
   }, [unreadable]);
 
-  const keyed = useMemo(() => withKeys(blocks), [blocks]);
+  const keyCounter = useRef(0);
+  const keyedBefore = useRef<KeyedBlock[]>([]);
+
+  const keyed = useMemo(() => {
+    const next = reconcileKeys(keyedBefore.current, blocks, () => {
+      keyCounter.current += 1;
+
+      return `block-${keyCounter.current}`;
+    });
+
+    keyedBefore.current = next;
+
+    return next;
+  }, [blocks]);
+
+  // Keep retired widgets in the user's Markdown without exposing phantom drag targets.
+  const visible = keyed.flatMap(({ key, block }, index) =>
+    block.kind === "widget" && block.type === "ask" ? [] : [{ key, block, index }],
+  );
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  function commit(next: DashboardBlock[]) {
+  // Layouts before each change of this visit, newest last: Undo (and ⌘Z while editing) walks back.
+  const history = useRef<DashboardBlock[][]>([]);
+  const [canUndo, setCanUndo] = useState(false);
+  const writing = useIsMutating({ mutationKey: cockpitWriteKey }) > 0;
+
+  const [saveState, setSaveState] = useState<{ saved: boolean; error: string | null }>({
+    saved: false,
+    error: null,
+  });
+
+  function apply(next: DashboardBlock[]): boolean {
     const current = latest.current.dashboard;
 
     if (current.error !== null) {
       toast.error(`Fix the frontmatter of ${current.path} before changing it here`);
 
-      return;
+      return false;
     }
 
     latest.current = { ...latest.current, blocks: next };
     setBlocks(next);
-    void saveDashboard({ ...current, blocks: next }).catch(() => {});
+    saveDashboard({ ...current, blocks: next }).then(
+      () => setSaveState({ saved: true, error: null }),
+      (error: Error) => setSaveState({ saved: false, error: error.message }),
+    );
+
+    return true;
   }
+
+  function commit(next: DashboardBlock[]) {
+    const before = latest.current.blocks;
+
+    if (!apply(next)) return;
+    history.current = [...history.current.slice(-29), before];
+    setCanUndo(true);
+  }
+
+  function undo() {
+    const previous = history.current.at(-1);
+
+    if (!previous) return;
+    history.current = history.current.slice(0, -1);
+    setCanUndo(history.current.length > 0);
+    apply(previous);
+  }
+
+  const undoLatest = useRef(undo);
+  undoLatest.current = undo;
+
+  useEffect(() => {
+    if (!editing) return undefined;
+
+    const keydown = (event: KeyboardEvent) => {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "z" &&
+        !typing(event.target) &&
+        !overlayOpen()
+      ) {
+        event.preventDefault();
+        undoLatest.current();
+      }
+    };
+
+    window.addEventListener("keydown", keydown);
+
+    return () => window.removeEventListener("keydown", keydown);
+  }, [editing]);
 
   function update(index: number, block: DashboardBlock) {
     commit(blocks.map((entry, other) => (other === index ? block : entry)));
@@ -617,7 +680,17 @@ function DashboardView({
   }
 
   function onDragEnd(event: DragEndEvent) {
-    dragging.current = false;
+    const originalSource = dragSource.current;
+    dragSource.current = null;
+
+    // A disk update during a drag must never be overwritten by the old arrangement.
+    if (originalSource !== dashboard.file.source) {
+      setBlocks(dashboard.blocks);
+      toast.error("The layout changed while you were moving a widget. Try again.");
+
+      return;
+    }
+
     const from = keyed.findIndex((entry) => entry.key === event.active.id);
     const to = keyed.findIndex((entry) => entry.key === event.over?.id);
 
@@ -643,9 +716,9 @@ function DashboardView({
 
   // The actions sit on the greeting's date line only when the greeting opens the page; over any other
   // first block (a framed card, Markdown) they would cover its edge.
-  const firstBlock = blocks[0];
+  const firstBlock = visible[0]?.block;
   const hasHero = firstBlock?.kind === "widget" && firstBlock.type === "hero";
-  const overlay = hasHero && !editing;
+  const overlay = hasHero;
 
   const compactHero =
     firstBlock?.kind === "widget" &&
@@ -671,8 +744,8 @@ function DashboardView({
         )}
       </AnimatePresence>
       <Button
-        variant={editing ? "default" : "outline"}
-        size="sm"
+        variant={editing ? "default" : "ghost"}
+        size={editing ? "sm" : "icon-sm"}
         disabled={unreadable}
         onClick={() => setEditing((value) => !value)}
         aria-pressed={editing}
@@ -680,11 +753,11 @@ function DashboardView({
         title={editing ? "Done (E or Esc)" : "Edit this space (E)"}
       >
         {editing ? <Check /> : <Pencil />}
-        <span className="max-[559px]:sr-only">{editing ? "Done" : "Edit"}</span>
+        {editing && <span>Done</span>}
       </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon-sm" aria-label="Dashboard actions">
+          <Button variant="ghost" size="icon-sm" aria-label="Dashboard actions">
             <MoreHorizontal />
           </Button>
         </DropdownMenuTrigger>
@@ -698,13 +771,6 @@ function DashboardView({
           <DropdownMenuItem onSelect={() => setGallery(true)} disabled={unreadable}>
             <Plus /> Add a widget
           </DropdownMenuItem>
-          {meta.agent.enabled && (
-            <DropdownMenuItem
-              onSelect={() => chat.prefill(`Redesign my dashboard in ${dashboard.path}: `, [])}
-            >
-              <Sparkles /> Ask the agent to change it
-            </DropdownMenuItem>
-          )}
           {!isHome && (
             <DropdownMenuItem onSelect={() => void makeHome()} disabled={unreadable}>
               <Home /> Make this the home page
@@ -764,47 +830,75 @@ function DashboardView({
         </div>
       )}
 
-      <AnimatePresence>
-        {editing && (
-          <motion.p
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="flex items-center gap-2 overflow-hidden text-xs text-muted-foreground"
-          >
+      {/* In a portal: the page's entrance animation (transform) would anchor a fixed bar to the page
+          instead of the screen. */}
+      {editing &&
+        createPortal(
+          <div role="region" aria-label="Editing this space" className="dash-editbar">
             <span className="live-dot shrink-0" />
-            {/* One inline run of text: the flex gap would otherwise split it around the code and keys. */}
-            <span>
-              Editing <code className="font-mono text-foreground">{dashboard.path}</code>: drag,
-              resize, click a widget for its settings. Each change is a commit.
-              {!dashboard.file.exists &&
-                " This layout was generated from your vault: the first change creates the file."}{" "}
-              <kbd className="kbd">E</kbd> toggles, <kbd className="kbd">Esc</kbd> ends.
-            </span>
-          </motion.p>
+            <p role="status" aria-live="polite" className="min-w-0 truncate text-xs">
+              {saveState.error ? (
+                <span className="text-destructive">Not saved: {saveState.error}</span>
+              ) : writing ? (
+                "Saving…"
+              ) : saveState.saved ? (
+                <>
+                  Saved to <code className="font-mono">{dashboard.path}</code>
+                </>
+              ) : (
+                <span className="text-muted-foreground">
+                  Drag, resize, click a widget for its settings
+                  {!dashboard.file.exists && ": the first change creates the file"}
+                </span>
+              )}
+            </p>
+            {saveState.error && (
+              <Button variant="outline" size="sm" onClick={() => apply(latest.current.blocks)}>
+                <RotateCw /> Retry
+              </Button>
+            )}
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!canUndo}
+              onClick={undo}
+              title="Undo the last change (⌘Z)"
+            >
+              <Undo2 /> <span className="max-sm:sr-only">Undo</span>
+            </Button>
+            <Button variant="outline" size="sm" onClick={() => setGallery(true)}>
+              <Plus /> <span className="max-sm:sr-only">Widget</span>
+            </Button>
+            <Button size="sm" onClick={() => setEditing(false)} title="Done (E or Esc)">
+              <Check /> Done
+            </Button>
+          </div>,
+          document.body,
         )}
-      </AnimatePresence>
 
       <div className="relative">
         {overlay && (
           <header data-hero data-compact={compactHero || undefined} className="dash-header">
-            {actions}
+            {!editing && actions}
           </header>
         )}
         <DndContext
           sensors={sensors}
-          collisionDetection={closestCenter}
+          collisionDetection={(args) =>
+            args.pointerCoordinates ? pointerWithin(args) : closestCenter(args)
+          }
           onDragStart={() => {
-            dragging.current = true;
+            dragSource.current = dashboard.file.source;
           }}
           onDragCancel={() => {
-            dragging.current = false;
+            dragSource.current = null;
+            setBlocks(dashboard.blocks);
           }}
           onDragEnd={onDragEnd}
         >
-          <SortableContext items={keyed.map((entry) => entry.key)} strategy={rectSortingStrategy}>
+          <SortableContext items={visible.map((entry) => entry.key)} strategy={stableGrid}>
             <div className="dash-grid" data-editing={editing || undefined}>
-              {keyed.map(({ key, block }, index) =>
+              {visible.map(({ key, block, index }) =>
                 block.kind === "markdown" ? (
                   <SortableBlock key={key} id={key} className="dash-cell" size="section">
                     {(handle) => (
@@ -870,7 +964,7 @@ function DashboardView({
         </DndContext>
       </div>
 
-      {blocks.length === 0 && !editing && (
+      {visible.length === 0 && !editing && (
         <div className="dash-empty">
           <span className="widget-icon size-14">
             <LayoutDashboard className="size-6" />
@@ -886,14 +980,6 @@ function DashboardView({
             <Button onClick={() => setGallery(true)} disabled={unreadable}>
               <Plus /> Add a widget
             </Button>
-            {meta.agent.enabled && (
-              <Button
-                variant="outline"
-                onClick={() => chat.prefill(`Design a dashboard in ${dashboard.path} for: `, [])}
-              >
-                <Sparkles /> Ask the agent
-              </Button>
-            )}
           </div>
         </div>
       )}
@@ -922,8 +1008,8 @@ function DashboardView({
         onChange={(block) => {
           if (settingsIndex < 0) return;
           const next = blocks.map((entry, other) => (other === settingsIndex ? block : entry));
+          // The edited block keeps its key (same position), so its settings stay open.
           commit(next);
-          setSettingsKey(withKeys(next)[settingsIndex]?.key ?? null);
         }}
       />
       <SpaceDetailsDialog
@@ -961,32 +1047,6 @@ function DashboardView({
           void navigate({ to: "/" });
         }}
       />
-      {saveFile.isPending && <span className="sr-only">Saving</span>}
-    </div>
-  );
-}
-
-function DashboardSkeleton() {
-  return (
-    <div className="page-content" role="status" aria-label="Loading dashboard">
-      <div className="flex flex-col gap-4 py-4">
-        <span className="widget-shimmer h-4 w-56 rounded-full" />
-        <span className="widget-shimmer h-14 w-full max-w-xl rounded-2xl" />
-        <span className="widget-shimmer h-8 w-72 rounded-full" />
-      </div>
-      <div className="dash-grid">
-        {(["l", "l", "m", "m", "m"] as const).map((size, index) => (
-          <div
-            // oxlint-disable-next-line react/no-array-index-key -- placeholder cells have no identity
-            key={index}
-            className="dash-cell"
-            data-size={size}
-            data-height={index < 2 ? 2 : 1}
-          >
-            <div className="widget-shimmer h-full rounded-3xl" />
-          </div>
-        ))}
-      </div>
     </div>
   );
 }
@@ -995,34 +1055,19 @@ export function DashboardRoute({ name }: { name: string | null }) {
   const meta = useMeta();
   const { dashboards, pending, error, refetch } = useDashboards();
 
-  if ((pending && !error) || (meta.isPending && !meta.error)) return <DashboardSkeleton />;
+  if ((pending && !error) || (meta.isPending && !meta.error))
+    return <PageSkeleton layout="dashboard" />;
 
-  if (error || !meta.data) {
+  if (error || !meta.data)
     return (
-      <div className="page-content">
-        <div role="alert" className="dash-empty">
-          <span className="widget-icon size-14" data-tone="danger">
-            <LayoutDashboard className="size-6" />
-          </span>
-          <div className="space-y-1.5">
-            <p className="font-display text-2xl">The dashboards could not be loaded</p>
-            <p className="max-w-md text-sm text-muted-foreground">
-              {error?.message ?? meta.error?.message ?? "The server did not answer."}
-            </p>
-          </div>
-          <Button
-            variant="outline"
-            onClick={() => {
-              void refetch();
-              void meta.refetch();
-            }}
-          >
-            <RotateCw /> Retry
-          </Button>
-        </div>
-      </div>
+      <LoadError
+        error={error ?? meta.error ?? new Error("The server did not answer.")}
+        retry={() => {
+          void refetch();
+          void meta.refetch();
+        }}
+      />
     );
-  }
 
   const dashboard = name === null ? dashboards[0] : dashboards.find((entry) => entry.name === name);
 

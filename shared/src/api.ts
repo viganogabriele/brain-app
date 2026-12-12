@@ -1,13 +1,11 @@
 import { z } from "zod";
 
-import { MessageSchema, ModelChoiceSchema, ProviderNameSchema, RunSchema } from "./chat.ts";
 import { ScalarSchema } from "./vault.ts";
 
 /**
  * HTTP API. Dashboard reads accept `?private=1`; without it, private items, files and lines are not in
  * the response at all (SPEC §5.1). Paths inside URLs are vault paths with each segment URI-encoded.
  *
- * Chat and its SSE events are always private and independent of this toggle (SPEC §4.5).
  *
  * Read (Phase 1)
  *   GET  /api/meta                         → Meta
@@ -37,18 +35,6 @@ import { ScalarSchema } from "./vault.ts";
  *   POST /api/task-lists/:id/remove        → deletion result
  *   GET /api/link-targets                  → GraphNode[] (without edges)
  *   GET /api/github/activity?path=         → GitHub activity (visibility-filtered)
- *   GET /api/chat/models                   → ChatModel[]
- *
- * Chat (Phase 2)
- *   GET   /api/threads                     → Thread[]  (most recent first)
- *   POST  /api/threads                     CreateThreadRequest → Thread
- *   GET   /api/threads/:id                 → ThreadDetail
- *   PATCH /api/threads/:id                 UpdateThreadRequest → Thread
- *   POST  /api/threads/:id/messages        SendMessageRequest → SendMessageResult
- *   POST  /api/runs/:id/stop               → Run
- *   POST  /api/runs/:id/approve            → Run
- *   POST  /api/runs/:id/reject             → Run
- *   GET   /api/runs/:id/diff               → FileDiff[]
  */
 
 export const PrivateQuerySchema = z.object({ private: z.enum(["0", "1"]).optional() });
@@ -138,6 +124,12 @@ export const ApiErrorCodeSchema = z.enum([
   "sync-blocked",
   /** 401: `Tailscale-User-Login` differs from ALLOWED_USER. */
   "forbidden-user",
+  /** 401: no session (AUTH_MODE=oidc); the app signs in again. */
+  "unauthenticated",
+  /** 401: the session ended (idle or past its lifetime); the app signs in again. */
+  "session-expired",
+  /** 429: too many requests from one address. */
+  "rate-limited",
   "internal",
 ]);
 
@@ -149,27 +141,17 @@ export const ApiErrorSchema = z.object({
 
 export type ApiError = z.infer<typeof ApiErrorSchema>;
 
-export const CreateThreadRequestSchema = z.object({ title: z.string().optional() });
-
-export const UpdateThreadRequestSchema = z.object({
-  title: z.string().trim().min(1).max(200).optional(),
-  model: ModelChoiceSchema.optional(),
-  /** `null` clears a fallback pin and goes back to the normal provider order. */
-  pinnedProvider: ProviderNameSchema.nullable().optional(),
+/** `GET /api/session`: who is signed in (AUTH_MODE=oidc), from ID token claims; never a token. */
+export const SessionInfoSchema = z.object({
+  mode: z.enum(["oidc", "tailscale", "none"]),
+  user: z
+    .object({
+      name: z.string().nullable(),
+      email: z.string().nullable(),
+      picture: z.string().nullable(),
+    })
+    .nullable(),
+  expiresAt: z.string().nullable(),
 });
 
-export type UpdateThreadRequest = z.infer<typeof UpdateThreadRequestSchema>;
-
-export const SendMessageRequestSchema = z.object({
-  text: z.string().min(1),
-  /** Vault paths attached as context. */
-  attachments: z.array(z.string()).default([]),
-  model: ModelChoiceSchema.optional(),
-});
-
-export type SendMessageRequest = z.infer<typeof SendMessageRequestSchema>;
-
-/** Response of `POST /api/threads/:id/messages`: the stored user message and the run that answers it. */
-export const SendMessageResultSchema = z.object({ message: MessageSchema, run: RunSchema });
-
-export type SendMessageResult = z.infer<typeof SendMessageResultSchema>;
+export type SessionInfo = z.infer<typeof SessionInfoSchema>;

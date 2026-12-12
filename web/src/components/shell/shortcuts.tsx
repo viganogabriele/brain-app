@@ -15,9 +15,7 @@ const GROUPS: Array<{ title: string; keys: Array<[string, string]> }> = [
     title: "Anywhere",
     keys: [
       ["⌘ K", "Search, jump, switch accent or background, add a task"],
-      ["⌘ J", "Chat"],
       ["⌘ ,", "Customize"],
-      ["/", "Write in the open chat"],
       ["?", "These shortcuts"],
     ],
   },

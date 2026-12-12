@@ -1,16 +1,8 @@
-import { getConnInfo } from "@hono/node-server/conninfo";
 import type { Context, MiddlewareHandler } from "hono";
+import { connectionAddress } from "./client-ip.ts";
 import { apiError } from "./errors.ts";
 
 const LOGIN_HEADER = "Tailscale-User-Login";
-
-function connectionAddress(c: Context): string | undefined {
-  try {
-    return getConnInfo(c).remote.address;
-  } catch {
-    return undefined;
-  }
-}
 
 export function isLoopback(address: string | undefined): boolean {
   if (address === undefined) return false;

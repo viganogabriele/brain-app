@@ -8,8 +8,7 @@
 /* Only the chrome that stays put blurs what is behind it. Cards in the page do not: behind them is the
    ambient light, which moves every frame, and a backdrop blur per card had the GPU re-blurring the
    whole page continuously (the lag between sections). Their tint (--card) carries the glass look. */
-[class*="app-sidebar"],
-[class*="shell-chat"] {
+[class*="app-sidebar"] {
   backdrop-filter: blur(var(--surface-blur)) saturate(1.35);
   -webkit-backdrop-filter: blur(var(--surface-blur)) saturate(1.35);
 }
@@ -302,11 +301,17 @@
   }
 }
 @utility rise {
-  animation: rise 480ms var(--ease-out) both;
-  animation-delay: calc(min(var(--i, 0), 10) * 35ms);
+  animation: rise 260ms var(--ease-out) backwards;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+  animation-delay: calc(min(var(--i, 0), 5) * 20ms);
 }
 @utility route-enter {
-  animation: route-in 260ms var(--ease-out) both;
+  animation: route-in 210ms var(--ease-out) backwards;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
 }
 :root[data-motion="none"] [class*="rise"],
 :root[data-motion="none"] [class*="route-enter"] {
@@ -367,6 +372,13 @@
 /* ---- Sidebar ---------------------------------------------------------------------------------- */
 @utility nav-row {
   margin-block: 1px;
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  &:hover:not([aria-current="page"]) {
+    background: var(--raised);
+  }
 
   &[aria-current="page"] > svg:first-of-type {
     color: var(--primary);

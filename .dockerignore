@@ -3,6 +3,7 @@
 **/node_modules
 **/dist
 data
+vault
 .env*
 e2e
 test-results
@@ -15,5 +16,7 @@ tools
 agent-auth
 known_hosts
 deploy_key
+deploy_key.pub
 .claude
 .codex
+audit-shots

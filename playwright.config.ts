@@ -14,13 +14,23 @@ const dataPath = join(root, "data", "e2e", "app");
 const serverPort = "3101";
 const webPort = 5174;
 
+/** Visual tests freeze time: the server's Today, the vault's first commit and the browser clock agree. */
+export const FIXED_NOW = "2026-10-12T09:00:00.000Z";
+
 if (process.env.TEST_WORKER_INDEX === undefined) {
   rmSync(join(root, "data", "e2e"), { recursive: true, force: true });
   mkdirSync(dataPath, { recursive: true });
   cpSync(join(root, "examples", "vault"), vault, { recursive: true });
   execFileSync("git", ["init", "-q", "-b", "main"], { cwd: vault });
   execFileSync("git", ["add", "-A"], { cwd: vault });
-  execFileSync("git", ["commit", "-q", "-m", "external: e2e vault"], { cwd: vault });
+  execFileSync("git", ["commit", "-q", "-m", "external: e2e vault"], {
+    cwd: vault,
+    env: {
+      ...process.env,
+      GIT_AUTHOR_DATE: "2026-10-12T08:00:00Z",
+      GIT_COMMITTER_DATE: "2026-10-12T08:00:00Z",
+    },
+  });
 }
 
 process.env.E2E_VAULT = vault;
@@ -31,15 +41,35 @@ export default defineConfig({
   workers: 1,
   timeout: 30_000,
   use: { baseURL: `http://127.0.0.1:${webPort}`, trace: "retain-on-failure" },
+  expect: { toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: "disabled", caret: "hide" } },
+  snapshotPathTemplate: "{testDir}/__screenshots__/{testFilePath}/{arg}{ext}",
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "phone", use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } } },
+    // Runs first, on the untouched example vault: the screenshots must not depend on other tests' writes.
+    { name: "visual", testMatch: /visual\.spec\.ts/, use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "desktop",
+      testIgnore: /visual\.spec\.ts/,
+      dependencies: ["visual"],
+      use: { ...devices["Desktop Chrome"] },
+    },
+    {
+      name: "phone",
+      testIgnore: /visual\.spec\.ts/,
+      dependencies: ["visual"],
+      use: { ...devices["Pixel 7"], viewport: { width: 390, height: 844 } },
+    },
   ],
   webServer: [
     {
       command: "node server/src/main.ts",
       url: `http://127.0.0.1:${serverPort}/api/meta`,
-      env: { VAULT_PATH: vault, DATA_PATH: dataPath, PORT: serverPort, TZ: "UTC" },
+      env: {
+        VAULT_PATH: vault,
+        DATA_PATH: dataPath,
+        PORT: serverPort,
+        TZ: "UTC",
+        BRAIN_FIXED_NOW: FIXED_NOW,
+      },
       reuseExistingServer: false,
       timeout: 180_000,
       stderr: "pipe",

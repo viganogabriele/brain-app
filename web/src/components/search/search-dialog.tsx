@@ -2,10 +2,9 @@ import "./search-dialog.css";
 
 import { useNavigate } from "@tanstack/react-router";
 import { ACCENTS, AccentNameSchema, BACKGROUNDS } from "@brain/shared";
-import { ListPlus, Paintbrush, Palette, Sparkles, Wand2 } from "lucide-react";
+import { ListPlus, Paintbrush, Palette, Wand2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { useChatDock } from "../../lib/chat-dock.tsx";
 import { useCreateTask } from "../../lib/tasks.ts";
 import { useDashboards, useTheme } from "../../lib/cockpit.tsx";
 import { VaultIcon } from "../cockpit/vault-icon.tsx";
@@ -35,7 +34,6 @@ function SearchPalette() {
   const [debounced, setDebounced] = useState("");
   const results = useSearch(debounced);
   const meta = useMeta();
-  const chat = useChatDock();
   const navigate = useNavigate();
   const { dashboards } = useDashboards();
   const createTask = useCreateTask();
@@ -246,24 +244,6 @@ function SearchPalette() {
               </CommandItem>
             </CommandGroup>
           )}
-          <CommandGroup forceMount>
-            <CommandItem
-              forceMount
-              value="ask"
-
-              onSelect={() => {
-                chat.prefill(query);
-                chat.open();
-                close();
-
-                if (window.matchMedia?.("(max-width: 767px)").matches)
-                  void navigate({ to: "/chat" });
-              }}
-            >
-              <Sparkles />
-              {query.trim() ? `Ask: ${query}` : "Open chat"}
-            </CommandItem>
-          </CommandGroup>
         </CommandList>
       </div>
     </CommandDialog>

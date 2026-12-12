@@ -3,6 +3,12 @@ import { z } from "zod";
 
 import { ApiRequestError, createApiClient, itemApiPath } from "../src/lib/api.ts";
 
+function answer(code: string) {
+  return vi.fn<typeof fetch>(async () =>
+    Response.json({ error: { code, message: "x" } }, { status: 401 }),
+  );
+}
+
 describe("API client", () => {
   it("builds API URLs and encodes queries, adding private only while enabled", async () => {
     const fetcher = vi.fn<typeof fetch>(async () => Response.json({ value: 1 }));
@@ -19,6 +25,28 @@ describe("API client", () => {
     isPrivate = false;
     await api.get("/today", schema);
     expect(fetcher.mock.calls[2]?.[0]).toBe("/api/today");
+  });
+
+  it("asks to sign in again when the session has ended, but not for other 401s", async () => {
+    const onSignInNeeded = vi.fn();
+
+    await expect(
+      createApiClient({
+        fetch: answer("session-expired"),
+        isPrivate: () => false,
+        onSignInNeeded,
+      }).get("meta", z.string()),
+    ).rejects.toBeInstanceOf(ApiRequestError);
+    expect(onSignInNeeded).toHaveBeenCalledTimes(1);
+
+    await expect(
+      createApiClient({
+        fetch: answer("forbidden-user"),
+        isPrivate: () => false,
+        onSignInNeeded,
+      }).get("meta", z.string()),
+    ).rejects.toBeInstanceOf(ApiRequestError);
+    expect(onSignInNeeded).toHaveBeenCalledTimes(1);
   });
 
   it("encodes each item path segment", async () => {

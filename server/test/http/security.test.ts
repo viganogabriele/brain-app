@@ -77,8 +77,58 @@ it("refuses cross-origin writes for JSON and simple bodies and sends security he
 });
 
 it("requires authentication for a non-loopback bind", () => {
-  expect(() => loadConfig({ VAULT_PATH: "/tmp", HOST: "0.0.0.0" })).toThrow("ALLOWED_USER");
+  expect(() => loadConfig({ VAULT_PATH: "/tmp", HOST: "0.0.0.0" })).toThrow(
+    "not a loopback address",
+  );
   expect(
     loadConfig({ VAULT_PATH: "/tmp", HOST: "0.0.0.0", ALLOWED_USER: "user@example.test" }).host,
   ).toBe("0.0.0.0");
+});
+
+it("accepts same-origin writes behind Tailscale Serve, which forwards HTTPS as plain HTTP", async () => {
+  const vault = await copyExampleVault();
+
+  const index = await VaultIndex.open(vault.root, {
+    timezone: "UTC",
+    checkRunner: { run: async () => [] },
+  });
+
+  const app = createApp({
+    config: loadConfig({
+      VAULT_PATH: vault.root,
+      HOST: "0.0.0.0",
+      ALLOWED_USER: "ada@example.test",
+    }),
+    index,
+    hub: new EventHub(),
+    sync: localSyncStatus(false),
+    readLog,
+    register(routes) {
+      routes.post("/api/probe", (c) => c.json({ ok: true }));
+    },
+  });
+
+  const headers = {
+    "Tailscale-User-Login": "ada@example.test",
+    "X-Forwarded-Proto": "https",
+    "Sec-Fetch-Site": "same-origin",
+  };
+
+  try {
+    const same = await app.request("http://brain.tail1234.ts.net/api/probe", {
+      method: "POST",
+      headers: { ...headers, Origin: "https://brain.tail1234.ts.net" },
+    });
+
+    const other = await app.request("http://brain.tail1234.ts.net/api/probe", {
+      method: "POST",
+      headers: { ...headers, Origin: "https://evil.example", "Sec-Fetch-Site": "cross-site" },
+    });
+
+    expect(same.status).toBe(200);
+    expect(other.status).toBe(403);
+  } finally {
+    index.close();
+    await vault.cleanup();
+  }
 });

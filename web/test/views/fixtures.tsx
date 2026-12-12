@@ -17,7 +17,6 @@ import {
 import { render } from "@testing-library/react";
 import type { ReactNode } from "react";
 
-import { ChatDockProvider } from "../../src/lib/chat-dock.tsx";
 import { PrivateModeProvider } from "../../src/lib/private-mode.tsx";
 import { ApiProvider } from "../../src/lib/queries.ts";
 import { routeTree } from "../../src/routeTree.gen.ts";
@@ -170,9 +169,7 @@ export function mount(content: ReactNode) {
     >
       <ApiProvider fetch={async (input) => fetchFixture(input)}>
         <PrivateModeProvider>
-          <ChatDockProvider>
-            <RouterProvider router={router} />
-          </ChatDockProvider>
+          <RouterProvider router={router} />
         </PrivateModeProvider>
       </ApiProvider>
     </QueryClientProvider>,

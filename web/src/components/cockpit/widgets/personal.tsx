@@ -56,7 +56,12 @@ export function HabitsWidget({ options, meta, update }: WidgetProps) {
   }
 
   return (
-    <div className="flex h-full flex-col gap-3 overflow-x-auto">
+    <div
+      className="flex h-full flex-col gap-3 overflow-x-auto"
+      role="region"
+      aria-label="Habits"
+      tabIndex={0}
+    >
       <div className="habit-grid" ref={styleVars({ "--days": days })}>
         <span />
         {range.map((day) => (

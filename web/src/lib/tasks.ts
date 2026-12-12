@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { useApiClient } from "./queries.ts";
 
 const TASKS = ["tasks"] as const;
+const TASKS_FRESH_MS = 5000;
 
 /** Task writes share a key (the SSE refresh waits for them) and a scope (they run in order). */
 const writes = { mutationKey: TASKS, scope: { id: "tasks" } } as const;
@@ -64,7 +65,9 @@ export function useTasks() {
       (await api.get("tasks", AppTaskSchema.array())).filter(
         (task) => !pendingRemoval.has(task.id),
       ),
-    staleTime: 0,
+    // Fresh for a few seconds: the sidebar and the page mount it moments apart and share one request;
+    // SSE `tasks` events refresh it whenever the list changes.
+    staleTime: TASKS_FRESH_MS,
   });
 }
 
@@ -162,7 +165,7 @@ export function useTaskLists() {
   return useQuery({
     queryKey: ["tasks", "lists"],
     queryFn: () => api.get("task-lists", TaskListSchema.array()),
-    staleTime: 0,
+    staleTime: TASKS_FRESH_MS,
   });
 }
 

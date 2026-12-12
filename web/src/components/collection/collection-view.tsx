@@ -108,9 +108,12 @@ export function CollectionView({
 
   return (
     <div data-collection-page className="page-content" data-collection-color={collection.color}>
-      <SectionLabel>
-        Collections <span aria-hidden="true">/</span> {collection.label}
-      </SectionLabel>
+      {/* The top bar's breadcrumb says the same on the desktop shell. */}
+      <div className="desk:hidden">
+        <SectionLabel>
+          Collections <span aria-hidden="true">/</span> {collection.label}
+        </SectionLabel>
+      </div>
       <PageHeader
         title={collection.label}
         icon={<CollectionIdentity collection={collection} />}
@@ -159,7 +162,6 @@ export function CollectionView({
             type="button"
             variant="outline"
             data-collection-filter-toggle
-            aria-label="Filter and sort"
             aria-expanded={controlsOpen}
             aria-controls="collection-filters"
             onClick={() => setControlsOpen(!controlsOpen)}

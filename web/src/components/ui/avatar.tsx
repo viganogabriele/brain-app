@@ -21,16 +21,17 @@ const avatarVariants = cva(
   },
 );
 
-/** Initials avatar. Supply a real name; optional initials override the derived first/last pair. */
+/** Initials avatar, or a picture when `src` is given. Supply a real name; optional initials override the derived pair. */
 export function Avatar({
   name,
   initials,
+  src,
   tone,
   size,
   className,
   ...props
 }: ComponentProps<"span"> &
-  VariantProps<typeof avatarVariants> & { name: string; initials?: string }) {
+  VariantProps<typeof avatarVariants> & { name: string; initials?: string; src?: string | null }) {
   const words = name.trim().split(/\s+/);
   const letters = initials ?? [words[0]?.[0], words.length > 1 ? words.at(-1)?.[0] : ""].join("");
 
@@ -42,7 +43,11 @@ export function Avatar({
       className={cn(avatarVariants({ tone, size }), className)}
       {...props}
     >
-      {letters.toLocaleUpperCase()}
+      {src ? (
+        <img src={src} alt="" className="size-full rounded-full object-cover" />
+      ) : (
+        letters.toLocaleUpperCase()
+      )}
     </span>
   );
 }

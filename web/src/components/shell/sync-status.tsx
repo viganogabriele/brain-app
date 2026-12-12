@@ -1,32 +1,119 @@
-import type { SyncStatus } from "@brain/shared";
+import { SyncStatusSchema, type Meta, type SyncStatus } from "@brain/shared";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { RefreshCw } from "lucide-react";
+import { useEffect, useState } from "react";
+
+import { usePrivateMode } from "../../lib/private-mode.tsx";
+import { queryKeys, useApiClient } from "../../lib/queries.ts";
+import { Button } from "../ui/button.tsx";
+import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover.tsx";
 
 const words = {
-  idle: "synced",
-  local: "local only",
-  syncing: "syncing",
-  conflict: "conflict",
-  error: "error",
+  idle: "Synced",
+  local: "Local only",
+  syncing: "Syncing…",
+  conflict: "Sync conflict",
+  error: "Sync failed",
 };
 
-const dots = {
-  idle: "bg-primary",
-  local: "bg-muted-foreground",
-  syncing: "bg-warning",
-  conflict: "bg-destructive",
-  error: "bg-destructive",
-};
+/** "just now", "4 min ago", "3 h ago", or a date: how long since a sync step, for the status popover. */
+export function sinceLabel(iso: string | null, now: number): string {
+  if (!iso) return "never";
 
+  const minutes = Math.round((now - Date.parse(iso)) / 60_000);
+
+  if (minutes < 1) return "just now";
+
+  if (minutes < 60) return `${minutes} min ago`;
+
+  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`;
+
+  return new Date(iso).toLocaleDateString();
+}
+
+function useNow(intervalMs: number): number {
+  const [now, setNow] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), intervalMs);
+
+    return () => window.clearInterval(timer);
+  }, [intervalMs]);
+
+  return now;
+}
+
+/**
+ * The vault's sync with its git remote: a quiet word in the top bar, and on click the last pull and push,
+ * the commits waiting to be pushed, the reason of a failure and Retry. Hidden when there is no remote.
+ */
 export function SyncIndicator({ sync }: { sync: SyncStatus }) {
-  if (sync.state === "local" || sync.state === "idle") return null;
+  const api = useApiClient();
+  const client = useQueryClient();
+  const { isPrivate } = usePrivateMode();
+  const now = useNow(30_000);
+
+  const retry = useMutation({
+    mutationFn: () => api.post("/api/sync/retry", {}, SyncStatusSchema),
+    onSuccess: (next) =>
+      client.setQueryData<Meta>(queryKeys.meta(isPrivate), (meta) =>
+        meta ? { ...meta, sync: next } : meta,
+      ),
+  });
+
+  if (!sync.remote || sync.state === "local") return null;
+
+  const failing = sync.state === "error" || sync.state === "conflict";
+  const pending = sync.ahead > 0 && sync.state === "idle";
 
   return (
-    <div
-      role="status"
-      className="flex items-center gap-2 whitespace-nowrap rounded-full bg-card px-3 py-2 text-xs text-subtle-foreground"
-    >
-      <span className={`size-2 rounded-full ${dots[sync.state]}`} />
-      {words[sync.state]}
-    </div>
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          data-sync-state={sync.state}
+          className="flex min-h-10 items-center gap-2 whitespace-nowrap rounded-full bg-card px-3 text-xs text-subtle-foreground transition-colors hover:text-foreground"
+        >
+          <span
+            aria-hidden="true"
+            data-sync-dot={failing ? "danger" : sync.state === "syncing" || pending ? "busy" : "ok"}
+            className="size-2 rounded-full"
+          />
+          {failing || sync.state === "syncing"
+            ? words[sync.state]
+            : pending
+              ? `${sync.ahead} to push`
+              : `${words.idle} ${sinceLabel(sync.lastPullAt, now)}`}
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end">
+        <div role="status" className="flex w-72 flex-col gap-3 text-sm">
+          <p className="font-medium">{words[sync.state]}</p>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+            <dt className="text-muted-foreground">Last pull</dt>
+            <dd>{sinceLabel(sync.lastPullAt, now)}</dd>
+            <dt className="text-muted-foreground">Last push</dt>
+            <dd>{sinceLabel(sync.lastPushAt, now)}</dd>
+            <dt className="text-muted-foreground">Waiting to push</dt>
+            <dd>{sync.ahead === 1 ? "1 commit" : `${sync.ahead} commits`}</dd>
+          </dl>
+          {sync.message && (
+            <p className="rounded-2xl bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {sync.message}
+            </p>
+          )}
+          {retry.error && <p className="text-xs text-destructive">{retry.error.message}</p>}
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={retry.isPending || sync.state === "syncing"}
+            onClick={() => retry.mutate()}
+          >
+            <RefreshCw /> {retry.isPending ? "Syncing…" : "Retry now"}
+          </Button>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }
 

@@ -24,9 +24,24 @@ function useNow(intervalMs: number) {
   const [now, setNow] = useState(() => new Date());
 
   useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), intervalMs);
+    let timer: ReturnType<typeof setTimeout>;
 
-    return () => clearInterval(timer);
+    const tick = () => {
+      clearTimeout(timer);
+
+      if (document.hidden) return;
+      const date = new Date();
+      setNow(date);
+      timer = setTimeout(tick, intervalMs - (date.getTime() % intervalMs));
+    };
+
+    tick();
+    document.addEventListener("visibilitychange", tick);
+
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
   }, [intervalMs]);
 
   return now;
@@ -68,8 +83,8 @@ function progress(now: Date) {
 }
 
 const word = {
-  hidden: { opacity: 0, y: 18, filter: "blur(8px)" },
-  shown: { opacity: 1, y: 0, filter: "blur(0px)" },
+  hidden: { opacity: 0, y: 8 },
+  shown: { opacity: 1, y: 0 },
 };
 
 interface Fact {
@@ -134,9 +149,34 @@ function plural(count: number, unit: string): string {
   return `${count} ${unit}${count === 1 ? "" : "s"}`;
 }
 
+function HeroClock() {
+  const now = useNow(1000);
+
+  const zone = useMemo(
+    () => Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " "),
+    [],
+  );
+
+  return (
+    <div className="pb-1 max-sm:hidden md:text-right">
+      <p className="font-mono text-4xl font-light tabular-nums tracking-tight md:text-5xl">
+        <time dateTime={now.toISOString()}>
+          {String(now.getHours()).padStart(2, "0")}
+          <span className="clock-colon">:</span>
+          {String(now.getMinutes()).padStart(2, "0")}
+          <span className="ml-1 text-lg text-muted-foreground">
+            {String(now.getSeconds()).padStart(2, "0")}
+          </span>
+        </time>
+      </p>
+      <p className="mt-1 text-xs text-muted-foreground">{zone}</p>
+    </div>
+  );
+}
+
 export function HeroWidget({ options }: WidgetProps) {
   const { theme } = useTheme();
-  const now = useNow(1000);
+  const now = useNow(60_000);
   const facts = useFacts();
   const compact = str(options.style) === "compact";
   const showClock = bool(options.clock, true);
@@ -155,7 +195,7 @@ export function HeroWidget({ options }: WidgetProps) {
   return (
     <div
       className={cn(
-        "relative flex h-full flex-col justify-between gap-6 overflow-hidden",
+        "relative flex h-full flex-col justify-between gap-6",
         compact ? "py-2" : "py-4",
       )}
     >
@@ -174,7 +214,7 @@ export function HeroWidget({ options }: WidgetProps) {
             transition={{ staggerChildren: 0.08, delayChildren: 0.05 }}
             className={cn(
               "min-w-0 font-display leading-display tracking-tight",
-              compact ? "text-4xl md:text-5xl" : "text-5xl md:text-7xl",
+              compact ? "text-4xl md:text-5xl" : "text-4xl sm:text-5xl md:text-7xl",
             )}
           >
             <motion.span variants={word} className="inline-block text-subtle-foreground">
@@ -182,28 +222,15 @@ export function HeroWidget({ options }: WidgetProps) {
               {name ? "," : ""}
             </motion.span>{" "}
             {name && (
-              <motion.span variants={word} className="inline-block font-serif italic text-gradient">
+              <motion.span
+                variants={word}
+                className="inline-block max-w-full break-words font-serif italic text-gradient"
+              >
                 {name}.
               </motion.span>
             )}
           </motion.h1>
-          {showClock && (
-            <div className="pb-1 md:text-right">
-              <p className="font-mono text-4xl font-light tabular-nums tracking-tight md:text-5xl">
-                <time dateTime={now.toISOString()}>
-                  {String(now.getHours()).padStart(2, "0")}
-                  <span className="clock-colon">:</span>
-                  {String(now.getMinutes()).padStart(2, "0")}
-                  <span className="ml-1 text-lg text-muted-foreground">
-                    {String(now.getSeconds()).padStart(2, "0")}
-                  </span>
-                </time>
-              </p>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " ")}
-              </p>
-            </div>
-          )}
+          {showClock && <HeroClock />}
         </div>
         {subtitle ? (
           <p className="max-w-2xl text-base text-subtle-foreground">{subtitle}</p>
@@ -226,7 +253,10 @@ export function HeroWidget({ options }: WidgetProps) {
         )}
       </div>
       {showProgress && (
-        <ul aria-label="Time gone" className="flex flex-wrap gap-x-8 gap-y-4">
+        <ul
+          aria-label="Time gone"
+          className="grid grid-cols-4 gap-2 sm:flex sm:flex-wrap sm:gap-x-8 sm:gap-y-4"
+        >
           {(
             [
               ["Day", p.day],
@@ -235,7 +265,7 @@ export function HeroWidget({ options }: WidgetProps) {
               ["Year", p.year],
             ] as const
           ).map(([label, value]) => (
-            <li key={label} className="flex items-center gap-3">
+            <li key={label} className="flex items-center gap-3 max-sm:flex-col max-sm:gap-1">
               <Ring value={value} size={40} stroke={3}>
                 <span aria-hidden="true" className="text-3xs tabular-nums text-subtle-foreground">
                   {Math.floor(value * 100)}
@@ -243,8 +273,10 @@ export function HeroWidget({ options }: WidgetProps) {
               </Ring>
               <span className="text-xs leading-tight text-muted-foreground">
                 {label}
-                <br />
-                <span className="text-foreground">{Math.floor(value * 100)}% gone</span>
+                <br className="max-sm:hidden" />
+                <span className="text-foreground max-sm:sr-only">
+                  {Math.floor(value * 100)}% gone
+                </span>
               </span>
             </li>
           ))}
@@ -456,7 +488,7 @@ export function ProblemsWidget() {
 /* ------------------------------------------------------------------------------------------------ */
 
 export function ClockWidget({ options }: WidgetProps) {
-  const now = useNow(1000);
+  const now = useNow(60_000);
   const zones = strings(options.zones);
   const list = zones.length ? zones : [Intl.DateTimeFormat().resolvedOptions().timeZone];
   const hour24 = bool(options.hour24, true);

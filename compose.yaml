@@ -1,37 +1,94 @@
-# brain-app on an always-on machine. Configuration lives in `.env` next to this file (never committed):
-# see docs/deploy.md for every variable.
+# brain-app on a server you own. Two ways to run it (docs/deploy.md):
+#   A) Public internet behind Caddy (HTTPS) with OIDC sign-in:   docker compose up -d
+#   B) Tailscale only, no public port:  docker compose -f compose.yaml -f deploy/compose.tailscale.yaml up -d brain-app
+# Configuration lives in `.env` next to this file (never committed): copy .env.example.
+name: brain
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "3" }
+
 services:
   brain-app:
     image: brain-app:local
     build:
       context: .
       args:
-        # Must equal the host user that ran `claude login` / `codex login` and owns the volumes below.
+        # Must equal the owner of the volumes below: `id -u` / `id -g`.
         BRAIN_UID: ${BRAIN_UID:-1000}
         BRAIN_GID: ${BRAIN_GID:-1000}
-    restart: always
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: ["ALL"]
-    # Localhost only: Tailscale Serve publishes it on the tailnet.
-    ports: ["127.0.0.1:3000:3000"]
+    restart: unless-stopped
     env_file: .env
     environment:
+      # Inside the container the app listens on every interface of its private network; only Caddy can
+      # reach it (no `ports:`), and it refuses to start there without AUTH_MODE=oidc or tailscale.
+      HOST: 0.0.0.0
+      PORT: "3000"
+      # Paths inside the container (the host folders are VAULT_DIR and DATA_DIR below).
+      VAULT_PATH: /data/vault
+      DATA_PATH: /data/app
+      # Caddy is the only client: trust its X-Forwarded-For for the client address in logs and limits.
+      TRUST_PROXY: ${TRUST_PROXY:-true}
       # The identity of every commit the app makes; the committer is the author.
       GIT_AUTHOR_NAME: ${GIT_AUTHOR_NAME:?set GIT_AUTHOR_NAME in .env}
       GIT_AUTHOR_EMAIL: ${GIT_AUTHOR_EMAIL:?set GIT_AUTHOR_EMAIL in .env}
       GIT_COMMITTER_NAME: ${GIT_AUTHOR_NAME}
       GIT_COMMITTER_EMAIL: ${GIT_AUTHOR_EMAIL}
+    expose: ["3000"]
+    networks: [proxy]
+    # Hardening: no privileges, no capabilities, a read-only root filesystem. Writable: the two data
+    # volumes, and two in-memory folders.
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+      - /home/brain:size=128m,mode=0700,uid=${BRAIN_UID:-1000},gid=${BRAIN_GID:-1000}
     volumes:
-      # The vault's git clone.
+      # The vault's git clone (cloned from VAULT_REPO on first start when empty).
       - ${VAULT_DIR:-./vault}:/data/vault
-      # app.db and the agent worktrees.
+      # app.db (+ its WAL), sessions and tasks.
       - ${DATA_DIR:-./data}:/data/app
-      # Use dedicated container credentials, never the host CLI configuration.
-      # Initialize these directories with a login inside the container (see docs/deploy.md).
-      - ${AGENT_AUTH_DIR:-./agent-auth}/claude:/home/brain/.claude
-      - ${AGENT_AUTH_DIR:-./agent-auth}/claude.json:/home/brain/.claude.json
-      - ${AGENT_AUTH_DIR:-./agent-auth}/codex:/home/brain/.codex
-      # Deploy key for the vault repository.
+      # Deploy key for the vault repository (read and write to that repository only).
       - ${DEPLOY_KEY:-./deploy_key}:/home/brain/.ssh/deploy_key:ro
-      # Pin the remote host key after verifying it out of band.
-      - ${KNOWN_HOSTS:-./known_hosts}:/data/app/known_hosts:ro
+      # Pinned SSH host keys; GitHub's published ones by default.
+      - ${KNOWN_HOSTS:-./deploy/github_known_hosts}:/etc/brain/known_hosts:ro
+    logging: *logging
+
+  caddy:
+    image: caddy:2.10-alpine
+    restart: unless-stopped
+    depends_on:
+      brain-app: { condition: service_healthy }
+    # Compose interpolates even unused services. Require the domain only when Caddy starts.
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        : "$${BRAIN_DOMAIN:?set BRAIN_DOMAIN in .env, e.g. brain.example.com}"
+        exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+    environment:
+      BRAIN_DOMAIN: ${BRAIN_DOMAIN:-}
+      ACME_EMAIL: ${ACME_EMAIL:-}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    networks: [proxy]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    cap_add: ["NET_BIND_SERVICE"]
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    logging: *logging
+
+networks:
+  proxy: {}
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}

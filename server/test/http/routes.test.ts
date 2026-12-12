@@ -55,7 +55,6 @@ it("serves every JSON read route with the shared shapes", async () => {
   expect(meta).toMatchObject({
     vaultName: basename(root),
     today: "2026-10-20",
-    agent: { enabled: false },
     sync: { state: "local", remote: false },
   });
 

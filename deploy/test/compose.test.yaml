@@ -1,0 +1,56 @@
+# Local rehearsal of path A with a fake OIDC provider (docs/deploy.md, "Rehearse locally"):
+#   docker compose -f compose.yaml -f deploy/test/compose.test.yaml up -d --build
+# https://brain.localhost:8443 (accept Caddy's local certificate), sign-in is automatic as `johndoe`.
+services:
+  brain-app:
+    environment:
+      # Trust Caddy's local CA, whose root certificate is in its data volume.
+      NODE_EXTRA_CA_CERTS: /ca/root.crt
+    volumes:
+      - local_ca:/ca:ro
+    # Node reads extra CAs when it starts: wait for Caddy to have created its local CA.
+    command:
+      - sh
+      - -c
+      - until [ -s /ca/root.crt ]; do sleep 1; done; exec node server/src/main.ts
+    depends_on:
+      fake-oidc: { condition: service_started }
+      caddy: { condition: service_started }
+
+  fake-oidc:
+    image: node:24-alpine
+    working_dir: /srv
+    command:
+      [
+        "sh",
+        "-c",
+        "npm install --silent --no-audit --no-fund oauth2-mock-server@9 && node fake-oidc.mjs",
+      ]
+    volumes:
+      - ./deploy/test/fake-oidc.mjs:/srv/fake-oidc.mjs:ro
+    networks: [proxy]
+
+  caddy:
+    # The app waits for Caddy's CA (it signs the provider's certificate), so Caddy starts first here and
+    # copies the CA's public certificate where the app (another user) can read it.
+    depends_on: !reset {}
+    command:
+      - sh
+      - -c
+      - >-
+        caddy run --config /etc/caddy/Caddyfile --adapter caddyfile &
+        until [ -f /data/caddy/pki/authorities/local/root.crt ]; do sleep 1; done;
+        cp /data/caddy/pki/authorities/local/root.crt /ca/root.crt; chmod 644 /ca/root.crt; wait
+    ports: !override
+      - "8443:8443"
+    volumes: !override
+      - ./deploy/test/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+      - local_ca:/ca
+    networks:
+      proxy:
+        aliases: [brain.localhost, id.localhost]
+
+volumes:
+  local_ca: {}

@@ -27,7 +27,6 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -93,53 +92,44 @@ export interface CockpitSave {
 export function useSaveCockpitFile() {
   const api = useApiClient();
   const client = useQueryClient();
-  const chains = useRef(new Map<string, Promise<unknown>>());
 
+  // Share the queue across widgets, dialogs and route remounts for this query client.
   const mutation = useMutation({
     mutationKey: cockpitWriteKey,
+    scope: { id: "cockpit-files" },
     mutationFn: async ({ path, content, baseHash }: CockpitSave) => {
-      const previous = chains.current.get(path) ?? Promise.resolve();
+      const cached = client.getQueryData<CockpitFiles>(cockpitKey);
 
-      const run = previous
-        .catch(() => {})
-        .then(async () => {
-          const files = client.getQueryData<CockpitFiles>(cockpitKey);
+      const current =
+        cached?.theme.path === path
+          ? cached.theme
+          : cached?.dashboards.find((file) => file.path === path);
 
-          const current =
-            files?.theme.path === path
-              ? files.theme
-              : files?.dashboards.find((file) => file.path === path);
+      const result = await api.post(
+        "cockpit/write",
+        {
+          path,
+          content,
+          baseHash: baseHash === undefined ? (current?.exists ? current.hash : null) : baseHash,
+        },
+        CockpitWriteResultSchema,
+      );
 
-          return api.post(
-            "cockpit/write",
-            {
-              path,
-              content,
-              baseHash: baseHash === undefined ? (current?.exists ? current.hash : null) : baseHash,
-            },
-            CockpitWriteResultSchema,
-          );
-        })
-        .then((result) => {
-          client.setQueryData<CockpitFiles>(cockpitKey, (files) => {
-            if (!files) return files;
+      client.setQueryData<CockpitFiles>(cockpitKey, (files) => {
+        if (!files) return files;
 
-            const file =
-              files.theme.path === path
-                ? files.theme
-                : files.dashboards.find((entry) => entry.path === path);
+        const file =
+          files.theme.path === path
+            ? files.theme
+            : files.dashboards.find((entry) => entry.path === path);
 
-            return file ? replaceFile(files, { ...file, hash: result.hash, exists: true }) : files;
-          });
+        return file ? replaceFile(files, { ...file, hash: result.hash, exists: true }) : files;
+      });
 
-          return result;
-        });
-
-      chains.current.set(path, run);
-
-      return run;
+      return result;
     },
-    onMutate: ({ path, content }: CockpitSave) => {
+    onMutate: async ({ path, content }: CockpitSave) => {
+      await client.cancelQueries({ queryKey: cockpitKey });
       client.setQueryData<CockpitFiles>(cockpitKey, (files) => {
         if (!files) return files;
 
@@ -162,8 +152,6 @@ export function useSaveCockpitFile() {
       } else {
         toast.error(error.message);
       }
-
-      void client.invalidateQueries({ queryKey: cockpitKey });
     },
     onSettled: () => {
       // The last save to settle catches up with anything that changed on disk meanwhile.
@@ -311,10 +299,46 @@ function luminance(hex: string): number {
   return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
 }
 
+/** WCAG contrast ratio of two `#rrggbb` colours. */
+export function contrastRatio(a: string, b: string): number {
+  const first = luminance(a);
+  const second = luminance(b);
+
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
+/** The darkest panel the accent is drawn on as text or as a fill next to text. */
+const GROUND = "#171a24";
+const INK_DARK = "#05060a";
+const INK_LIGHT = "#ffffff";
+
+/**
+ * The accent as used on screen: an accent too dark to read on the ground (a custom navy, say) is lifted in
+ * lightness, keeping its hue, until text in it reaches 4.5:1. Accents that already pass are unchanged.
+ */
+export function legibleAccent(hex: string): string {
+  if (contrastRatio(hex, GROUND) >= 4.5) return hex;
+
+  const [hue, saturation, light] = hslOf(rgbOf(hex));
+
+  for (let next = light; next <= 1; next += 0.02) {
+    const candidate = hexFromHsl(hue, saturation, next);
+
+    if (contrastRatio(candidate, GROUND) >= 4.5) return candidate;
+  }
+
+  return "#ffffff";
+}
+
+/** Text on an accent fill: whichever of near-black and white contrasts more with it. */
+export function accentInk(hex: string): string {
+  return contrastRatio(hex, INK_DARK) >= contrastRatio(hex, INK_LIGHT) ? INK_DARK : INK_LIGHT;
+}
+
 export { accentHex };
 
 export function applyTheme(theme: Theme, root: HTMLElement = document.documentElement) {
-  const accent = accentHex(theme.accent);
+  const accent = legibleAccent(accentHex(theme.accent));
   const accent2 = theme.accent2 ? accentHex(theme.accent2) : shift(accent, 48);
   const accent3 = shift(accent, -64);
   const style = root.style;
@@ -322,7 +346,7 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
   style.setProperty("--accent-color", accent);
   style.setProperty("--accent-color-2", accent2);
   style.setProperty("--accent-color-3", accent3);
-  style.setProperty("--accent-ink", luminance(accent) > 0.36 ? "#05060a" : "#ffffff");
+  style.setProperty("--accent-ink", accentInk(accent));
   style.setProperty("--glow-strength", String(theme.glow / 100));
   style.setProperty("--radius", `${theme.radius}px`);
   style.setProperty("--radius-inner", `${Math.max(0, Math.round(theme.radius * 0.64))}px`);
@@ -474,7 +498,12 @@ export function useSpotlight() {
     const move = (event: PointerEvent) => {
       last = event;
 
-      if (!frame) frame = requestAnimationFrame(update);
+      if (
+        !frame &&
+        event.pointerType !== "touch" &&
+        document.documentElement.dataset.spotlight === "true"
+      )
+        frame = requestAnimationFrame(update);
     };
 
     window.addEventListener("pointermove", move, { passive: true });

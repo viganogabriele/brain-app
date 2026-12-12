@@ -1,3 +1,4 @@
+import { isPhoneShell } from "../../lib/viewport.ts";
 import "./item-page.css";
 
 import {
@@ -10,7 +11,7 @@ import {
   type LinkedItem,
 } from "@brain/shared";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useNavigate } from "@tanstack/react-router";
+import { Link } from "@tanstack/react-router";
 import {
   ArrowLeft,
   ArrowLeftRight,
@@ -19,7 +20,6 @@ import {
   FileQuestion,
   FolderGit2,
   Lock,
-  MessageSquare,
   MoreHorizontal,
   TriangleAlert,
   Waypoints,
@@ -30,7 +30,6 @@ import { toast } from "sonner";
 import { collectionDotClass } from "../../lib/collections.ts";
 import { itemLinkResolver } from "../../lib/item-links.ts";
 import { ApiRequestError, itemApiPath } from "../../lib/api.ts";
-import { useChatDock } from "../../lib/chat-dock.tsx";
 import { relativeAge } from "../../lib/format.ts";
 import { usePrivateMode } from "../../lib/private-mode.tsx";
 import { queryKeys, useApiClient, useItem, useMeta } from "../../lib/queries.ts";
@@ -165,7 +164,7 @@ function MissingItem({
         <p className="break-all font-mono text-xs text-muted-foreground">{path}</p>
         {missing ? (
           <Button asChild variant="outline">
-            <Link to="/">Go to Today</Link>
+            <Link to="/">Go home</Link>
           </Button>
         ) : (
           <Button variant="outline" onClick={retry}>
@@ -180,23 +179,13 @@ function MissingItem({
 export function ItemPage({ path }: { path: string }) {
   const query = useItem(path);
   const meta = useMeta();
-  const chat = useChatDock();
-  const navigate = useNavigate();
+
   const client = useQueryClient();
   const api = useApiClient();
   const { isPrivate } = usePrivateMode();
   const [copying, setCopying] = useState(false);
   const [linkingRepository, setLinkingRepository] = useState(false);
   const item = query.data;
-
-  function ask(text: string) {
-    chat.prefill(text, [path]);
-    chat.open();
-
-    if (window.matchMedia?.("(max-width: 767px)").matches) {
-      void navigate({ to: "/chat" });
-    }
-  }
 
   if (!item)
     return (
@@ -312,44 +301,40 @@ export function ItemPage({ path }: { path: string }) {
                   Private
                 </Badge>
               )}
+              <div data-item-page-actions>
+                {collection && <EditItemDialog item={item} collection={collection} />}
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="icon" aria-label="More actions">
+                      <MoreHorizontal />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem asChild>
+                      <Link to="/graph" search={{ focus: path }}>
+                        <Waypoints aria-hidden="true" />
+                        Open in graph
+                      </Link>
+                    </DropdownMenuItem>
+                    <DropdownMenuItem disabled={copying} onSelect={() => void copyContext(item)}>
+                      <Copy aria-hidden="true" />
+                      Copy as context
+                    </DropdownMenuItem>
+                    {!hasRepository && !item.readonly && (
+                      <>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem onSelect={() => setLinkingRepository(true)}>
+                          <FolderGit2 aria-hidden="true" />
+                          Link GitHub repository
+                        </DropdownMenuItem>
+                      </>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </div>
             </div>
             <h1 data-item-page-title>{item.title}</h1>
             <Summary item={item} collection={collection} today={today} resolve={resolve} />
-            <div data-item-page-actions>
-              <Button variant="soft" onClick={() => ask("")}>
-                <MessageSquare aria-hidden="true" />
-                Ask about this
-              </Button>
-              {collection && <EditItemDialog item={item} collection={collection} />}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="outline" size="icon" aria-label="More actions">
-                    <MoreHorizontal />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start">
-                  <DropdownMenuItem asChild>
-                    <Link to="/graph" search={{ focus: path }}>
-                      <Waypoints aria-hidden="true" />
-                      Open in graph
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem disabled={copying} onSelect={() => void copyContext(item)}>
-                    <Copy aria-hidden="true" />
-                    Copy as context
-                  </DropdownMenuItem>
-                  {!hasRepository && !item.readonly && (
-                    <>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={() => setLinkingRepository(true)}>
-                        <FolderGit2 aria-hidden="true" />
-                        Link GitHub repository
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
           </header>
           {item.problems.length > 0 && (
             <section aria-label="Problems" data-item-callout>
@@ -365,15 +350,6 @@ export function ItemPage({ path }: { path: string }) {
                   {item.problems.map((problem) => (
                     <li data-item-problem key={problem.id}>
                       <span className="min-w-0 flex-1 break-words">{problem.message}</span>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                          ask(`Fix this problem in [[${item.slug}]]: ${problem.message}`)
-                        }
-                      >
-                        Fix
-                      </Button>
                     </li>
                   ))}
                 </ul>
@@ -426,10 +402,7 @@ export function ItemPage({ path }: { path: string }) {
         </div>
         <aside data-item-page-inspector>
           <section aria-label="Properties" data-item-page-properties>
-            <Disclosure
-              defaultOpen={!window.matchMedia?.("(max-width: 767px)").matches}
-              title={<>Properties</>}
-            >
+            <Disclosure defaultOpen={!isPhoneShell()} title={<>Properties</>}>
               {names.length > metricNames.length ? (
                 <PropertyRows
                   names={names.filter((name) => !metricNames.includes(name))}

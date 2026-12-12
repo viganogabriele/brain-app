@@ -65,7 +65,7 @@ export function PropertyField({
         />
         <p className="flex items-center gap-1 text-xs text-muted-foreground">
           {item.readonly && <Lock aria-hidden="true" className="size-3" />}
-          Edit through the chat
+          {item.readonly ? "Read only" : "Edit in Markdown source"}
         </p>
       </div>
     );
@@ -134,7 +134,7 @@ export function PropertyField({
           />
         </div>
       ) : (
-        <div className="group flex min-h-11 md:min-h-8 min-w-0 items-center justify-between gap-2 rounded-2xl hover:bg-muted">
+        <div className="group flex min-h-11 md:min-h-8 min-w-0 items-center justify-between gap-2 rounded-xl pl-2 hover:bg-muted focus-within:bg-muted">
           <div className="min-w-0 break-words">
             {display ?? (
               <PropertyValue
@@ -149,6 +149,7 @@ export function PropertyField({
           <button
             ref={editButtonRef}
             type="button"
+            data-property-edit
             className="inline-flex min-h-11 min-w-11 md:min-h-8 md:min-w-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring "
             aria-label={`Edit ${name}`}
             onClick={startEditing}

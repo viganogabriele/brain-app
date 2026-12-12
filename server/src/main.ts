@@ -1,27 +1,18 @@
 import { z } from "zod";
-import { registerGithubRoutes } from "./http/routes/github.ts";
-import { chatModels } from "./agent/models.ts";
 import { Server } from "node:http";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
-import type { ProviderName } from "@brain/shared";
-import { createClaudeProvider } from "./agent/claude.ts";
-import { createCodexProvider } from "./agent/codex.ts";
-import type { AgentProvider } from "./agent/provider.ts";
-import { RunManager } from "./chat/runner.ts";
-import { openStore } from "./chat/store.ts";
+import { openPreferences } from "./preferences.ts";
 import { openTaskStore } from "./tasks/store.ts";
-import { registerTaskRoutes } from "./http/routes/tasks.ts";
 import { loadConfig } from "./config.ts";
+import { ensureVaultClone } from "./sync/bootstrap.ts";
+import { createOidcProvider } from "./auth/oidc.ts";
+import { SessionStore } from "./auth/sessions.ts";
 import { EventHub, publishIndexChanges } from "./events/hub.ts";
 import { readLog } from "./git/log.ts";
 import { createApp } from "./http/app.ts";
-import { registerChatRoutes } from "./http/routes/chat.ts";
-import { registerOpsRoutes } from "./http/routes/ops.ts";
-import { registerCockpitRoutes } from "./http/routes/cockpit.ts";
-import { createCockpitService } from "./cockpit/service.ts";
-import { registerUndoRoute } from "./http/routes/undo.ts";
+import { registerAppRoutes } from "./http/routes/all.ts";
 import { VaultIndex } from "./index/vault-index.ts";
 import { watchVault } from "./index/watcher.ts";
 import { GitQueue } from "./git/queue.ts";
@@ -29,7 +20,18 @@ import { git } from "./git/run.ts";
 import { startSyncLoop, syncTick } from "./sync/loop.ts";
 
 const config = loadConfig();
-const index = await VaultIndex.open(config.vaultPath, { timezone: config.timezone });
+
+const cloned = await ensureVaultClone(
+  config.vaultPath,
+  config.vaultRepo,
+  config.gitRemote ?? "origin",
+);
+
+if (cloned !== "existing") console.info(`Vault cloned from VAULT_REPO (${cloned})`);
+
+const fixedNow = config.fixedNow;
+const now = fixedNow ? () => fixedNow : undefined;
+const index = await VaultIndex.open(config.vaultPath, { timezone: config.timezone, now });
 const hub = new EventHub();
 const unsubscribe = publishIndexChanges(index, hub);
 const watcher = watchVault(index, { onCockpit: () => hub.publish({ type: "cockpit" }) });
@@ -55,8 +57,22 @@ if (isRepository) void tick();
 
 await mkdir(config.dataPath, { recursive: true });
 
-const store = openStore(join(config.dataPath, "app.db"));
+const store = openPreferences(join(config.dataPath, "app.db"));
 const tasks = openTaskStore(join(config.dataPath, "app.db"));
+const auth = config.auth;
+
+const sessions =
+  auth.mode === "oidc"
+    ? new SessionStore(join(config.dataPath, "app.db"), {
+        secret: auth.sessionSecret,
+        idleMs: auth.sessionIdleMs,
+        absoluteMs: auth.sessionAbsoluteMs,
+      })
+    : null;
+
+const purgeSessions = sessions ? setInterval(() => sessions.purge(), 15 * 60_000) : null;
+
+purgeSessions?.unref();
 
 if (!store.getPreference("legacyTasksImported", z.boolean())) {
   for (const collection of index.collections({ includePrivate: false })) {
@@ -75,51 +91,17 @@ if (!store.getPreference("legacyTasksImported", z.boolean())) {
   store.setPreference("legacyTasksImported", z.boolean(), true);
 }
 
-const providers = new Map<ProviderName, AgentProvider>();
-
-for (const name of config.agentProviders) {
-  if (name === "claude")
-    providers.set(name, createClaudeProvider({ defaultModel: config.claudeModel }));
-  else if (name === "codex") providers.set(name, createCodexProvider({ model: config.codexModel }));
-  else console.warn(`Unknown agent provider: ${name}`);
-}
-
-const manager = new RunManager({
-  config,
-  store,
-  queue,
-  index,
-  hub,
-  providers,
-  worktreesDir: join(config.dataPath, "worktrees"),
-});
-
-await manager.start();
-
 const app = createApp({
   config,
   index,
   hub,
   sync: queue,
   readLog,
-  agentEnabled: providers.size > 0,
+  now,
+  oidc:
+    auth.mode === "oidc" && sessions ? { sessions, provider: createOidcProvider(auth) } : undefined,
   register(routes) {
-    registerTaskRoutes(routes, tasks, hub);
-    registerGithubRoutes(routes, index);
-    routes.get("/api/chat/models", async (context) => context.json(await chatModels(config)));
-    registerChatRoutes(routes, { manager, store });
-    registerUndoRoute(routes, { manager });
-    registerOpsRoutes(routes, { root: config.vaultPath, index, queue });
-    registerCockpitRoutes(
-      routes,
-      createCockpitService({
-        root: config.vaultPath,
-        index,
-        queue,
-        timezone: config.timezone,
-        changed: () => hub.publish({ type: "cockpit" }),
-      }),
-    );
+    registerAppRoutes(routes, { config, index, hub, queue, tasks, isRepository });
   },
 });
 
@@ -145,10 +127,13 @@ async function close() {
   unsubscribe();
   stopSync();
   stopStatus();
-  await manager.close();
+
   await queue.run("shutdown", async () => {});
   await watcher.close();
   tasks.close();
+
+  if (purgeSessions) clearInterval(purgeSessions);
+  sessions?.close();
   store.close();
   index.close();
   clearTimeout(deadline);

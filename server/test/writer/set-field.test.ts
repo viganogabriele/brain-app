@@ -116,7 +116,7 @@ describe("setField", () => {
 
     expect(setField(content, "nutrition", 1)).toEqual({
       ok: false,
-      refusal: { code: "readonly", message: "Nested values are edited through the chat" },
+      refusal: { code: "readonly", message: "Edit nested values in Markdown source" },
     });
   });
 

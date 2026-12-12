@@ -63,17 +63,6 @@ const TEMPLATES: Template[] = [
       "## Look back",
       widget("stale", { limit: 5 }, { size: "l", height: 2 }),
       widget("resurface", { count: 4 }, { size: "l", height: 2 }),
-      widget(
-        "ask",
-        {
-          prompts: [
-            "Write my weekly review from this week's changes",
-            "What did I neglect this week?",
-            "What should next week's priorities be?",
-          ],
-        },
-        { size: "full" },
-      ),
     ],
   },
 ];

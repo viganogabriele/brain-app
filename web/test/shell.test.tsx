@@ -4,7 +4,6 @@ import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/rea
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { ChatDockProvider, useChatDock } from "../src/lib/chat-dock.tsx";
 import { ApiProvider, queryKeys } from "../src/lib/queries.ts";
 import { routeTree } from "../src/routeTree.gen.ts";
 import { FakeEventSource, mediaAt, metaFixture, TestResizeObserver } from "./fixtures.ts";
@@ -67,7 +66,7 @@ function setup(
 describe("application shell", () => {
   it("renders metadata navigation in order with counts and an active entry", async () => {
     setup();
-    await screen.findByRole("link", { name: "Books 4" });
+    await screen.findByRole("link", { name: /^Books\W*4$/ });
     const nav = await screen.findByRole("navigation", { name: "Main navigation" });
     const links = within(nav).getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual([
@@ -75,19 +74,21 @@ describe("application shell", () => {
       "Tasks",
       "Today",
       "Graph",
-      "Books4",
-      "Recipes3",
-      "Notes6",
+      "Books, 4",
+      "Recipes, 3",
+      "Notes, 6",
     ]);
     expect(links[0]?.getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: /Customize/ }).getAttribute("href")).toBe("/customize");
-    expect(within(nav).getByRole("link", { name: "Books 4" }).getAttribute("href")).toBe(
-      "/c/books",
-    );
     expect(
-      screen.getByRole("link", { name: "Problems 2" }).querySelector('[data-slot="badge"]')
+      within(nav)
+        .getByRole("link", { name: /^Books\W*4$/ })
+        .getAttribute("href"),
+    ).toBe("/c/books");
+    expect(
+      screen.getByRole("link", { name: /^Problems\W*2$/ }).querySelector('[data-slot="badge"]')
         ?.textContent,
-    ).toBe("2");
+    ).toBe(", 2");
   });
 
   it("changes the meta query key and fetch URL when Show private is toggled", async () => {
@@ -115,15 +116,15 @@ describe("application shell", () => {
     const toggle = await screen.findByRole("switch", { name: "Show private files" });
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(toggle);
-    await screen.findByRole("link", { name: "Notes 9" });
+    await screen.findByRole("link", { name: /^Notes\W*9$/ });
     expect(fetchSpy.mock.calls.some(([input]) => input === "/api/meta?private=1")).toBe(true);
     expect(client.getQueryData(queryKeys.meta(true))).toMatchObject({ notesCount: 9 });
     expect(client.getQueryData(queryKeys.meta(false))).toMatchObject({ notesCount: 6 });
     fireEvent.click(toggle);
-    await screen.findByRole("link", { name: "Notes 6" });
+    await screen.findByRole("link", { name: /^Notes\W*6$/ });
     // Back to the public view: served from the cache, which SSE invalidates when the vault changes.
     expect(fetchSpy.mock.calls.filter(([input]) => input === "/api/meta")).toHaveLength(1);
-    expect(screen.queryByRole("link", { name: "Notes 9" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Notes\W*9$/ })).toBeNull();
   });
 
   it("lists conflict files below the header", async () => {
@@ -140,26 +141,7 @@ describe("application shell", () => {
     const banner = await screen.findByRole("alert");
     expect(banner.textContent).toContain("notes/garden-plan.md");
     expect(banner.textContent).toContain("recipes/sourdough.md");
-    expect(
-      screen.getAllByRole("status").some((element) => element.textContent === "conflict"),
-    ).toBe(true);
-  });
-
-  it("toggles the chat pane with both keyboard modifiers and restores main after expansion", async () => {
-    setup();
-    await screen.findByRole("navigation", { name: "Main navigation" });
-    expect(screen.queryByRole("complementary", { name: "Chat pane" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Toggle chat pane" }));
-    await screen.findByRole("complementary", { name: "Chat pane" });
-    fireEvent.keyDown(window, { key: "j", metaKey: true });
-    expect(screen.queryByRole("complementary", { name: "Chat pane" })).toBeNull();
-    expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
-    fireEvent.keyDown(window, { key: "j", ctrlKey: true });
-    expect(screen.getByRole("complementary", { name: "Chat pane" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Expand chat pane" }));
-    expect(screen.queryByRole("heading", { name: "Home" })).toBeNull();
-    fireEvent.keyDown(window, { key: "j", metaKey: true });
-    expect(screen.getByRole("heading", { name: "Home" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Sync conflict" })).toBeTruthy();
   });
 
   it("opens search with the shortcut and search button and closes with Escape", async () => {
@@ -205,11 +187,11 @@ describe("application shell", () => {
       "Home",
       "Tasks",
       "Today",
-      "Books4",
-      "Recipes3",
-      "Notes6",
+      "Books, 4",
+      "Recipes, 3",
+      "Notes, 6",
       "Graph",
-      "Problems2",
+      "Problems, 2",
       "Customize",
     ]);
     expect(screen.queryByRole("navigation", { name: "Main navigation" })).toBeNull();
@@ -219,7 +201,7 @@ describe("application shell", () => {
       within(tabs)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Home", "Chat", "Tasks", "Browse"]);
+    ).toEqual(["Home", "Tasks", "Browse"]);
     expect(within(tabs).getByRole("link", { name: "Browse" }).getAttribute("aria-current")).toBe(
       "page",
     );
@@ -229,18 +211,6 @@ describe("application shell", () => {
         screen.getByRole("switch", { name: "Show private files" }).getAttribute("aria-checked"),
       ).toBe("true"),
     );
-    fireEvent.click(within(tabs).getByRole("link", { name: "Chat" }));
-    await screen.findByRole("textbox", { name: "Draft" });
-    expect(screen.queryByRole("complementary", { name: "Chat pane" })).toBeNull();
-  });
-
-  it("starts with chat collapsed on a tablet", async () => {
-    vi.stubGlobal("matchMedia", mediaAt(900));
-    setup();
-    await screen.findByRole("link", { name: "Books 4" });
-    expect(screen.queryByRole("complementary", { name: "Chat pane" })).toBeNull();
-    fireEvent.keyDown(window, { key: "j", metaKey: true });
-    expect(screen.getByRole("complementary", { name: "Chat pane" })).toBeTruthy();
   });
 
   it("returns from a phone item to the previous screen", async () => {
@@ -259,9 +229,7 @@ describe("application shell", () => {
   });
 
   it("makes every placeholder reachable, preserving collection and item params", async () => {
-    const { router } = setup("/chat");
-    await screen.findByRole("textbox", { name: "Draft" });
-    expect(screen.queryByRole("complementary", { name: "Chat pane" })).toBeNull();
+    const { router } = setup("/");
 
     for (const name of ["Notes", "Graph", "Problems"]) {
       await act(async () => {
@@ -296,67 +264,24 @@ describe("application shell", () => {
     );
 
     setup("/", fetcher);
-    await screen.findByRole("status", { name: "Loading navigation" });
+    await screen.findByRole("status", { name: "Loading dashboard" });
+    // The sidebar shows rows the size of the entries to come, not a bare "Collections" heading.
+    expect(document.querySelector("[data-nav-placeholder]")).not.toBeNull();
     await act(async () => {
       finish?.(
         Response.json({ error: { code: "internal", message: "Try again" } }, { status: 500 }),
       );
     });
-    await screen.findByRole("alert");
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByText("The server could not answer");
+    fireEvent.click(screen.getByRole("button", { name: "Retry now" }));
     await act(async () => {
       finish?.(Response.json(metaFixture));
     });
-    await screen.findByRole("link", { name: "Books 4" });
+    await screen.findByRole("link", { name: /^Books\W*4$/ });
     const metaCalls = fetcher.mock.calls.filter(([url]) => url === "/api/meta");
 
     expect(metaCalls).toHaveLength(2);
   });
-});
-
-function PrefillEntry() {
-  const chat = useChatDock();
-
-  return (
-    <>
-      <button
-        type="button"
-        onClick={() =>
-          chat.prefill("Ask about [[the-quiet-garden]]", ["reading/books/the-quiet-garden.md"])
-        }
-      >
-        Ask about this
-      </button>
-      <button type="button" onClick={() => chat.setAttachments([])}>
-        Clear attachments
-      </button>
-      <textarea aria-label="Draft" readOnly value={chat.draft} />
-      {chat.attachments.length > 0 && (
-        <ul aria-label="Attachments">
-          {chat.attachments.map((path) => (
-            <li key={path}>{path}</li>
-          ))}
-        </ul>
-      )}
-    </>
-  );
-}
-
-it("prefills the chat dock with a draft and attachments without sending", () => {
-  const onPrefill = vi.fn();
-  render(
-    <ChatDockProvider onPrefill={onPrefill}>
-      <PrefillEntry />
-    </ChatDockProvider>,
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Ask about this" }));
-  expect(screen.getByDisplayValue("Ask about [[the-quiet-garden]]")).toBeTruthy();
-  expect(screen.getByRole("list", { name: "Attachments" }).textContent).toBe(
-    "reading/books/the-quiet-garden.md",
-  );
-  expect(onPrefill).toHaveBeenCalledTimes(1);
-  fireEvent.click(screen.getByRole("button", { name: "Clear attachments" }));
-  expect(screen.queryByRole("list", { name: "Attachments" })).toBeNull();
 });
 
 const detail = (path: string, collection: string | null) =>
