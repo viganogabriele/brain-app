@@ -1,6 +1,4 @@
 import { z } from "zod";
-import { registerGithubRoutes } from "./http/routes/github.ts";
-import { chatModels } from "./agent/models.ts";
 import { Server } from "node:http";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -12,16 +10,13 @@ import type { AgentProvider } from "./agent/provider.ts";
 import { RunManager } from "./chat/runner.ts";
 import { openStore } from "./chat/store.ts";
 import { openTaskStore } from "./tasks/store.ts";
-import { registerTaskRoutes } from "./http/routes/tasks.ts";
 import { loadConfig } from "./config.ts";
+import { createOidcProvider } from "./auth/oidc.ts";
+import { SessionStore } from "./auth/sessions.ts";
 import { EventHub, publishIndexChanges } from "./events/hub.ts";
 import { readLog } from "./git/log.ts";
 import { createApp } from "./http/app.ts";
-import { registerChatRoutes } from "./http/routes/chat.ts";
-import { registerOpsRoutes } from "./http/routes/ops.ts";
-import { registerCockpitRoutes } from "./http/routes/cockpit.ts";
-import { createCockpitService } from "./cockpit/service.ts";
-import { registerUndoRoute } from "./http/routes/undo.ts";
+import { registerAppRoutes } from "./http/routes/all.ts";
 import { VaultIndex } from "./index/vault-index.ts";
 import { watchVault } from "./index/watcher.ts";
 import { GitQueue } from "./git/queue.ts";
@@ -57,6 +52,20 @@ await mkdir(config.dataPath, { recursive: true });
 
 const store = openStore(join(config.dataPath, "app.db"));
 const tasks = openTaskStore(join(config.dataPath, "app.db"));
+const auth = config.auth;
+
+const sessions =
+  auth.mode === "oidc"
+    ? new SessionStore(join(config.dataPath, "app.db"), {
+        secret: auth.sessionSecret,
+        idleMs: auth.sessionIdleMs,
+        absoluteMs: auth.sessionAbsoluteMs,
+      })
+    : null;
+
+const purgeSessions = sessions ? setInterval(() => sessions.purge(), 15 * 60_000) : null;
+
+purgeSessions?.unref();
 
 if (!store.getPreference("legacyTasksImported", z.boolean())) {
   for (const collection of index.collections({ includePrivate: false })) {
@@ -103,23 +112,10 @@ const app = createApp({
   sync: queue,
   readLog,
   agentEnabled: providers.size > 0,
+  oidc:
+    auth.mode === "oidc" && sessions ? { sessions, provider: createOidcProvider(auth) } : undefined,
   register(routes) {
-    registerTaskRoutes(routes, tasks, hub);
-    registerGithubRoutes(routes, index);
-    routes.get("/api/chat/models", async (context) => context.json(await chatModels(config)));
-    registerChatRoutes(routes, { manager, store });
-    registerUndoRoute(routes, { manager });
-    registerOpsRoutes(routes, { root: config.vaultPath, index, queue });
-    registerCockpitRoutes(
-      routes,
-      createCockpitService({
-        root: config.vaultPath,
-        index,
-        queue,
-        timezone: config.timezone,
-        changed: () => hub.publish({ type: "cockpit" }),
-      }),
-    );
+    registerAppRoutes(routes, { config, index, hub, queue, tasks, store, manager, isRepository });
   },
 });
 
@@ -149,6 +145,9 @@ async function close() {
   await queue.run("shutdown", async () => {});
   await watcher.close();
   tasks.close();
+
+  if (purgeSessions) clearInterval(purgeSessions);
+  sessions?.close();
   store.close();
   index.close();
   clearTimeout(deadline);

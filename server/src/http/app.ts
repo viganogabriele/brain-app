@@ -1,8 +1,9 @@
-import { basename, isAbsolute, resolve } from "node:path";
+import { readFileSync } from "node:fs";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { bodyLimit } from "hono/body-limit";
-import { secureHeaders } from "hono/secure-headers";
-import { Hono } from "hono";
+import { NONCE, secureHeaders } from "hono/secure-headers";
+import { Hono, type Context } from "hono";
 import {
   AgendaQuerySchema,
   ChangesQuerySchema,
@@ -15,7 +16,9 @@ import type { VaultIndex } from "../index/vault-index.ts";
 import type { EventHub } from "../events/hub.ts";
 import type { readLog } from "../git/log.ts";
 import type { SyncStatusSource } from "../sync/status.ts";
-import { access } from "./access.ts";
+import { access, isLoopback } from "./access.ts";
+import { connectionAddress } from "./client-ip.ts";
+import { registerOidcAuth, sessionFor, type OidcAuthDeps } from "../auth/routes.ts";
 import { apiError } from "./errors.ts";
 import { health } from "./routes/health.ts";
 import { changes } from "./routes/changes.ts";
@@ -31,6 +34,20 @@ export interface AppDeps {
   agentEnabled?: boolean;
   /** Registers further `/api` routes (chat, operations) before the catch-all. */
   register?: (app: Hono) => void;
+  /** Required with AUTH_MODE=oidc: the session store and the provider client. */
+  oidc?: Omit<OidcAuthDeps, "config" | "trustProxy">;
+}
+
+const LOOPBACK_NAMES = ["localhost", "127.0.0.1", "[::1]"];
+
+/**
+ * The SPA's index.html with a fresh CSP nonce on its inline boot style and in a meta tag the app reads
+ * (libraries that add `<style>` elements at runtime get it too), so `style-src` needs no 'unsafe-inline'.
+ */
+function indexWithNonce(template: string, nonce: string): string {
+  return template
+    .replaceAll("<style>", `<style nonce="${nonce}">`)
+    .replace("<head>", `<head>\n    <meta name="csp-nonce" content="${nonce}" />`);
 }
 
 function itemPath(raw: string): string | null {
@@ -58,53 +75,82 @@ export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
   const { index, config } = deps;
   app.onError((_, c) => c.json(apiError("internal", "Internal server error"), 500));
+  const publicUrl = config.publicUrl;
+  const auth = config.auth;
+  const providerOrigin = auth.mode === "oidc" ? auth.issuer.origin : null;
+
   app.use(
     "*",
     secureHeaders({
       contentSecurityPolicy: {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
-        imgSrc: ["'self'", "data:"],
+        styleSrc: ["'self'", NONCE],
+        imgSrc: ["'self'", "data:", ...(providerOrigin ? [providerOrigin] : [])],
+        fontSrc: ["'self'"],
         connectSrc: ["'self'"],
+        workerSrc: ["'self'", "blob:"],
+        manifestSrc: ["'self'"],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         frameAncestors: ["'none'"],
-        formAction: ["'self'"],
+        formAction: ["'self'", ...(providerOrigin ? [providerOrigin] : [])],
+      },
+      // HSTS only where the app is known to be served over HTTPS (never on localhost or a tailnet IP).
+      strictTransportSecurity: publicUrl?.protocol === "https:" ? "max-age=31536000" : false,
+      referrerPolicy: "no-referrer",
+      crossOriginOpenerPolicy: "same-origin",
+      crossOriginResourcePolicy: "same-origin",
+      permissionsPolicy: {
+        camera: [],
+        geolocation: [],
+        microphone: ["self"],
+        payment: [],
+        usb: [],
+        serial: [],
+        bluetooth: [],
       },
     }),
   );
-  app.use("*", access(config.allowedUser));
-  app.use("*", async (c, next) => {
-    if (
-      !config.allowedUser &&
-      !["localhost", "127.0.0.1", "[::1]"].includes(new URL(c.req.url).hostname)
-    )
-      return c.json(apiError("bad-request", "Untrusted Host"), 403);
-    await next();
 
-    return c.res;
-  });
-  app.use(
-    "/api/*",
-    bodyLimit({
-      maxSize: 2 * 1024 * 1024,
-      onError: (c) => c.json(apiError("bad-request", "Request body too large"), 413),
-    }),
-  );
-  app.use("/api/*", async (c, next) => {
+  // Host check: requests must name this app, not whatever hostname happens to point at the server
+  // (DNS rebinding). Tailscale Serve already guarantees it in tailscale mode.
+  if (auth.mode !== "tailscale")
+    app.use("*", async (c, next) => {
+      const host = new URL(c.req.url).host;
+      const hostname = new URL(c.req.url).hostname;
+
+      const healthcheck =
+        c.req.method === "GET" && c.req.path === "/api/health" && isLoopback(connectionAddress(c));
+
+      const allowed =
+        auth.mode === "oidc"
+          ? host === publicUrl?.host || healthcheck
+          : LOOPBACK_NAMES.includes(hostname) || host === publicUrl?.host;
+
+      if (!allowed) return c.json(apiError("bad-request", "Untrusted Host"), 403);
+      await next();
+
+      return c.res;
+    });
+
+  // Cross-site request forgery: a state-changing request must come from this app's own pages, on top of
+  // SameSite cookies. With a known public URL, its origin is the only one accepted.
+  app.use("*", async (c, next) => {
     if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
       const origin = c.req.header("Origin");
       const site = c.req.header("Sec-Fetch-Site");
-      const expected = new URL(c.req.url);
+      const expected = publicUrl ? new URL(publicUrl) : new URL(c.req.url);
 
-      if (config.allowedUser && c.req.header("X-Forwarded-Proto") === "https")
+      if (!publicUrl && config.trustProxy && c.req.header("X-Forwarded-Proto") === "https")
         expected.protocol = "https:";
 
-      if (
-        (origin && origin !== expected.origin) ||
-        (site && !["same-origin", "none"].includes(site))
-      )
+      const sameSite = site === undefined || ["same-origin", "none"].includes(site);
+      const sameOrigin = origin === undefined ? sameSite : origin === expected.origin;
+      // With sign-in, a request that proves nothing about where it came from is refused too.
+      const proven = auth.mode !== "oidc" || origin !== undefined || site === "same-origin";
+
+      if (!sameOrigin || !sameSite || !proven)
         return c.json(apiError("bad-request", "Cross-origin request refused"), 403);
     }
 
@@ -112,6 +158,21 @@ export function createApp(deps: AppDeps): Hono {
 
     return c.res;
   });
+
+  if (auth.mode === "tailscale") app.use("*", access(auth.allowedUser));
+
+  if (auth.mode === "oidc") {
+    if (!deps.oidc) throw new Error("AUTH_MODE=oidc needs a session store and a provider");
+    registerOidcAuth(app, { ...deps.oidc, config: auth, trustProxy: config.trustProxy });
+  }
+
+  app.use(
+    "/api/*",
+    bodyLimit({
+      maxSize: 2 * 1024 * 1024,
+      onError: (c) => c.json(apiError("bad-request", "Request body too large"), 413),
+    }),
+  );
   app.get(
     "/api/health",
     health(() => index.version),
@@ -122,6 +183,21 @@ export function createApp(deps: AppDeps): Hono {
     await next();
 
     return c.res;
+  });
+  app.get("/api/session", (c) => {
+    const session = auth.mode === "oidc" && deps.oidc ? sessionFor(c, deps.oidc.sessions) : null;
+
+    c.header("Cache-Control", "no-store");
+
+    return c.json({
+      mode: auth.mode,
+      user: session
+        ? { name: session.user.name, email: session.user.email, picture: session.user.picture }
+        : null,
+      expiresAt: session
+        ? new Date(Math.min(session.expiresAt, session.idleExpiresAt)).toISOString()
+        : null,
+    });
   });
   app.get("/api/meta", (c) => {
     const v = { includePrivate: c.req.query("private") === "1" };
@@ -210,8 +286,26 @@ export function createApp(deps: AppDeps): Hono {
 
   if (config.webDist) {
     const root = resolve(config.webDist);
+    const template = readFileSync(join(root, "index.html"), "utf8");
+
+    const shell = (c: Context) => {
+      c.header("Cache-Control", "no-store");
+
+      return c.html(indexWithNonce(template, c.get("secureHeadersNonce") ?? ""));
+    };
+
+    app.get("/", shell);
+    app.get("/index.html", shell);
+    app.use("/assets/*", async (c, next) => {
+      await next();
+
+      // Hashed file names: safe to keep for a year, in this browser only (they sit behind sign-in).
+      if (c.res.ok) c.header("Cache-Control", "private, max-age=31536000, immutable");
+
+      return c.res;
+    });
     app.get("*", serveStatic({ root }));
-    app.get("*", serveStatic({ path: `${root}/index.html` }));
+    app.get("*", shell);
   }
 
   app.notFound((c) => c.json(apiError("not-found", "Route not found"), 404));

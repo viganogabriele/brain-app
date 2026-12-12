@@ -138,6 +138,12 @@ export const ApiErrorCodeSchema = z.enum([
   "sync-blocked",
   /** 401: `Tailscale-User-Login` differs from ALLOWED_USER. */
   "forbidden-user",
+  /** 401: no session (AUTH_MODE=oidc); the app signs in again. */
+  "unauthenticated",
+  /** 401: the session ended (idle or past its lifetime); the app signs in again. */
+  "session-expired",
+  /** 429: too many requests from one address. */
+  "rate-limited",
   "internal",
 ]);
 
@@ -148,6 +154,21 @@ export const ApiErrorSchema = z.object({
 });
 
 export type ApiError = z.infer<typeof ApiErrorSchema>;
+
+/** `GET /api/session`: who is signed in (AUTH_MODE=oidc), from ID token claims; never a token. */
+export const SessionInfoSchema = z.object({
+  mode: z.enum(["oidc", "tailscale", "none"]),
+  user: z
+    .object({
+      name: z.string().nullable(),
+      email: z.string().nullable(),
+      picture: z.string().nullable(),
+    })
+    .nullable(),
+  expiresAt: z.string().nullable(),
+});
+
+export type SessionInfo = z.infer<typeof SessionInfoSchema>;
 
 export const CreateThreadRequestSchema = z.object({ title: z.string().optional() });
 

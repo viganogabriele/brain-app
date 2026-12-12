@@ -77,7 +77,9 @@ it("refuses cross-origin writes for JSON and simple bodies and sends security he
 });
 
 it("requires authentication for a non-loopback bind", () => {
-  expect(() => loadConfig({ VAULT_PATH: "/tmp", HOST: "0.0.0.0" })).toThrow("ALLOWED_USER");
+  expect(() => loadConfig({ VAULT_PATH: "/tmp", HOST: "0.0.0.0" })).toThrow(
+    "not a loopback address",
+  );
   expect(
     loadConfig({ VAULT_PATH: "/tmp", HOST: "0.0.0.0", ALLOWED_USER: "user@example.test" }).host,
   ).toBe("0.0.0.0");

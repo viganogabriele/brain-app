@@ -1,0 +1,30 @@
+/** A fixed-window counter per key (a client address): enough to stop sign-in floods from one source. */
+export class RateLimiter {
+  readonly #limit: number;
+  readonly #windowMs: number;
+  readonly #now: () => number;
+  readonly #hits = new Map<string, { start: number; count: number }>();
+
+  constructor(limit: number, windowMs: number, now: () => number = Date.now) {
+    this.#limit = limit;
+    this.#windowMs = windowMs;
+    this.#now = now;
+  }
+
+  /** Counts one request; false when the key is over its limit for the current window. */
+  take(key: string): boolean {
+    const now = this.#now();
+    const entry = this.#hits.get(key);
+
+    if (!entry || now - entry.start >= this.#windowMs) {
+      if (this.#hits.size > 10_000) this.#hits.clear();
+      this.#hits.set(key, { start: now, count: 1 });
+
+      return true;
+    }
+
+    entry.count += 1;
+
+    return entry.count <= this.#limit;
+  }
+}

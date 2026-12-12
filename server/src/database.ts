@@ -81,6 +81,26 @@ const MIGRATIONS: Array<(db: Database.Database) => void> = [
     if (!columns.some((column) => column.name === "listId"))
       db.exec("ALTER TABLE app_tasks ADD COLUMN listId TEXT REFERENCES task_lists(id)");
   },
+  (db) => {
+    // OIDC sign-in: sessions are stored by a keyed hash of their id, so a copy of app.db cannot be
+    // replayed as cookies; login_flows hold one pending authorization request each.
+    db.exec(`CREATE TABLE auth_sessions (
+    id_hash TEXT PRIMARY KEY,
+    subject TEXT NOT NULL,
+    profile TEXT NOT NULL,
+    id_token TEXT,
+    created_at INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
+  CREATE TABLE auth_login_flows (
+    state_hash TEXT PRIMARY KEY,
+    nonce TEXT NOT NULL,
+    code_verifier TEXT NOT NULL,
+    return_to TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  );`);
+  },
 ];
 
 function migrate(db: Database.Database): void {

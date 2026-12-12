@@ -1,0 +1,595 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+import { ApiErrorSchema } from "@brain/shared";
+import type { Hono } from "hono";
+import { z } from "zod";
+import { Events, OAuth2Server, type MutableToken } from "oauth2-mock-server";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
+
+import { createOidcProvider } from "../../src/auth/oidc.ts";
+import { safeReturnTo, type SecurityEvent } from "../../src/auth/routes.ts";
+import { SessionStore } from "../../src/auth/sessions.ts";
+import { RunManager } from "../../src/chat/runner.ts";
+import { openStore } from "../../src/chat/store.ts";
+import { loadConfig, type Config } from "../../src/config.ts";
+import { EventHub } from "../../src/events/hub.ts";
+import { readLog } from "../../src/git/log.ts";
+import { GitQueue } from "../../src/git/queue.ts";
+import { createApp } from "../../src/http/app.ts";
+import { registerAppRoutes } from "../../src/http/routes/all.ts";
+import { VaultIndex } from "../../src/index/vault-index.ts";
+import { openTaskStore } from "../../src/tasks/store.ts";
+import { copyExampleVault } from "../helpers/example-vault.ts";
+
+const PUBLIC = "https://brain.test";
+const SECRET = "a-session-secret-that-is-long-enough-for-tests";
+
+interface Harness {
+  app: Hono;
+  provider: OAuth2Server;
+  sessions: SessionStore;
+  events: SecurityEvent[];
+  clock: { now: number };
+  close: () => Promise<void>;
+}
+
+async function harness(authRateLimit = 1000): Promise<Harness> {
+  const provider = new OAuth2Server();
+  await provider.issuer.keys.generate("RS256");
+  await provider.start(0, "127.0.0.1");
+
+  const vault = await copyExampleVault({ git: true });
+  const data = await mkdtemp(join(tmpdir(), "brain-auth-"));
+
+  const loaded = loadConfig({
+    VAULT_PATH: vault.root,
+    DATA_PATH: data,
+    TZ: "UTC",
+    HOST: "0.0.0.0",
+    AUTH_MODE: "oidc",
+    PUBLIC_URL: PUBLIC,
+    OIDC_ISSUER_URL: "https://id.test",
+    OIDC_CLIENT_ID: "brain",
+    OIDC_CLIENT_SECRET: "client-secret",
+    OIDC_ALLOWED_SUBJECTS: "johndoe",
+    SESSION_SECRET: SECRET,
+    AGENT_PROVIDERS: "",
+  });
+
+  if (loaded.auth.mode !== "oidc") throw new Error("expected oidc");
+
+  // The fake provider speaks plain HTTP on a random port; everything else is the production code path.
+  const auth = { ...loaded.auth, issuer: new URL(provider.issuer.url ?? "") };
+  const config: Config = { ...loaded, auth };
+  const clock = { now: Date.now() };
+
+  const sessions = new SessionStore(join(data, "app.db"), {
+    secret: SECRET,
+    idleMs: auth.sessionIdleMs,
+    absoluteMs: auth.sessionAbsoluteMs,
+    now: () => clock.now,
+  });
+
+  const index = await VaultIndex.open(vault.root, {
+    timezone: "UTC",
+    checkRunner: { run: async () => [] },
+  });
+
+  const hub = new EventHub();
+  const queue = new GitQueue({ root: vault.root, author: null, remote: null });
+  const store = openStore(join(data, "app.db"));
+  const tasks = openTaskStore(join(data, "app.db"));
+
+  const manager = new RunManager({
+    config,
+    store,
+    queue,
+    index,
+    hub,
+    providers: new Map(),
+    worktreesDir: join(data, "worktrees"),
+  });
+
+  const events: SecurityEvent[] = [];
+
+  const app = createApp({
+    config,
+    index,
+    hub,
+    sync: queue,
+    readLog,
+    oidc: {
+      sessions,
+      provider: createOidcProvider(auth, { allowHttp: true }),
+      log: (event) => events.push(event),
+      authRateLimit,
+    },
+    register(routes) {
+      registerAppRoutes(routes, {
+        config,
+        index,
+        hub,
+        queue,
+        tasks,
+        store,
+        manager,
+        isRepository: true,
+      });
+    },
+  });
+
+  return {
+    app,
+    provider,
+    sessions,
+    events,
+    clock,
+    async close() {
+      await provider.stop();
+      sessions.close();
+      tasks.close();
+      store.close();
+      index.close();
+      await vault.cleanup();
+      await rm(data, { recursive: true, force: true });
+    },
+  };
+}
+
+function cookieFrom(response: Response, name: string): string | null {
+  for (const header of response.headers.getSetCookie()) {
+    const [pair] = header.split(";");
+
+    if (pair?.startsWith(`${name}=`)) return pair.slice(name.length + 1) || null;
+  }
+
+  return null;
+}
+
+/** Runs the whole browser dance; `tamper` may change the provider's redirect before it comes back. */
+async function signIn(
+  h: Harness,
+  returnTo = "/c/books",
+  tamper: (callback: URL) => void = () => {},
+): Promise<{ response: Response; session: string | null }> {
+  const login = await h.app.request(
+    `${PUBLIC}/auth/login?returnTo=${encodeURIComponent(returnTo)}`,
+  );
+
+  expect(login.status).toBe(302);
+
+  const flow = cookieFrom(login, "__Host-brain-login");
+  const authorize = new URL(login.headers.get("Location") ?? "");
+
+  expect(authorize.searchParams.get("code_challenge_method")).toBe("S256");
+  expect(authorize.searchParams.get("state")).toBeTruthy();
+  expect(authorize.searchParams.get("nonce")).toBeTruthy();
+  expect(authorize.searchParams.get("redirect_uri")).toBe(`${PUBLIC}/auth/callback`);
+
+  const consent = await fetch(authorize, { redirect: "manual" });
+  const callback = new URL(consent.headers.get("Location") ?? "");
+  tamper(callback);
+
+  const response = await h.app.request(`${PUBLIC}${callback.pathname}${callback.search}`, {
+    headers: { Cookie: `__Host-brain-login=${flow ?? ""}` },
+  });
+
+  return { response, session: cookieFrom(response, "__Host-brain-session") };
+}
+
+/** Changes every token the provider signs while `run` executes (access and ID token alike). */
+async function withClaims<T>(
+  h: Harness,
+  change: (payload: MutableToken["payload"]) => void,
+  run: () => Promise<T>,
+): Promise<T> {
+  const listener = (token: MutableToken) => change(token.payload);
+  h.provider.service.on(Events.BeforeTokenSigning, listener);
+
+  try {
+    return await run();
+  } finally {
+    h.provider.service.off(Events.BeforeTokenSigning, listener);
+  }
+}
+
+function withSession(session: string, init: RequestInit = {}): RequestInit {
+  const headers = new Headers(init.headers);
+  headers.set("Cookie", `__Host-brain-session=${session}`);
+
+  return { ...init, headers };
+}
+
+describe("OIDC sign-in", () => {
+  let h: Harness;
+
+  beforeAll(async () => {
+    h = await harness();
+  });
+
+  afterAll(async () => {
+    await h.close();
+  });
+
+  it("signs in with PKCE, state and nonce, sets a __Host- cookie and returns to the page", async () => {
+    const { response, session } = await signIn(h);
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("Location")).toBe("/c/books");
+    expect(session).toBeTruthy();
+
+    const header = response.headers
+      .getSetCookie()
+      .find((value) => value.startsWith("__Host-brain-session="));
+
+    expect(header).toMatch(/HttpOnly/i);
+    expect(header).toMatch(/Secure/i);
+    expect(header).toMatch(/SameSite=Lax/i);
+    expect(header).toMatch(/Path=\//);
+    expect(h.events.at(-1)).toMatchObject({ event: "login", sub: "johndoe" });
+    expect(JSON.stringify(h.events)).not.toMatch(/eyJ/);
+
+    const meta = await h.app.request(`${PUBLIC}/api/meta`, withSession(session ?? ""));
+    expect(meta.status).toBe(200);
+
+    const me = await h.app.request(`${PUBLIC}/api/session`, withSession(session ?? ""));
+    const body = await me.text();
+    expect(JSON.parse(body)).toMatchObject({ mode: "oidc", user: { name: null } });
+    expect(body).not.toMatch(/eyJ|client-secret|session-secret/);
+  });
+
+  it("refuses an account outside the allowlist even though the provider signed it in", async () => {
+    const { response, session } = await withClaims(
+      h,
+      (payload) => {
+        payload.sub = "mallory";
+      },
+      () => signIn(h),
+    );
+
+    expect(response.status).toBe(403);
+    expect(await response.text()).toContain("Access denied");
+    expect(session).toBeNull();
+    expect(h.events.at(-1)).toMatchObject({ event: "login-denied", sub: "mallory" });
+  });
+
+  it("refuses a wrong state", async () => {
+    const { response, session } = await signIn(h, "/", (callback) =>
+      callback.searchParams.set("state", "forged"),
+    );
+
+    expect(response.status).toBe(400);
+    expect(session).toBeNull();
+  });
+
+  it("refuses a wrong nonce", async () => {
+    const { response, session } = await withClaims(
+      h,
+      (payload) => {
+        payload.nonce = "replayed";
+      },
+      () => signIn(h),
+    );
+
+    expect(response.status).toBe(400);
+    expect(session).toBeNull();
+    expect(h.events.at(-1)).toMatchObject({ event: "login-failed" });
+  });
+
+  it("refuses an expired ID token", async () => {
+    const now = Math.floor(Date.now() / 1000);
+
+    const { session } = await withClaims(
+      h,
+      (payload) => {
+        payload.iat = now - 7200;
+        payload.exp = now - 3600;
+      },
+      () => signIn(h),
+    );
+
+    expect(session).toBeNull();
+  });
+
+  it("refuses an ID token whose signature does not match its content", async () => {
+    // Same header and signature, different payload: what a forged or tampered token looks like.
+    h.provider.service.once(Events.BeforeResponse, (response) => {
+      const body = z.object({ id_token: z.string() }).passthrough().safeParse(response.body);
+
+      if (!body.success) return;
+
+      const [header, payload, signature] = body.data.id_token.split(".");
+
+      const claims = z
+        .record(z.string(), z.unknown())
+        .parse(JSON.parse(Buffer.from(payload ?? "", "base64url").toString()));
+
+      const forged = Buffer.from(JSON.stringify({ ...claims, name: "Forged" })).toString(
+        "base64url",
+      );
+
+      response.body = { ...body.data, id_token: `${header}.${forged}.${signature}` };
+    });
+
+    const { response, session } = await signIn(h);
+
+    expect(session).toBeNull();
+    expect(response.status).toBe(400);
+  });
+
+  it("follows a key rotation at the provider (the JWKS is fetched again for a new key id)", async () => {
+    await h.provider.issuer.keys.generate("RS256");
+    // A JWKS fetched less than 30 seconds ago is not fetched again (a guard against floods of unknown
+    // key ids); a real rotation happens long after the last fetch.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() + 60_000);
+
+    try {
+      // The fake provider signs with its keys in turn: one of these uses the key the app never saw.
+      expect((await signIn(h)).session).toBeTruthy();
+      expect((await signIn(h)).session).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("refuses a token for another audience or issuer", async () => {
+    const audience = await withClaims(
+      h,
+      (payload) => {
+        payload.aud = "someone-else";
+      },
+      () => signIn(h),
+    );
+
+    expect(audience.session).toBeNull();
+
+    const issuer = await withClaims(
+      h,
+      (payload) => {
+        payload.iss = "https://evil.test";
+      },
+      () => signIn(h),
+    );
+
+    expect(issuer.session).toBeNull();
+  });
+
+  it("never redirects off-site after sign-in", async () => {
+    for (const raw of [
+      "//evil.test",
+      "https://evil.test/x",
+      "/\\evil.test",
+      "/auth/logout",
+      "javascript:alert(1)",
+    ])
+      expect(safeReturnTo(raw)).toBe("/");
+    expect(safeReturnTo("/items/notes/a.md?x=1#top")).toBe("/items/notes/a.md?x=1#top");
+
+    const { response } = await signIn(h, "//evil.test/");
+    expect(response.headers.get("Location")).toBe("/");
+  });
+
+  it("signs out: the session is revoked here and at the provider", async () => {
+    const { session } = await signIn(h);
+
+    const logout = await h.app.request(
+      `${PUBLIC}/auth/logout`,
+      withSession(session ?? "", { method: "POST", headers: { Origin: PUBLIC } }),
+    );
+
+    expect(logout.status).toBe(303);
+    expect(logout.headers.get("Location")).toContain("/endsession");
+    expect(logout.headers.get("Location")).toContain(
+      encodeURIComponent(`${PUBLIC}/auth/logged-out`),
+    );
+    expect(cookieFrom(logout, "__Host-brain-session")).toBeNull();
+    expect(h.events.at(-1)).toMatchObject({ event: "logout", sub: "johndoe" });
+
+    const after = await h.app.request(`${PUBLIC}/api/meta`, withSession(session ?? ""));
+    expect(after.status).toBe(401);
+  });
+
+  it("ends a session left idle, and one past its lifetime, while the app is open", async () => {
+    const { session } = await signIn(h);
+    const id = session ?? "";
+    const start = h.clock.now;
+
+    h.clock.now = start + 11 * 3_600_000;
+    expect((await h.app.request(`${PUBLIC}/api/meta`, withSession(id))).status).toBe(200);
+
+    h.clock.now = start + 24 * 3_600_000;
+    const idle = await h.app.request(`${PUBLIC}/api/meta`, withSession(id));
+    expect(idle.status).toBe(401);
+    expect(ApiErrorSchema.parse(await idle.json()).error.code).toBe("session-expired");
+
+    const page = await h.app.request(
+      `${PUBLIC}/tasks`,
+      withSession(id, { headers: { Accept: "text/html" } }),
+    );
+
+    expect(page.status).toBe(401);
+    expect(await page.text()).toContain("Session expired");
+
+    const { session: second } = await signIn(h);
+
+    for (let hour = 0; hour <= 168; hour += 10) {
+      h.clock.now = start + 24 * 3_600_000 + hour * 3_600_000;
+      await h.app.request(`${PUBLIC}/api/meta`, withSession(second ?? ""));
+    }
+
+    expect((await h.app.request(`${PUBLIC}/api/meta`, withSession(second ?? ""))).status).toBe(200);
+    h.clock.now = start + (24 + 169) * 3_600_000;
+    expect((await h.app.request(`${PUBLIC}/api/meta`, withSession(second ?? ""))).status).toBe(401);
+    h.clock.now = Date.now();
+  });
+
+  it("rejects cross-origin and unproven writes even with a valid session", async () => {
+    const { session } = await signIn(h);
+
+    const post = (headers: Record<string, string>) =>
+      h.app.request(
+        `${PUBLIC}/api/tasks`,
+        withSession(session ?? "", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", ...headers },
+          body: JSON.stringify({ title: "Probe" }),
+        }),
+      );
+
+    expect((await post({ Origin: "https://evil.test" })).status).toBe(403);
+    expect((await post({ "Sec-Fetch-Site": "cross-site" })).status).toBe(403);
+    expect((await post({})).status).toBe(403);
+    expect((await post({ Origin: PUBLIC })).status).not.toBe(403);
+  });
+
+  it("ignores a forged Tailscale-User-Login header", async () => {
+    const response = await h.app.request(`${PUBLIC}/api/meta`, {
+      headers: { "Tailscale-User-Login": "johndoe" },
+    });
+
+    expect(response.status).toBe(401);
+  });
+
+  it("refuses a Host that is not PUBLIC_URL's", async () => {
+    const { session } = await signIn(h);
+
+    expect(
+      (await h.app.request("https://other.test/api/meta", withSession(session ?? ""))).status,
+    ).toBe(403);
+  });
+
+  it("answers 401 or a sign-in redirect on every registered route without a session", async () => {
+    const routes = h.app.routes.filter(
+      (route) => route.method !== "ALL" || route.path.startsWith("/api"),
+    );
+
+    const checked = new Set<string>();
+
+    expect(routes.length).toBeGreaterThan(40);
+
+    for (const route of routes) {
+      if (route.path === "/*" || route.path === "*") continue;
+
+      const path = route.path
+        .replace(/:([A-Za-z]+)\{[^}]*\}/g, "x/y.md")
+        .replace(/:([A-Za-z]+)/g, "x")
+        .replace("*", "x");
+
+      const method = route.method === "ALL" ? "GET" : route.method;
+      const key = `${method} ${path}`;
+
+      if (checked.has(key)) continue;
+      checked.add(key);
+
+      const response = await h.app.request(`${PUBLIC}${path}`, {
+        method,
+        headers: { Origin: PUBLIC, Accept: "text/html", "Content-Type": "application/json" },
+        body: ["GET", "HEAD"].includes(method) ? undefined : "{}",
+      });
+
+      if (path.startsWith("/auth/")) continue;
+
+      const location = response.headers.get("Location") ?? "";
+
+      const refused =
+        response.status === 401 || (response.status === 302 && location.startsWith("/auth/login"));
+
+      expect(refused, `${key} answered ${response.status}`).toBe(true);
+    }
+
+    expect(checked.size).toBeGreaterThan(40);
+
+    // Pages and assets of the built app are behind the same gate.
+    for (const path of ["/", "/tasks", "/assets/index.js", "/sw.js", "/manifest.webmanifest"]) {
+      const response = await h.app.request(`${PUBLIC}${path}`, {
+        headers: { Accept: "text/html" },
+      });
+
+      expect([302, 401]).toContain(response.status);
+    }
+
+    const api = await h.app.request(`${PUBLIC}/api/meta`);
+    expect(ApiErrorSchema.parse(await api.json()).error.code).toBe("unauthenticated");
+  });
+
+  it("never sends a secret in any API response", async () => {
+    const { session } = await signIn(h);
+    const secrets = [SECRET, "client-secret", session ?? "never"];
+
+    for (const route of h.app.routes) {
+      if (route.method !== "GET" || !route.path.startsWith("/api/") || route.path === "/api/events")
+        continue;
+
+      const path = route.path.replace(/:([A-Za-z]+)\{[^}]*\}/g, "notes/about.md").replace(/:([A-Za-z]+)/g, "books");
+      const body = await (await h.app.request(`${PUBLIC}${path}`, withSession(session ?? ""))).text();
+
+      for (const secret of secrets) expect(body, path).not.toContain(secret);
+      expect(body, path).not.toMatch(/eyJhbGci/);
+    }
+  });
+
+  it("lets the container healthcheck through from loopback only", async () => {
+    const loopback = { incoming: { socket: { remoteAddress: "127.0.0.1" } } };
+    const remote = { incoming: { socket: { remoteAddress: "203.0.113.9" } } };
+
+    expect((await h.app.request("http://127.0.0.1:3000/api/health", {}, loopback)).status).toBe(
+      200,
+    );
+    expect((await h.app.request(`${PUBLIC}/api/health`, {}, remote)).status).toBe(401);
+  });
+
+  it("rate-limits /auth/* per address and logs it", async () => {
+    const strict = await harness(5);
+    const statuses: number[] = [];
+
+    try {
+      for (let attempt = 0; attempt < 8; attempt += 1)
+        statuses.push((await strict.app.request(`${PUBLIC}/auth/logged-out`)).status);
+    } finally {
+      await strict.close();
+    }
+
+    expect(statuses.slice(0, 5).every((status) => status === 200)).toBe(true);
+    expect(statuses.slice(5).every((status) => status === 429)).toBe(true);
+    expect(strict.events.at(-1)).toMatchObject({ event: "rate-limited" });
+  });
+});
+
+describe("configuration", () => {
+  const base = { VAULT_PATH: "/tmp", HOST: "0.0.0.0" };
+
+  it("refuses to start without authentication on a non-loopback address", () => {
+    expect(() => loadConfig({ ...base, AUTH_MODE: "none" })).toThrow("not a loopback address");
+    expect(loadConfig({ VAULT_PATH: "/tmp", AUTH_MODE: "none" }).auth.mode).toBe("none");
+  });
+
+  it("explains every missing or unsafe OIDC setting at once", () => {
+    let message = "";
+
+    try {
+      loadConfig({
+        ...base,
+        AUTH_MODE: "oidc",
+        PUBLIC_URL: "http://brain.test",
+        SESSION_SECRET: "short",
+      });
+    } catch (error) {
+      message = error instanceof Error ? error.message : "";
+    }
+
+    expect(message).toContain("PUBLIC_URL must be an https:// URL");
+    expect(message).toContain("OIDC_ISSUER_URL is required");
+    expect(message).toContain("OIDC_CLIENT_ID is required");
+    expect(message).toContain("SESSION_SECRET must be at least 32 characters");
+    expect(message).toContain("OIDC_ALLOWED_SUBJECTS");
+  });
+
+  it("keeps the Tailscale mode as it was", () => {
+    const config = loadConfig({ ...base, ALLOWED_USER: "ada@example.test" });
+
+    expect(config.auth).toEqual({ mode: "tailscale", allowedUser: "ada@example.test" });
+  });
+});

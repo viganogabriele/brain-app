@@ -20,7 +20,42 @@ const EnvSchema = z.object({
   HOST: z.string().default("127.0.0.1"),
   /** Directory of the built web app to serve; unset in development (Vite serves it). */
   WEB_DIST: z.string().optional(),
+  /** How requests are authenticated; defaults to `tailscale` when ALLOWED_USER is set, else `none`. */
+  AUTH_MODE: z.enum(["oidc", "tailscale", "none"]).optional(),
+  /** The address the app is reached at, e.g. https://brain.example.com (required for `oidc`). */
+  PUBLIC_URL: z.string().optional(),
+  OIDC_ISSUER_URL: z.string().optional(),
+  OIDC_CLIENT_ID: z.string().optional(),
+  OIDC_CLIENT_SECRET: z.string().optional(),
+  OIDC_SCOPES: z.string().default("openid profile email groups"),
+  OIDC_ALLOWED_SUBJECTS: z.string().default(""),
+  OIDC_ALLOWED_EMAILS: z.string().default(""),
+  OIDC_ALLOWED_GROUPS: z.string().default(""),
+  SESSION_SECRET: z.string().optional(),
+  SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(43_200).default(720),
+  SESSION_ABSOLUTE_HOURS: z.coerce.number().int().min(1).max(2160).default(168),
+  /** Read X-Forwarded-For / -Proto / -Host only from a reverse proxy you run in front of the app. */
+  TRUST_PROXY: z.enum(["true", "false", "1", "0", ""]).default("false"),
 });
+
+export interface OidcConfig {
+  publicUrl: URL;
+  issuer: URL;
+  clientId: string;
+  clientSecret: string;
+  scopes: string;
+  allowedSubjects: string[];
+  allowedEmails: string[];
+  allowedGroups: string[];
+  sessionSecret: string;
+  sessionIdleMs: number;
+  sessionAbsoluteMs: number;
+}
+
+export type AuthConfig =
+  | { mode: "none" }
+  | { mode: "tailscale"; allowedUser: string }
+  | ({ mode: "oidc" } & OidcConfig);
 
 export interface Config {
   vaultPath: string;
@@ -37,6 +72,112 @@ export interface Config {
   port: number;
   host: string;
   webDist: string | null;
+  auth: AuthConfig;
+  /** The app's own origin when PUBLIC_URL is set: the Host and Origin it accepts. */
+  publicUrl: URL | null;
+  trustProxy: boolean;
+}
+
+const LOOPBACK_HOSTS = ["127.0.0.1", "localhost", "::1"];
+
+function list(value: string): string[] {
+  return value
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter((entry) => entry !== "");
+}
+
+function httpsUrl(name: string, value: string | undefined, problems: string[]): URL | null {
+  if (!value?.trim()) {
+    problems.push(`${name} is required with AUTH_MODE=oidc`);
+
+    return null;
+  }
+
+  try {
+    const url = new URL(value.trim());
+
+    if (url.protocol !== "https:")
+      problems.push(`${name} must be an https:// URL (got ${url.origin})`);
+
+    return url;
+  } catch {
+    problems.push(`${name} is not a valid URL`);
+
+    return null;
+  }
+}
+
+type ParsedEnv = z.infer<typeof EnvSchema>;
+
+function oidcConfig(parsed: ParsedEnv, problems: string[]): OidcConfig | null {
+  const publicUrl = httpsUrl("PUBLIC_URL", parsed.PUBLIC_URL, problems);
+  const issuer = httpsUrl("OIDC_ISSUER_URL", parsed.OIDC_ISSUER_URL, problems);
+  const clientId = emptyToNull(parsed.OIDC_CLIENT_ID);
+  const clientSecret = emptyToNull(parsed.OIDC_CLIENT_SECRET);
+  const sessionSecret = emptyToNull(parsed.SESSION_SECRET);
+  const allowedSubjects = list(parsed.OIDC_ALLOWED_SUBJECTS);
+  const allowedEmails = list(parsed.OIDC_ALLOWED_EMAILS).map((email) => email.toLowerCase());
+  const allowedGroups = list(parsed.OIDC_ALLOWED_GROUPS);
+
+  if (!clientId) problems.push("OIDC_CLIENT_ID is required with AUTH_MODE=oidc");
+
+  if (!clientSecret) problems.push("OIDC_CLIENT_SECRET is required with AUTH_MODE=oidc");
+
+  if (!sessionSecret || sessionSecret.length < 32)
+    problems.push("SESSION_SECRET must be at least 32 characters (try: openssl rand -base64 48)");
+
+  if (allowedSubjects.length + allowedEmails.length + allowedGroups.length === 0)
+    problems.push(
+      "Set OIDC_ALLOWED_SUBJECTS, OIDC_ALLOWED_EMAILS or OIDC_ALLOWED_GROUPS: signing in to the provider is not enough",
+    );
+
+  if (publicUrl && publicUrl.pathname !== "/")
+    problems.push("PUBLIC_URL must be an origin without a path, e.g. https://brain.example.com");
+
+  if (!publicUrl || !issuer || !clientId || !clientSecret || !sessionSecret) return null;
+
+  return {
+    publicUrl: new URL(publicUrl.origin),
+    issuer,
+    clientId,
+    clientSecret,
+    scopes: parsed.OIDC_SCOPES,
+    allowedSubjects,
+    allowedEmails,
+    allowedGroups,
+    sessionSecret,
+    sessionIdleMs: parsed.SESSION_IDLE_MINUTES * 60_000,
+    sessionAbsoluteMs: parsed.SESSION_ABSOLUTE_HOURS * 3_600_000,
+  };
+}
+
+function authConfig(parsed: ParsedEnv): AuthConfig {
+  const problems: string[] = [];
+  const allowedUser = emptyToNull(parsed.ALLOWED_USER);
+  const mode = parsed.AUTH_MODE ?? (allowedUser ? "tailscale" : "none");
+  const loopback = LOOPBACK_HOSTS.includes(parsed.HOST);
+  let auth: AuthConfig | null = null;
+
+  if (mode === "none") {
+    if (!loopback)
+      problems.push(
+        `HOST=${parsed.HOST} is not a loopback address: set AUTH_MODE=oidc (or tailscale with ALLOWED_USER). Without authentication the app only listens on 127.0.0.1`,
+      );
+    auth = { mode: "none" };
+  } else if (mode === "tailscale") {
+    if (!allowedUser) problems.push("ALLOWED_USER is required with AUTH_MODE=tailscale");
+    else auth = { mode: "tailscale", allowedUser };
+  } else {
+    const oidc = oidcConfig(parsed, problems);
+
+    if (oidc) auth = { mode: "oidc", ...oidc };
+  }
+
+  if (problems.length > 0 || !auth)
+    throw new Error(`Invalid configuration:\n- ${problems.join("\n- ")}`);
+
+  return auth;
 }
 
 function emptyToNull(value: string | undefined): string | null {
@@ -44,19 +185,34 @@ function emptyToNull(value: string | undefined): string | null {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
-  const parsed = EnvSchema.parse(env);
+  const result = EnvSchema.safeParse(env);
+
+  if (!result.success)
+    throw new Error(
+      `Invalid configuration:\n- ${result.error.issues
+        .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+        .join("\n- ")}`,
+    );
+
+  const parsed = result.data;
   const name = emptyToNull(parsed.GIT_AUTHOR_NAME);
   const email = emptyToNull(parsed.GIT_AUTHOR_EMAIL);
 
-  if (!emptyToNull(parsed.ALLOWED_USER) && !["127.0.0.1", "localhost", "::1"].includes(parsed.HOST))
-    throw new Error("ALLOWED_USER is required when HOST is not loopback");
+  const auth = authConfig(parsed);
+
+  const publicUrl =
+    auth.mode === "oidc"
+      ? auth.publicUrl
+      : emptyToNull(parsed.PUBLIC_URL)
+        ? new URL(new URL(parsed.PUBLIC_URL ?? "").origin)
+        : null;
 
   return {
     vaultPath: resolve(parsed.VAULT_PATH),
     dataPath: resolve(parsed.DATA_PATH),
     gitRemote: emptyToNull(parsed.GIT_REMOTE),
     gitAuthor: name && email ? { name, email } : null,
-    allowedUser: emptyToNull(parsed.ALLOWED_USER),
+    allowedUser: auth.mode === "tailscale" ? auth.allowedUser : null,
     agentProviders: parsed.AGENT_PROVIDERS.split(",")
       .map((provider) => provider.trim())
       .filter((provider) => provider !== ""),
@@ -68,5 +224,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: parsed.PORT,
     host: parsed.HOST,
     webDist: emptyToNull(parsed.WEB_DIST),
+    auth,
+    publicUrl,
+    trustProxy: parsed.TRUST_PROXY === "true" || parsed.TRUST_PROXY === "1",
   };
 }
