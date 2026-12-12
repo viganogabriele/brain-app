@@ -37,7 +37,9 @@ for (const width of widths)
       const page = await open(browser, width);
 
       await page.goto(target.path);
-      await expect(page.getByText(target.ready, { exact: false }).first()).toBeVisible();
+      await expect(
+        page.getByText(target.ready, { exact: false }).filter({ visible: true }).first(),
+      ).toBeVisible();
       await page.waitForLoadState("networkidle");
       // Fonts and skeletons settle before the picture.
       await page.evaluate("document.fonts.ready");

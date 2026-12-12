@@ -96,3 +96,9 @@
 [data-sync-dot="danger"] {
   background: var(--destructive);
 }
+
+/* The sidebar's list scrolls on short screens: its lower edge fades so the cut-off entries read as "more
+   below", not as the end of the list. */
+.app-sidebar [data-slot="scroll-area-viewport"] {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}

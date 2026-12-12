@@ -162,7 +162,6 @@ export function CollectionView({
             type="button"
             variant="outline"
             data-collection-filter-toggle
-            aria-label="Filter and sort"
             aria-expanded={controlsOpen}
             aria-controls="collection-filters"
             onClick={() => setControlsOpen(!controlsOpen)}

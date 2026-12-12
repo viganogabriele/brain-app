@@ -306,7 +306,7 @@ export function LeftNav({ meta }: { meta?: Meta }) {
       </button>
       <div className="min-h-0 flex-1">
         <ScrollArea>
-          <nav aria-label="Main navigation" className="isolate pb-2">
+          <nav aria-label="Main navigation" className="isolate pb-8">
             {order.map((section) =>
               section === "dashboards" ? (
                 <SpacesSection key={section} />
