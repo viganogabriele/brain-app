@@ -311,10 +311,46 @@ function luminance(hex: string): number {
   return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
 }
 
+/** WCAG contrast ratio of two `#rrggbb` colours. */
+export function contrastRatio(a: string, b: string): number {
+  const first = luminance(a);
+  const second = luminance(b);
+
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05);
+}
+
+/** The darkest panel the accent is drawn on as text or as a fill next to text. */
+const GROUND = "#171a24";
+const INK_DARK = "#05060a";
+const INK_LIGHT = "#ffffff";
+
+/**
+ * The accent as used on screen: an accent too dark to read on the ground (a custom navy, say) is lifted in
+ * lightness, keeping its hue, until text in it reaches 4.5:1. Accents that already pass are unchanged.
+ */
+export function legibleAccent(hex: string): string {
+  if (contrastRatio(hex, GROUND) >= 4.5) return hex;
+
+  const [hue, saturation, light] = hslOf(rgbOf(hex));
+
+  for (let next = light; next <= 1; next += 0.02) {
+    const candidate = hexFromHsl(hue, saturation, next);
+
+    if (contrastRatio(candidate, GROUND) >= 4.5) return candidate;
+  }
+
+  return "#ffffff";
+}
+
+/** Text on an accent fill: whichever of near-black and white contrasts more with it. */
+export function accentInk(hex: string): string {
+  return contrastRatio(hex, INK_DARK) >= contrastRatio(hex, INK_LIGHT) ? INK_DARK : INK_LIGHT;
+}
+
 export { accentHex };
 
 export function applyTheme(theme: Theme, root: HTMLElement = document.documentElement) {
-  const accent = accentHex(theme.accent);
+  const accent = legibleAccent(accentHex(theme.accent));
   const accent2 = theme.accent2 ? accentHex(theme.accent2) : shift(accent, 48);
   const accent3 = shift(accent, -64);
   const style = root.style;
@@ -322,7 +358,7 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
   style.setProperty("--accent-color", accent);
   style.setProperty("--accent-color-2", accent2);
   style.setProperty("--accent-color-3", accent3);
-  style.setProperty("--accent-ink", luminance(accent) > 0.36 ? "#05060a" : "#ffffff");
+  style.setProperty("--accent-ink", accentInk(accent));
   style.setProperty("--glow-strength", String(theme.glow / 100));
   style.setProperty("--radius", `${theme.radius}px`);
   style.setProperty("--radius-inner", `${Math.max(0, Math.round(theme.radius * 0.64))}px`);
