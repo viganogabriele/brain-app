@@ -18,7 +18,6 @@ export function Brand({ className, subtitle }: { className?: string; subtitle?: 
     <Link
       to="/"
       activeOptions={{ exact: true }}
-      aria-label="brain"
       className={cn("group flex min-h-11 items-center gap-3", className)}
     >
       <BrainOrb className="size-9" />

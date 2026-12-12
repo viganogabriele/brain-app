@@ -85,7 +85,7 @@ describe("application shell", () => {
       "/c/books",
     );
     expect(
-      screen.getByRole("link", { name: "Problems 2" }).querySelector('[data-slot="badge"]')
+      screen.getByRole("link", { name: "Problems, 2" }).querySelector('[data-slot="badge"]')
         ?.textContent,
     ).toBe("2");
   });
@@ -115,15 +115,15 @@ describe("application shell", () => {
     const toggle = await screen.findByRole("switch", { name: "Show private files" });
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(toggle);
-    await screen.findByRole("link", { name: "Notes 9" });
+    await screen.findByRole("link", { name: "Notes, 9" });
     expect(fetchSpy.mock.calls.some(([input]) => input === "/api/meta?private=1")).toBe(true);
     expect(client.getQueryData(queryKeys.meta(true))).toMatchObject({ notesCount: 9 });
     expect(client.getQueryData(queryKeys.meta(false))).toMatchObject({ notesCount: 6 });
     fireEvent.click(toggle);
-    await screen.findByRole("link", { name: "Notes 6" });
+    await screen.findByRole("link", { name: "Notes, 6" });
     // Back to the public view: served from the cache, which SSE invalidates when the vault changes.
     expect(fetchSpy.mock.calls.filter(([input]) => input === "/api/meta")).toHaveLength(1);
-    expect(screen.queryByRole("link", { name: "Notes 9" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Notes, 9" })).toBeNull();
   });
 
   it("lists conflict files below the header", async () => {

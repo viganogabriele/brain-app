@@ -64,7 +64,7 @@ function Preview({ theme }: { theme: Theme }) {
     .slice(0, 3);
 
   return (
-    <div className="relative overflow-hidden rounded-3xl border bg-card p-5" aria-hidden="true">
+    <div className="relative overflow-hidden rounded-3xl border bg-card p-5" inert>
       <div className="preview-glow" />
       <div className="relative flex flex-col gap-4">
         <div className="flex items-center justify-between">

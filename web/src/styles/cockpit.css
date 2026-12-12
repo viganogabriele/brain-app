@@ -619,8 +619,8 @@
     box-shadow 200ms ease-out;
 
   &:focus-within {
-    border-color: color-mix(in oklab, var(--accent-color) 55%, transparent);
-    box-shadow: 0 0 0 4px color-mix(in oklab, var(--accent-color) 12%, transparent);
+    border-color: var(--accent-color);
+    box-shadow: 0 0 0 3px color-mix(in oklab, var(--accent-color) 22%, transparent);
   }
 }
 @utility stale-bar {
@@ -842,9 +842,11 @@
   background: color-mix(in oklab, var(--popover) 94%, transparent) !important;
   backdrop-filter: blur(24px) saturate(1.4);
 }
-[data-slot="dialog-content"][data-wide] {
-  width: min(760px, calc(100vw - 32px));
-  max-width: 760px;
+@media (width >= 40rem) {
+  [data-slot="dialog-content"][data-wide] {
+    width: min(760px, calc(100vw - 32px));
+    max-width: 760px;
+  }
 }
 [data-slot="sheet-content"][data-wide] {
   width: min(26rem, calc(100vw - 1.5rem));

@@ -14,7 +14,7 @@ export interface MarkdownProps {
 
 const linkClass = {
   inline:
-    "rounded-sm text-primary underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
+    "rounded-sm text-primary underline decoration-primary/40 underline-offset-4 hover:decoration-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
   chip: "inline-flex items-center rounded-md bg-muted px-1.5 text-primary underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none",
 };
 

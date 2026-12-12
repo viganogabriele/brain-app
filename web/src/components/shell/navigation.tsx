@@ -64,14 +64,12 @@ function NavLink({
   icon,
   label,
   trailing,
-  ariaLabel,
 }: {
   target: NavTarget;
   exact?: boolean;
   icon: ReactNode;
   label: ReactNode;
   trailing?: ReactNode;
-  ariaLabel?: string;
 }) {
   const prefetchData = usePrefetchPage();
 
@@ -88,7 +86,6 @@ function NavLink({
       onPointerEnter={() => prefetch(target)}
       onFocus={() => prefetch(target)}
       onTouchStart={() => prefetch(target)}
-      aria-label={ariaLabel}
       activeOptions={{ exact: exact ?? false }}
       className={rowClass}
       activeProps={{ "aria-current": "page" }}
@@ -106,7 +103,10 @@ function NavLink({
 }
 
 const count = (value: number) => (
-  <span className="text-xs tabular-nums text-muted-foreground">{formatCount(value)}</span>
+  <span className="text-xs tabular-nums text-muted-foreground">
+    <span className="sr-only">, </span>
+    {formatCount(value)}
+  </span>
 );
 
 function CollectionLinks({ meta }: { meta: Meta }) {
@@ -118,7 +118,6 @@ function CollectionLinks({ meta }: { meta: Meta }) {
           <NavLink
             key={collection.name}
             target={{ to: "/c/$name", params: { name: collection.name } }}
-            ariaLabel={`${collection.label} ${formatCount(collection.count)}`}
             icon={<CollectionIcon collection={collection} />}
             label={collection.label}
             trailing={count(collection.count)}
@@ -132,7 +131,6 @@ function NotesLink({ count: notes }: { count: number }) {
   return (
     <NavLink
       target={{ to: "/notes" }}
-      ariaLabel={`Notes ${formatCount(notes)}`}
       icon={<FileText aria-hidden="true" className="size-4" />}
       label="Notes"
       trailing={count(notes)}
@@ -168,12 +166,12 @@ function ProblemsLink({ count: problems }: { count: number }) {
   return (
     <NavLink
       target={{ to: "/problems" }}
-      ariaLabel={`Problems ${formatCount(problems)}`}
       icon={<TriangleAlert aria-hidden="true" className="size-4" />}
       label="Problems"
       trailing={
         <Badge variant="outline">
           <span className="tabular-nums">
+            <span className="sr-only">, </span>
             <span className={problems > 0 ? "text-warning" : "text-muted-foreground"}>
               {formatCount(problems)}
             </span>

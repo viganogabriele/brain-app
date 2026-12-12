@@ -468,8 +468,10 @@
 [data-calendar] [data-day]:has([data-today="true"]) {
   background: var(--primary-soft);
 }
+/* Days of the neighbouring months: a quieter cell, never faded text (it must stay readable). */
 [data-calendar] [data-day][data-outside="true"] {
-  opacity: 0.45;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--border);
 }
 [data-calendar] [data-calendar-event] {
   min-height: 32px;

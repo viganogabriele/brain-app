@@ -345,7 +345,7 @@
   height: 12px;
 }
 [data-smart-hint] {
-  color: var(--dim);
+  color: var(--muted-foreground);
   font-size: 12px;
 }
 

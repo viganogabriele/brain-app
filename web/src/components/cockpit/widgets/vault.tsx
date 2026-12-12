@@ -663,7 +663,12 @@ export function ActivityWidget({ options }: WidgetProps) {
           </div>
         ))}
       </dl>
-      <div className="overflow-x-auto pb-1">
+      <div
+        className="overflow-x-auto pb-1"
+        role="region"
+        aria-label="Activity heatmap"
+        tabIndex={0}
+      >
         <div
           role="img"
           aria-label={summary}
