@@ -17,3 +17,4 @@ known_hosts
 deploy_key
 .claude
 .codex
+audit-shots

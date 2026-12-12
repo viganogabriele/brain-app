@@ -67,6 +67,9 @@ COPY shared/src shared/src
 COPY server/package.json server/
 COPY server/src server/src
 COPY --from=build /app/web/dist web/dist
+# GitHub's SSH host keys, as published (docs.github.com, "GitHub's SSH key fingerprints"). Mount another
+# file over it for another host.
+COPY deploy/github_known_hosts /etc/brain/known_hosts
 
 ENV NODE_ENV=production \
     HOME=/home/brain \
@@ -75,7 +78,7 @@ ENV NODE_ENV=production \
     PORT=3000 \
     VAULT_PATH=/data/vault \
     DATA_PATH=/data/app \
-    GIT_SSH_COMMAND="ssh -i /home/brain/.ssh/deploy_key -o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/data/app/known_hosts"
+    GIT_SSH_COMMAND="ssh -i /home/brain/.ssh/deploy_key -o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/brain/known_hosts"
 
 USER brain
 EXPOSE 3000

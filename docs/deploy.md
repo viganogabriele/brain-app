@@ -1,47 +1,118 @@
 # Deploying brain-app
 
-One Docker image on an always-on machine, published on your tailnet with Tailscale Serve. The app listens
-on `127.0.0.1` only; it is never on the public internet.
+One Docker image on a server you own. Two ways to reach it:
+
+- **A. Public internet**, behind Caddy (automatic HTTPS), with sign-in through your OpenID Connect
+  provider (Pocket ID). The app itself checks every request; Caddy is only the TLS front door.
+- **B. Tailscale only**: no public port; Tailscale Serve publishes it on your tailnet and the app trusts
+  the `Tailscale-User-Login` header it adds.
+
+The agents in the app (Claude Code, Codex) can write to your vault: whoever gets past sign-in can read
+everything and run them. Follow the steps in order and run the checklist at the end.
+
+Placeholders below: `brain.example.com` (the app), `id.example.com` (Pocket ID), `you/vault` (the private
+GitHub repository of the vault). Replace them everywhere.
 
 ## Prerequisites
 
-- A Linux machine that stays on, with Docker (with the compose plugin), git and Tailscale installed, joined
-  to your tailnet. HTTPS must be enabled for the tailnet (Tailscale admin console, DNS page).
-- A private git repository holding the vault.
-- A Claude and/or ChatGPT subscription for the agent CLIs (`claude`, `codex`). The CLIs are inside the image;
-  only their login state comes from the host.
+- A Linux server with Docker and the compose plugin (Compose ≥ 2.24), git, and for path A ports 80 and 443
+  reachable from the internet. For path B, Tailscale installed and HTTPS enabled for the tailnet.
+- The vault in a **private** GitHub repository (it may be empty).
+- Pocket ID already running at `https://id.example.com` (path A).
+- A Claude and/or ChatGPT subscription for the agent CLIs (optional: without them the chat is off).
 
-## 1. Deploy key and vault clone
+## 1. Get the code and the configuration file
 
-Create a key that can write to the vault repository and nothing else:
+```sh
+git clone https://github.com/<owner>/brain-app.git ~/brain
+cd ~/brain
+cp .env.example .env
+chmod 600 .env
+```
+
+Every value is described in [`.env.example`](../.env.example). The app validates them when it starts and
+stops with a message naming each wrong one.
+
+## 2. Deploy key for the vault
+
+Create a key that can read and write the vault repository and nothing else:
 
 ```sh
 ssh-keygen -t ed25519 -N '' -C brain-app-deploy -f ~/brain/deploy_key
 chmod 600 ~/brain/deploy_key
 ```
 
-In the vault repository's settings add `~/brain/deploy_key.pub` as a deploy key with write access. Never
-reuse a personal key. Then clone the vault with it:
+On GitHub: **you/vault → Settings → Deploy keys → Add deploy key**, paste `deploy_key.pub`, tick **Allow
+write access**. Never reuse a personal key. In `.env`:
 
 ```sh
-GIT_SSH_COMMAND='ssh -i ~/brain/deploy_key -o IdentitiesOnly=yes' \
-  git clone git@<host>:<owner>/<vault-repo>.git ~/brain/vault
+VAULT_REPO=git@github.com:you/vault.git
+VAULT_DIR=./vault
+DEPLOY_KEY=./deploy_key
 ```
 
-## 2. Initialize dedicated container credentials and SSH trust
+On first start the app clones `VAULT_REPO` into `VAULT_DIR` (`./vault` must not exist, or be empty). An empty
+repository works: the first change made in the app creates its `main` branch. An existing clone is used as
+it is.
 
-The application no longer mounts your host's `~/.claude` or `~/.codex`. Create `.env` as described in
-step 3 before running the commands below.
+GitHub's SSH host keys are pinned in [`deploy/github_known_hosts`](../deploy/github_known_hosts) (copied
+from `https://api.github.com/meta`, checked against the fingerprints GitHub publishes at
+docs.github.com → "GitHub's SSH key fingerprints"):
 
-Create `known_hosts` containing your remote's public SSH host key and verify its fingerprint through a
-trusted independent channel before running Compose, including the login commands below. For example,
-compare with your Git hosting provider's published fingerprints. The file must already exist so Docker
-does not create a directory in its place. It is mounted read-only and SSH uses `StrictHostKeyChecking=yes`,
-`BatchMode=yes` and a 15 second connect timeout. No wildcard `safe.directory` is configured: ensure the
-vault and worktrees have the configured ownership. Existing deployments must migrate these mounts and
-pin the host key before restarting.
+```
+SHA256:+DiY3wvvV6TuJJhbpZisF/zLDA0zPMSvHdkr4UvCOqU (ED25519)
+SHA256:p2QAMXNIC1TJYWeIOttrVc98/R1BUFWu3/LiyKgUfQM (ECDSA)
+SHA256:uNiVztksCsDhcc0u9e8BujQXVUpKZIDTMczCvj3tD2s (RSA)
+```
 
-Then initialize dedicated login state:
+`ssh-keygen -lf deploy/github_known_hosts` prints the same three lines. SSH runs with
+`StrictHostKeyChecking=yes`: a different key stops the sync instead of trusting it. For another host, put
+its verified keys in a file and set `KNOWN_HOSTS` to it.
+
+## 3. Create the OIDC client in Pocket ID (path A)
+
+In Pocket ID, as an admin:
+
+1. **User Groups → Add group**: name `brain`. Add yourself (and nobody else) to it.
+2. **OIDC Clients → Add OIDC Client**:
+   - **Name**: `brain`
+   - **Callback URLs**: `https://brain.example.com/auth/callback` (exactly; no trailing slash, no wildcard)
+   - **Logout Callback URLs**: `https://brain.example.com/auth/logged-out`
+   - **Public Client**: off (brain-app keeps a client secret)
+   - **PKCE**: on (brain-app always sends a S256 code challenge)
+   - **Allowed User Groups**: `brain` (Pocket ID then refuses anyone else before they reach the app)
+3. Save, then copy the **Client ID** and **Client Secret** (the secret is shown once).
+
+In `.env`:
+
+```sh
+AUTH_MODE=oidc
+PUBLIC_URL=https://brain.example.com
+BRAIN_DOMAIN=brain.example.com
+ACME_EMAIL=you@example.com
+OIDC_ISSUER_URL=https://id.example.com
+OIDC_CLIENT_ID=<client id>
+OIDC_CLIENT_SECRET=<client secret>
+OIDC_ALLOWED_GROUPS=brain
+SESSION_SECRET=<output of: openssl rand -base64 48>
+```
+
+The app has its own allowlist on top of Pocket ID's: `OIDC_ALLOWED_SUBJECTS` (your user id in Pocket ID,
+the most stable choice), `OIDC_ALLOWED_EMAILS` (verified emails only) and `OIDC_ALLOWED_GROUPS` (from the
+`groups` scope). At least one must be set; a match on any is enough. After your first sign-in, the server log
+has a line `{"kind":"security","event":"login","sub":"…"}`: you can move to `OIDC_ALLOWED_SUBJECTS=<that sub>`.
+
+What the app does: Authorization Code flow with PKCE (S256), `state` bound to the browser by a short-lived
+cookie, `nonce`; discovery from `${OIDC_ISSUER_URL}/.well-known/openid-configuration`; the ID token's
+signature is checked against the provider's JWKS (cached, fetched again when a new key id appears), as are
+`iss`, `aud`, `exp` and `nonce`. Sessions are opaque random ids in a `__Host-brain-session` cookie (HttpOnly,
+Secure, SameSite=Lax, Path=/), stored in `app.db` by keyed hash, with an idle limit (`SESSION_IDLE_MINUTES`,
+12 h) and an absolute one (`SESSION_ABSOLUTE_HOURS`, 7 days); a new id on every sign-in; Sign out revokes it
+and ends the Pocket ID session too.
+
+## 4. Agent CLI logins (optional)
+
+The app never uses your host's `~/.claude` or `~/.codex`. Create dedicated logins for the container:
 
 ```sh
 mkdir -p agent-auth/claude agent-auth/codex
@@ -51,101 +122,172 @@ docker compose run --rm --no-deps brain-app claude auth login
 docker compose run --rm --no-deps brain-app codex login --device-auth
 ```
 
-The mounted files must be owned by `BRAIN_UID` /
-`BRAIN_GID`. Only container-specific credentials live under `agent-auth/`; do not point `AGENT_AUTH_DIR`
-at your home directory. They remain writable for token refresh, without exposing host CLI hooks or settings.
-The application code under `/app` is owned by root. Compose drops capabilities and enables
-`no-new-privileges`. Claude's file permissions are scoped to the worktree; Bash, hooks, project settings,
-and MCP are disabled. Codex retains its workspace-write sandbox and disabled network access. The
-sandbox restricts writes; do not assume that it hides every readable host/container file.
+Without them, set `AGENT_PROVIDERS=` (empty) in `.env`: the chat is then disabled. The folders must still
+exist (`mkdir` and `printf` above) so Docker does not create directories in their place.
 
-## 3. Configure
+## 5. DNS
 
-Create `.env` next to `compose.yaml` (it is git-ignored; never commit it):
+Create an `A` (and `AAAA` if the server has IPv6) record `brain.example.com` → the server's public address.
+Check before starting: `dig +short brain.example.com`. Caddy obtains the certificate from Let's Encrypt on
+first start, which needs ports 80 and 443 open to the internet.
+
+## 6. First start
+
+Path A (public, Caddy + OIDC):
 
 ```sh
-# Required
-GIT_AUTHOR_NAME=Your Name
-GIT_AUTHOR_EMAIL=you@example.com
-
-# Where things live on the host (defaults: ./vault, ./data, ./deploy_key)
-VAULT_DIR=/home/you/brain/vault
-DATA_DIR=/home/you/brain/data
-DEPLOY_KEY=/home/you/brain/deploy_key
-
-# The user and group of the account that logged the CLIs in: output of `id -u` and `id -g`
-BRAIN_UID=1000
-BRAIN_GID=1000
-
-# Optional
-GIT_REMOTE=origin
-ALLOWED_USER=you@example.com
-TZ=Europe/Rome
-# AGENT_PROVIDERS=claude,codex   (empty disables the chat)
-# CLAUDE_MODEL=sonnet  CLAUDE_DEEP_MODEL=opus  CODEX_MODEL=...  AGENT_REVIEW=guarded
+docker compose up -d --build
+docker compose ps            # brain-app "healthy", caddy "running"
+docker compose logs -f brain-app
 ```
 
-`ALLOWED_USER` is your Tailscale login (the email shown in the admin console). When set, the app answers
-401 to every request whose `Tailscale-User-Login` header, which Tailscale Serve adds, differs. Leave it
-unset only if the tailnet has no other users. `DATA_DIR` must be writable by `BRAIN_UID`.
-
-## 4. Build and start
+Path B (Tailscale only): set `AUTH_MODE=tailscale` and `ALLOWED_USER=<your tailscale login>` in `.env`, then
 
 ```sh
-docker compose build
-docker compose up -d
-docker compose ps        # "healthy" after a few seconds
-curl -s http://127.0.0.1:3000/api/health
-```
-
-Agent CLI versions are build arguments (`CLAUDE_CODE_VERSION`, `CODEX_VERSION`); set them under
-`build.args` in `compose.yaml` to change them.
-
-## 5. Publish on the tailnet
-
-```sh
+docker compose -f compose.yaml -f deploy/compose.tailscale.yaml up -d --build brain-app
 tailscale serve --bg --https=443 http://127.0.0.1:3000
-tailscale serve status
 ```
 
-The app is now at `https://<machine>.<tailnet>.ts.net`. Do not use `tailscale funnel`: that is the public
-internet.
+The app is at `https://<machine>.<tailnet>.ts.net`. Never `tailscale funnel` it.
 
-## 6. Install on the phone
+How the containers are set up: brain-app has no published port in path A (only Caddy reaches it, on the
+compose network), runs as `BRAIN_UID` with every capability dropped, `no-new-privileges` and a read-only root
+filesystem (writable: the vault, the data folder, the agent logins, and in-memory `/tmp` and home); logs
+rotate at 3 × 10 MB per container. It refuses to start without sign-in on a non-loopback address
+(`AUTH_MODE=none` is for development on 127.0.0.1 only), and in `oidc` mode it ignores any
+`Tailscale-User-Login` header and any `Host` other than `PUBLIC_URL`'s.
 
-Open the URL in Safari on the phone (signed into the tailnet), tap Share, then Add to Home Screen. It opens
-on Chat, full screen. The service worker caches only the app shell; all data is live, so offline shows the
-shell without content.
+## 7. Post-deploy checklist
 
-## Updating
+Run these from another machine:
 
 ```sh
-git pull
-docker compose build
-docker compose up -d
+# No cookie: the API answers 401, pages redirect to sign-in.
+curl -s -o /dev/null -w '%{http_code}\n' https://brain.example.com/api/meta          # 401
+curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' -H 'Accept: text/html' \
+  https://brain.example.com/tasks                                                     # 302 …/auth/login?returnTo=%2Ftasks
+curl -s -o /dev/null -w '%{http_code}\n' https://brain.example.com/assets/x.js        # 401
+curl -s -o /dev/null -w '%{http_code}\n' https://brain.example.com/api/health         # 401 (health is loopback-only)
+
+# Forged headers change nothing.
+curl -s -o /dev/null -w '%{http_code}\n' -H 'Tailscale-User-Login: you@example.com' \
+  https://brain.example.com/api/meta                                                  # 401
+
+# Security headers.
+curl -sI https://brain.example.com/auth/logged-out | grep -iE \
+  'strict-transport|content-security|referrer-policy|permissions-policy|cross-origin-opener|x-frame|x-content-type'
 ```
 
-The vault is untouched; `DATA_DIR` survives. Old images can be removed with `docker image prune`.
+Expect `Strict-Transport-Security: max-age=31536000`, a `Content-Security-Policy` whose `style-src` has a
+`'nonce-…'` and no `'unsafe-inline'`, `Referrer-Policy: no-referrer`, `Permissions-Policy` (camera and
+geolocation off, microphone self), `Cross-Origin-Opener-Policy: same-origin`, `X-Frame-Options: SAMEORIGIN`
+and `X-Content-Type-Options: nosniff`.
+
+Then, in a browser, the manual checklist (passkeys cannot be automated):
+
+- [ ] `https://brain.example.com/tasks` goes to Pocket ID; after the passkey you land on **Tasks** (the page
+      you asked for), not on the home page.
+- [ ] The account menu (sidebar bottom; Browse on the phone) shows your name and avatar.
+- [ ] A Pocket ID account **outside** the `brain` group is refused by Pocket ID; one inside the group but not
+      on the app's allowlist (remove it from `OIDC_ALLOWED_*` to try) sees brain's "Access denied" page.
+- [ ] **Sign out** ends the session (the back button does not bring the app back) and signs you out of
+      Pocket ID too; "Sign in again" asks for the passkey.
+- [ ] Two devices signed in at once both work; signing out on one leaves the other signed in.
+- [ ] Leave a tab open past `SESSION_IDLE_MINUTES` (set it to 5 to try): the next action brings you through
+      sign-in and back to the same page; live updates resume.
+- [ ] Stop Pocket ID (`docker stop pocket-id`), open the app signed out: brain's "Sign-in unavailable" page,
+      not an error trace.
+- [ ] `docker compose logs brain-app | grep '"kind":"security"'` shows the sign-in, the denial and the
+      sign-out, without any token.
+- [ ] On the phone: install the PWA (Share → Add to Home Screen); it opens, signs in, and after signing out
+      it shows the sign-in page, not a cached app.
+
+## Rehearse locally (no domain, no Pocket ID)
+
+The same compose file, with a fake provider and Caddy's local certificates instead of Let's Encrypt:
+
+```sh
+cp .env.example .env
+# In .env: GIT_AUTHOR_NAME/EMAIL; VAULT_REPO= (empty); BRAIN_DOMAIN=brain.localhost;
+# PUBLIC_URL=https://brain.localhost:8443; OIDC_ISSUER_URL=https://id.localhost:8443;
+# OIDC_CLIENT_ID=brain; OIDC_CLIENT_SECRET=anything; OIDC_ALLOWED_GROUPS=brain;
+# SESSION_SECRET=$(openssl rand -base64 48); AGENT_PROVIDERS=
+mkdir -p data agent-auth/claude agent-auth/codex && printf '{}' > agent-auth/claude.json && touch deploy_key
+cp -r examples/vault vault && git -C vault init -q -b main && git -C vault add -A && \
+  git -C vault -c user.name=t -c user.email=t@t commit -qm init
+docker compose -f compose.yaml -f deploy/test/compose.test.yaml up -d --build
+curl -sk -o /dev/null -w '%{http_code}\n' https://brain.localhost:8443/api/meta   # 401
+```
+
+Open `https://brain.localhost:8443`, accept the local certificate: sign-in happens without a password as
+`johndoe` in group `brain`. Never expose the fake provider. `docker compose -f compose.yaml -f
+deploy/test/compose.test.yaml down -v` removes everything.
 
 ## Backups
 
-- `DATA_DIR` holds `app.db` (chat threads and run history). Stop the container, copy the directory (or
-  `sqlite3 app.db ".backup ..."` while running), then start it again. The agent worktrees inside can be
-  skipped; they are disposable.
-- The vault is backed up by its git remote.
-- `agent-auth/` holds dedicated CLI logins; if lost, repeat the container login commands.
+- **`DATA_DIR`** holds `app.db` (tasks, chat threads, run history, sessions) and its write-ahead log
+  `app.db-wal`. Copy them together while the app is stopped, or take a consistent copy while it runs:
+
+  ```sh
+  docker compose exec -w /app/server brain-app node -e "require('better-sqlite3')('/data/app/app.db').backup('/data/app/backup.db').then(()=>console.log('ok'))"
+  cp data/backup.db /safe/place/app-$(date +%F).db
+  ```
+
+  The agent worktrees under `DATA_DIR/worktrees` are disposable. Restoring: stop, put the file back as
+  `app.db`, delete any `app.db-wal` and `app.db-shm` next to it, start.
+
+- **The vault** is backed up by its GitHub repository (every change is a commit that the app pushes); the
+  sync status in the top bar shows commits waiting to be pushed.
+- **`.env`, `deploy_key`, `agent-auth/`**: keep a copy somewhere safe; without them you recreate the key, the
+  OIDC secret (sessions survive only with the same `SESSION_SECRET`) and the CLI logins.
+
+## Updating and rolling back
+
+```sh
+cd ~/brain
+git fetch && git log --oneline HEAD..origin/main     # what is coming
+git rev-parse HEAD > .previous-release               # remember where you were
+git pull
+docker compose up -d --build
+docker compose ps
+```
+
+Rolling back: back up `app.db` first (database migrations run forward only), then
+
+```sh
+git checkout "$(cat .previous-release)"
+docker compose up -d --build
+```
+
+and restore the `app.db` copied before the update if the newer version had migrated it. Old images:
+`docker image prune`.
+
+## GitHub for project pages (optional)
+
+Project pages list a repository's open pull requests and issues. For private repositories, create a
+**fine-grained personal access token** (GitHub → Settings → Developer settings → Fine-grained tokens):
+
+- **Repository access**: _Only select repositories_, the project repositories (not the vault: it uses the
+  deploy key).
+- **Permissions → Repository**: _Metadata: Read-only_ (mandatory), _Pull requests: Read-only_,
+  _Issues: Read-only_. Nothing else; no account permissions.
+- An expiry date you will notice (90 days), then `GH_TOKEN=github_pat_…` in `.env`.
+
+The token is read by the server only; it never reaches the browser or an API response.
 
 ## Troubleshooting
 
-- **Sync conflict banner.** A pull produced a merge conflict; the app stops writing. Resolve it in the
-  clone (`git -C "$VAULT_DIR" status`, fix the files, commit) or abort with `git merge --abort`, then
-  reload. The banner clears on the next successful sync.
-- **Chat says the CLI is logged out.** Repeat the container login commands above;
-  the mounted directories update in place, no restart needed. If it persists, check that `BRAIN_UID`
-  matches that user (`docker compose exec brain-app id`).
-- **`Permission denied (publickey)` on sync.** The key is not a deploy key with write access, or its mode is
-  not `600`: `docker compose exec brain-app ssh -T -i /home/brain/.ssh/deploy_key git@<host>`.
-- **401 on every request.** `ALLOWED_USER` differs from your Tailscale login, or you are reaching the app
-  without Tailscale Serve (the header is missing). Check `docker compose logs brain-app`.
-- **Unhealthy container.** `docker compose logs brain-app`; most often `VAULT_DIR` is not a git clone or
-  `DATA_DIR` is not writable by `BRAIN_UID`.
+- **The app does not start; the log says "Invalid configuration"**: it lists every variable to fix.
+- **"Sign-in unavailable"**: the server cannot reach `OIDC_ISSUER_URL` (`docker compose exec brain-app
+  node -e "fetch(process.env.OIDC_ISSUER_URL+'/.well-known/openid-configuration').then(r=>console.log(r.status))"`).
+- **"That sign-in could not be completed"**: the callback did not match the request (opened in another
+  browser, older than ten minutes, or the Callback URL in Pocket ID differs from `PUBLIC_URL/auth/callback`).
+- **"Access denied" for yourself**: the `OIDC_ALLOWED_*` values do not match; the security log line shows
+  the `sub` and email the provider sent.
+- **Sync error in the top bar**: click it for the reason (no network, a key GitHub refused, a host key
+  mismatch) and Retry. `Permission denied (publickey)`: the deploy key lacks write access or its mode is not
+  `600`. A **sync conflict** stops writing: resolve it in `VAULT_DIR` (`git status`, fix, commit) or
+  `git merge --abort`; the banner clears on the next sync.
+- **Chat says the CLI is logged out**: repeat step 4; the mounted folders update in place.
+- **Unhealthy container**: `docker compose logs brain-app`; most often `DATA_DIR` or `VAULT_DIR` are not
+  writable by `BRAIN_UID`.

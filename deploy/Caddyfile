@@ -1,0 +1,23 @@
+# Caddy in front of brain-app: automatic HTTPS (Let's Encrypt) for BRAIN_DOMAIN, the only way in.
+# Caddy trusts no proxy in front of it (its default): it replaces any X-Forwarded-For a client sends with
+# the address it saw, which is what brain-app reads with TRUST_PROXY=true.
+{
+	email {$ACME_EMAIL}
+}
+
+{$BRAIN_DOMAIN} {
+	encode zstd gzip
+
+	# brain-app sets its own security headers (CSP with nonces, HSTS, COOP...): Caddy only hides itself.
+	header -Server
+
+	reverse_proxy brain-app:3000 {
+		# Server-sent events (live updates, chat) must reach the browser as they are written.
+		flush_interval -1
+	}
+
+	log {
+		output stdout
+		format json
+	}
+}

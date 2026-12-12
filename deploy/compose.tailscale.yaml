@@ -1,0 +1,8 @@
+# Path B: Tailscale only. Publishes the app on 127.0.0.1:3000 for `tailscale serve`; Caddy is not used.
+#   docker compose -f compose.yaml -f deploy/compose.tailscale.yaml up -d brain-app
+services:
+  brain-app:
+    ports: ["127.0.0.1:3000:3000"]
+    environment:
+      AUTH_MODE: tailscale
+      TRUST_PROXY: "false"
