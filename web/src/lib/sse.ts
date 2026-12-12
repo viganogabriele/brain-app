@@ -1,5 +1,5 @@
 import { ServerEventSchema, type Meta, type ServerEvent } from "@brain/shared";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type Query } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
 import { usePrivateMode } from "./private-mode.tsx";
@@ -43,6 +43,8 @@ export function useSSE(factory: EventSourceFactory = createEventSource) {
 
   useEffect(() => {
     const stream = factory(`/api/events${isPrivate ? "?private=1" : ""}`);
+    const openedAt = Date.now();
+    let greeted = false;
 
     const receive: EventListener = (message) => {
       if (!(message instanceof MessageEvent)) {
@@ -77,8 +79,14 @@ export function useSSE(factory: EventSourceFactory = createEventSource) {
       }
 
       if (data.type === "hello") {
-        void client.invalidateQueries({ queryKey: ["cockpit"] });
-        void client.invalidateQueries({ queryKey: ["tasks"] });
+        // The first hello of a stream only refreshes what was loaded before it opened; data fetched
+        // alongside it is current. A later hello is a reconnect: anything may have changed meanwhile.
+        const reconnect = greeted;
+        const stale = (query: Query) => reconnect || query.state.dataUpdatedAt < openedAt;
+
+        greeted = true;
+        void client.invalidateQueries({ queryKey: ["cockpit"], predicate: stale });
+        void client.invalidateQueries({ queryKey: ["tasks"], predicate: stale });
 
         const previous =
           lastVersion.current ?? client.getQueryData<Meta>(queryKeys.meta(isPrivate))?.version;

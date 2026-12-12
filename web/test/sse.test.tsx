@@ -64,8 +64,8 @@ describe("SSE", () => {
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 5 })));
     // A reconnect refreshes tasks and the cockpit files, which the index version does not cover.
     expect(invalidate).toHaveBeenCalledTimes(3);
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["cockpit"] });
-    expect(invalidate).toHaveBeenLastCalledWith({ queryKey: ["tasks"] });
+    expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["cockpit"] }));
+    expect(invalidate).toHaveBeenLastCalledWith(expect.objectContaining({ queryKey: ["tasks"] }));
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 6 })));
     expect(invalidate).toHaveBeenCalledTimes(6);
   });
@@ -73,9 +73,18 @@ describe("SSE", () => {
   it("compares the initial hello with the meta version", () => {
     const { source, invalidate } = setup();
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 4 })));
-    expect(invalidate).toHaveBeenCalledWith({ queryKey: ["tasks"] });
+    expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["tasks"] }));
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 7 })));
     expect(invalidate).toHaveBeenCalledTimes(5);
+  });
+
+  it("does not refetch on the first hello what was loaded alongside the stream, but does on a reconnect", () => {
+    const { source, client } = setup();
+    client.setQueryData(["tasks"], []);
+    act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 4 })));
+    expect(client.getQueryState(["tasks"])?.isInvalidated).toBe(false);
+    act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 4 })));
+    expect(client.getQueryState(["tasks"])?.isInvalidated).toBe(true);
   });
 
   it("refreshes the cockpit files when one changes", () => {
