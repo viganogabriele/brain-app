@@ -1,3 +1,4 @@
+import { DESKTOP_SHELL } from "../../lib/viewport.ts";
 import { ModelChoiceSchema } from "@brain/shared";
 import { SelectField } from "../ui/select-field.tsx";
 import type { ModelChoice, Run } from "@brain/shared";
@@ -174,7 +175,7 @@ export function Composer({
             event.key === "Enter" &&
             !event.shiftKey &&
             !event.nativeEvent.isComposing &&
-            (window.matchMedia?.("(min-width: 768px)").matches ?? true)
+            (window.matchMedia?.(DESKTOP_SHELL).matches ?? true)
           ) {
             event.preventDefault();
 

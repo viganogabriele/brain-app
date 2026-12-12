@@ -1,3 +1,4 @@
+import { isPhoneShell } from "../../lib/viewport.ts";
 import "./problems.css";
 
 import type { Collection, Problem, ProblemKind } from "@brain/shared";
@@ -79,7 +80,7 @@ export function ProblemsPage() {
     chat.prefill(text, paths);
     chat.open();
 
-    if (window.matchMedia?.("(max-width: 767px)").matches) void navigate({ to: "/chat" });
+    if (isPhoneShell()) void navigate({ to: "/chat" });
   }
 
   function fix(problem: Problem) {

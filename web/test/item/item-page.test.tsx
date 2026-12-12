@@ -387,14 +387,14 @@ describe("item page", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/chat"));
   });
 
-  it("shows Not found or private with a Today link on 404", async () => {
+  it("shows Not found or private with a home link on 404", async () => {
     setup(async (input) =>
       input === "/api/meta"
         ? Response.json(meta)
         : Response.json({ error: { code: "not_found", message: "Missing" } }, { status: 404 }),
     );
     expect(await screen.findByRole("heading", { name: "Not found or private" })).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Go to Today" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("link", { name: "Go home" }).getAttribute("href")).toBe("/");
   });
 
   it("copies visible bodies for the item and outgoing files, skips failed and incoming files, and confirms count", async () => {

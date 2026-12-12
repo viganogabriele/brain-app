@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, useNavigate } from "@tanstack/react-router";
 
 import { AppShell } from "../components/shell/app-shell.tsx";
+import { isPhoneShell } from "../lib/viewport.ts";
 import { ChatDockProvider } from "../lib/chat-dock.tsx";
 import { ThemeProvider } from "../lib/cockpit.tsx";
 import { PrivateModeProvider } from "../lib/private-mode.tsx";
@@ -23,7 +24,7 @@ function RootLayout() {
       <ThemeProvider>
         <ChatDockProvider
           onPrefill={() => {
-            if (window.matchMedia("(max-width: 767px)").matches) {
+            if (isPhoneShell()) {
               void navigate({ to: "/chat" });
             }
           }}

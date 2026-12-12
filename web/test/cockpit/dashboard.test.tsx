@@ -246,6 +246,29 @@ links:
     expect(writes[0]?.content).toMatch(/title: Mantra[\s\S]*height: 3/);
   });
 
+  it("shows the save state and undoes layout changes one at a time from the edit bar", async () => {
+    const { writes } = setup("/");
+
+    await screen.findByRole("region", { name: "Mantra" });
+    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+
+    const bar = await screen.findByRole("region", { name: "Editing this space" });
+    const undo = within(bar).getByRole("button", { name: /Undo/ });
+
+    expect(undo.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(
+      await within(screen.getByRole("region", { name: "Mantra" })).findByRole("button", {
+        name: "Height 3",
+      }),
+    );
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(await within(bar).findByText(/Saved to/)).toBeTruthy();
+    fireEvent.click(undo);
+    await waitFor(() => expect(writes).toHaveLength(2));
+    expect(writes[1]?.content).not.toMatch(/title: Mantra[\s\S]*height: 3/);
+    expect(undo.hasAttribute("disabled")).toBe(true);
+  });
+
   it("puts a removed widget back with Undo, keeping changes made after the removal", async () => {
     // The app's toaster lives in main.tsx, outside the router this test renders.
     render(<Toaster />);

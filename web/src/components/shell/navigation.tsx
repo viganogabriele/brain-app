@@ -40,7 +40,7 @@ function CollectionIcon({ collection }: { collection: Collection }) {
 }
 
 const rowClass =
-  "nav-row relative flex min-h-13 items-center gap-3 rounded-full px-4 text-sm text-subtle-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground md:min-h-10";
+  "nav-row relative flex min-h-13 items-center gap-3 rounded-full px-4 text-sm text-subtle-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground desk:min-h-10";
 
 /** The moving pill behind the active sidebar entry. */
 function ActivePill() {
@@ -300,7 +300,7 @@ export function LeftNav({ meta }: { meta?: Meta }) {
         className="sidebar-search mx-1 mb-2 flex h-10 items-center gap-2.5 rounded-full px-3.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
       >
         <Search className="size-4" />
-        <span className="flex-1 text-left">Search or jump…</span>
+        <span className="min-w-0 flex-1 truncate text-left">Search or jump…</span>
         <kbd className="kbd">⌘K</kbd>
       </button>
       <div className="min-h-0 flex-1">
@@ -333,7 +333,7 @@ export function LeftNav({ meta }: { meta?: Meta }) {
 
 export function BottomTabs() {
   return (
-    <nav data-shell-tabs aria-label="Bottom tabs" className="shell-dock flex shrink-0 md:hidden">
+    <nav data-shell-tabs aria-label="Bottom tabs" className="shell-dock flex shrink-0 desk:hidden">
       {[
         { to: "/", label: "Home", Icon: Sparkles },
         { to: "/chat", label: "Chat", Icon: MessageSquare },

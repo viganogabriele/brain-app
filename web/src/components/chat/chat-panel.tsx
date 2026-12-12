@@ -1,3 +1,4 @@
+import { DESKTOP_SHELL } from "../../lib/viewport.ts";
 import "./chat.css";
 import { ScrollArea } from "../ui/scroll-area.tsx";
 import { X } from "lucide-react";
@@ -115,9 +116,7 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
   const [listOpen, setListOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [phone, setPhone] = useState(
-    () => !(window.matchMedia?.("(min-width: 768px)").matches ?? true),
-  );
+  const [phone, setPhone] = useState(() => !(window.matchMedia?.(DESKTOP_SHELL).matches ?? true));
 
   const end = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
@@ -129,7 +128,7 @@ export function ChatPanel({ headerActions }: { headerActions?: ReactNode }) {
   const pending = create.isPending || send.isPending || update.isPending;
 
   useEffect(() => {
-    const media = window.matchMedia?.("(min-width: 768px)");
+    const media = window.matchMedia?.(DESKTOP_SHELL);
     const change = () => setPhone(!media.matches);
     media?.addEventListener("change", change);
 

@@ -104,6 +104,11 @@
   position: relative;
   min-width: 0;
   height: clamp(28rem, calc(100dvh - 19rem), 48rem);
+  /* The phone shell has a header and a dock: the canvas fits what is left, so its controls are on screen
+     (a drag on the canvas pans the graph, it cannot scroll the page to reach them). */
+  @media (width < 768px), (height < 512px) {
+    height: max(18rem, calc(100dvh - 26rem));
+  }
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius);

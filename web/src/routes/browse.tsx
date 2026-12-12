@@ -69,7 +69,6 @@ function BrowsePage() {
                 key={collection.name}
                 to="/c/$name"
                 params={{ name: collection.name }}
-                aria-label={`${collection.label} ${formatCount(collection.count)}`}
                 data-browse-collection-link
                 data-collection-color={collection.color}
               >
@@ -85,7 +84,10 @@ function BrowsePage() {
                     >
                       {collection.label}
                     </span>
-                    <div data-browse-collection-number>{formatCount(collection.count)}</div>
+                    <div data-browse-collection-number>
+                      <span className="sr-only">, </span>
+                      {formatCount(collection.count)}
+                    </div>
                   </CardContent>
                 </Card>
               </Link>
@@ -96,15 +98,11 @@ function BrowsePage() {
           Workspace
         </SectionLabel>
         {meta.data && (
-          <Link
-            to="/notes"
-            aria-label={`Notes ${formatCount(meta.data.notesCount)}`}
-            data-browse-workspace-link
-            data-browse-notes
-          >
+          <Link to="/notes" data-browse-workspace-link data-browse-notes>
             <IconBadge icon={FileText} tone="muted" />
             <span className="flex-1">Notes</span>
             <span className="tabular-nums text-muted-foreground">
+              <span className="sr-only">, </span>
               {formatCount(meta.data.notesCount)}
             </span>
             <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
@@ -116,12 +114,7 @@ function BrowsePage() {
           <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
         </Link>
         {meta.data && (
-          <Link
-            to="/problems"
-            aria-label={`Problems ${formatCount(meta.data.problemCount)}`}
-            data-browse-workspace-link
-            data-browse-problems
-          >
+          <Link to="/problems" data-browse-workspace-link data-browse-problems>
             <IconBadge icon={TriangleAlert} tone="muted" />
             <span className="flex-1">Problems</span>
             <span
@@ -131,6 +124,7 @@ function BrowsePage() {
                   : "tabular-nums text-muted-foreground"
               }
             >
+              <span className="sr-only">, </span>
               {formatCount(meta.data.problemCount)}
             </span>
             <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />

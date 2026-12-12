@@ -1,5 +1,13 @@
 import { useEffect } from "react";
 
+/** The desktop shell (sidebar, chat pane): the same query as the `desk:` variant in index.css. */
+export const DESKTOP_SHELL = "(min-width: 768px) and (min-height: 512px)";
+
+/** True when the phone shell (dock, full-screen chat) is in use. */
+export function isPhoneShell(): boolean {
+  return !(window.matchMedia?.(DESKTOP_SHELL).matches ?? true);
+}
+
 /** Height of what covers the bottom of the layout viewport (the on-screen keyboard), in CSS pixels. */
 export function keyboardInset(
   innerHeight: number,

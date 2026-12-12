@@ -174,7 +174,7 @@ export function HeroWidget({ options }: WidgetProps) {
             transition={{ staggerChildren: 0.08, delayChildren: 0.05 }}
             className={cn(
               "min-w-0 font-display leading-display tracking-tight",
-              compact ? "text-4xl md:text-5xl" : "text-5xl md:text-7xl",
+              compact ? "text-4xl md:text-5xl" : "text-4xl sm:text-5xl md:text-7xl",
             )}
           >
             <motion.span variants={word} className="inline-block text-subtle-foreground">
@@ -188,7 +188,9 @@ export function HeroWidget({ options }: WidgetProps) {
             )}
           </motion.h1>
           {showClock && (
-            <div className="pb-1 md:text-right">
+            // On a phone the status bar already shows the time: the clock would only push the day's
+            // numbers below the fold.
+            <div className="pb-1 max-sm:hidden md:text-right">
               <p className="font-mono text-4xl font-light tabular-nums tracking-tight md:text-5xl">
                 <time dateTime={now.toISOString()}>
                   {String(now.getHours()).padStart(2, "0")}
@@ -208,10 +210,13 @@ export function HeroWidget({ options }: WidgetProps) {
         {subtitle ? (
           <p className="max-w-2xl text-base text-subtle-foreground">{subtitle}</p>
         ) : facts === null ? null : facts !== "loading" ? (
-          <ul aria-label="Today in numbers" className="flex flex-wrap gap-2">
+          <ul
+            aria-label="Today in numbers"
+            className="flex gap-2 max-sm:-mx-1 max-sm:overflow-x-auto max-sm:px-1 max-sm:pb-1 sm:flex-wrap"
+          >
             {facts.map((fact) => (
               <li key={fact.key}>
-                <Link to={fact.to} className="fact-pill" data-tone={fact.tone}>
+                <Link to={fact.to} className="fact-pill whitespace-nowrap" data-tone={fact.tone}>
                   {fact.text}
                 </Link>
               </li>
@@ -226,7 +231,10 @@ export function HeroWidget({ options }: WidgetProps) {
         )}
       </div>
       {showProgress && (
-        <ul aria-label="Time gone" className="flex flex-wrap gap-x-8 gap-y-4">
+        <ul
+          aria-label="Time gone"
+          className="grid grid-cols-4 gap-2 sm:flex sm:flex-wrap sm:gap-x-8 sm:gap-y-4"
+        >
           {(
             [
               ["Day", p.day],
@@ -235,7 +243,7 @@ export function HeroWidget({ options }: WidgetProps) {
               ["Year", p.year],
             ] as const
           ).map(([label, value]) => (
-            <li key={label} className="flex items-center gap-3">
+            <li key={label} className="flex items-center gap-3 max-sm:flex-col max-sm:gap-1">
               <Ring value={value} size={40} stroke={3}>
                 <span aria-hidden="true" className="text-3xs tabular-nums text-subtle-foreground">
                   {Math.floor(value * 100)}
@@ -243,8 +251,10 @@ export function HeroWidget({ options }: WidgetProps) {
               </Ring>
               <span className="text-xs leading-tight text-muted-foreground">
                 {label}
-                <br />
-                <span className="text-foreground">{Math.floor(value * 100)}% gone</span>
+                <br className="max-sm:hidden" />
+                <span className="text-foreground max-sm:sr-only">
+                  {Math.floor(value * 100)}% gone
+                </span>
               </span>
             </li>
           ))}

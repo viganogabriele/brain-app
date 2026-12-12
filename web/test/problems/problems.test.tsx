@@ -159,7 +159,7 @@ describe("Problems", () => {
 
     setup(fetcher);
     expect(await screen.findByRole("alert")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry now" }));
     expect(await screen.findByText("No problems")).toBeTruthy();
   });
 });

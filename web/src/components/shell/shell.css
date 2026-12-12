@@ -34,7 +34,7 @@
 [data-slot="disclosure-chevron"] {
   transition: transform 180ms ease-out;
 }
-@media (width < 1024px) and (width >= 768px) {
+@media (width < 1024px) and (width >= 768px) and (height >= 512px) {
   .app-sidebar {
     width: 196px;
   }
@@ -49,7 +49,7 @@
     padding: 28px;
   }
 }
-@media (width < 768px) {
+@media (width < 768px), (height < 512px) {
   .shell-layout {
     padding: 0;
     gap: 0;

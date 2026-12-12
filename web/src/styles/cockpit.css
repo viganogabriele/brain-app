@@ -1043,3 +1043,42 @@
     opacity: 1;
   }
 }
+
+/* ---- edit mode: one floating bar for status, Undo, adding and Done ------------------------------- */
+/* Floating, so entering edit mode moves nothing on the page. */
+@utility dash-editbar {
+  position: fixed;
+  left: 50%;
+  bottom: calc(20px + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  max-width: calc(100vw - 24px);
+  padding: 6px 6px 6px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--popover) 94%, transparent);
+  backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: var(--floating-shadow);
+  transform: translateX(-50%);
+  animation: editbar-in 220ms var(--ease-out) both;
+
+  /* The phone dock sits at the bottom: the bar floats just above it. */
+  @media (width < 768px), (height < 512px) {
+    bottom: calc(96px + env(safe-area-inset-bottom));
+  }
+  :root[data-motion="none"] & {
+    animation: none;
+  }
+}
+@keyframes editbar-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 12px);
+  }
+}
+.dash-grid[data-editing] {
+  padding-bottom: 72px;
+}

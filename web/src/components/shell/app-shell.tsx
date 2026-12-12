@@ -4,7 +4,7 @@ import "./shell.css";
 
 import { Outlet, useLocation, useNavigate } from "@tanstack/react-router";
 import { Maximize2, Minimize2, X } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useChatDock } from "../../lib/chat-dock.tsx";
 import { useSpotlight } from "../../lib/cockpit.tsx";
@@ -12,7 +12,7 @@ import { Ambient } from "./ambient.tsx";
 import { useMeta } from "../../lib/queries.ts";
 import { useSearchDialog } from "../../lib/search-dialog.tsx";
 import { useSSE, type EventSourceFactory } from "../../lib/sse.ts";
-import { useKeyboardInset } from "../../lib/viewport.ts";
+import { DESKTOP_SHELL, useKeyboardInset } from "../../lib/viewport.ts";
 import { ChatPanel } from "../chat/chat-panel.tsx";
 import { SearchDialog } from "../search/search-dialog.tsx";
 import { Button } from "../ui/button.tsx";
@@ -47,6 +47,19 @@ function ChatPane() {
   const chat = useChatDock();
   const [expanded, setExpanded] = useState(false);
   const fullWidth = expanded && chat.isOpen;
+  const pane = useRef<HTMLElement>(null);
+
+  // Opening the pane (⌘J, a button) puts the caret in the composer, unless focus is already inside.
+  useEffect(() => {
+    if (!chat.isOpen) return undefined;
+
+    const frame = requestAnimationFrame(() => {
+      if (pane.current?.contains(document.activeElement)) return;
+      pane.current?.querySelector<HTMLTextAreaElement>("textarea")?.focus();
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [chat.isOpen]);
 
   return (
     <ResizablePanelGroup orientation="horizontal">
@@ -66,6 +79,7 @@ function ChatPane() {
           {!fullWidth && <ResizableHandle withHandle />}
           <ResizablePanel id="chat" defaultSize="30%" minSize="20%">
             <aside
+              ref={pane}
               aria-label="Chat pane"
               className="shell-chat flex h-full flex-col overflow-hidden rounded-3xl border bg-card shadow-card"
             >
@@ -114,12 +128,10 @@ export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSou
   const pathname = useLocation({ select: (location) => location.pathname });
   const chatRoute = pathname === "/chat";
 
-  const [desktop, setDesktop] = useState(
-    () => window.matchMedia?.("(min-width: 768px)").matches ?? true,
-  );
+  const [desktop, setDesktop] = useState(() => window.matchMedia?.(DESKTOP_SHELL).matches ?? true);
 
   useEffect(() => {
-    const media = window.matchMedia?.("(min-width: 768px)");
+    const media = window.matchMedia?.(DESKTOP_SHELL);
 
     const change = () => setDesktop(media.matches);
     media?.addEventListener("change", change);

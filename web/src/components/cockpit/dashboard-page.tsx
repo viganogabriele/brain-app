@@ -38,7 +38,9 @@ import {
   Plus,
   Settings2,
   Sparkles,
+  RotateCw,
   Trash2,
+  Undo2,
 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import {
@@ -50,9 +52,11 @@ import {
   type ErrorInfo,
   type ReactNode,
 } from "react";
+import { useIsMutating } from "@tanstack/react-query";
 import { toast } from "sonner";
 
 import {
+  cockpitWriteKey,
   useDashboards,
   useRemoveDashboard,
   useSaveCockpitFile,
@@ -569,19 +573,75 @@ function DashboardView({
     useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   );
 
-  function commit(next: DashboardBlock[]) {
+  // Layouts before each change of this visit, newest last: Undo (and ⌘Z while editing) walks back.
+  const history = useRef<DashboardBlock[][]>([]);
+  const [canUndo, setCanUndo] = useState(false);
+  const writing = useIsMutating({ mutationKey: cockpitWriteKey }) > 0;
+
+  const [saveState, setSaveState] = useState<{ saved: boolean; error: string | null }>({
+    saved: false,
+    error: null,
+  });
+
+  function apply(next: DashboardBlock[]): boolean {
     const current = latest.current.dashboard;
 
     if (current.error !== null) {
       toast.error(`Fix the frontmatter of ${current.path} before changing it here`);
 
-      return;
+      return false;
     }
 
     latest.current = { ...latest.current, blocks: next };
     setBlocks(next);
-    void saveDashboard({ ...current, blocks: next }).catch(() => {});
+    saveDashboard({ ...current, blocks: next }).then(
+      () => setSaveState({ saved: true, error: null }),
+      (error: Error) => setSaveState({ saved: false, error: error.message }),
+    );
+
+    return true;
   }
+
+  function commit(next: DashboardBlock[]) {
+    const before = latest.current.blocks;
+
+    if (!apply(next)) return;
+    history.current = [...history.current.slice(-29), before];
+    setCanUndo(true);
+  }
+
+  function undo() {
+    const previous = history.current.at(-1);
+
+    if (!previous) return;
+    history.current = history.current.slice(0, -1);
+    setCanUndo(history.current.length > 0);
+    apply(previous);
+  }
+
+  const undoLatest = useRef(undo);
+  undoLatest.current = undo;
+
+  useEffect(() => {
+    if (!editing) return undefined;
+
+    const keydown = (event: KeyboardEvent) => {
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "z" &&
+        !typing(event.target) &&
+        !overlayOpen()
+      ) {
+        event.preventDefault();
+        undoLatest.current();
+      }
+    };
+
+    window.addEventListener("keydown", keydown);
+
+    return () => window.removeEventListener("keydown", keydown);
+  }, [editing]);
 
   function update(index: number, block: DashboardBlock) {
     commit(blocks.map((entry, other) => (other === index ? block : entry)));
@@ -635,7 +695,7 @@ function DashboardView({
   // first block (a framed card, Markdown) they would cover its edge.
   const firstBlock = blocks[0];
   const hasHero = firstBlock?.kind === "widget" && firstBlock.type === "hero";
-  const overlay = hasHero && !editing;
+  const overlay = hasHero;
 
   const compactHero =
     firstBlock?.kind === "widget" &&
@@ -754,31 +814,52 @@ function DashboardView({
         </div>
       )}
 
-      <AnimatePresence>
-        {editing && (
-          <motion.p
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={{ opacity: 0, height: 0 }}
-            className="flex items-center gap-2 overflow-hidden text-xs text-muted-foreground"
+      {editing && (
+        <div role="region" aria-label="Editing this space" className="dash-editbar">
+          <span className="live-dot shrink-0" />
+          <p role="status" aria-live="polite" className="min-w-0 truncate text-xs">
+            {saveState.error ? (
+              <span className="text-destructive">Not saved: {saveState.error}</span>
+            ) : writing ? (
+              "Saving…"
+            ) : saveState.saved ? (
+              <>
+                Saved to <code className="font-mono">{dashboard.path}</code>
+              </>
+            ) : (
+              <span className="text-muted-foreground">
+                Drag, resize, click a widget for its settings
+                {!dashboard.file.exists && ": the first change creates the file"}
+              </span>
+            )}
+          </p>
+          {saveState.error && (
+            <Button variant="outline" size="sm" onClick={() => apply(latest.current.blocks)}>
+              <RotateCw /> Retry
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!canUndo}
+            onClick={undo}
+            title="Undo the last change (⌘Z)"
           >
-            <span className="live-dot shrink-0" />
-            {/* One inline run of text: the flex gap would otherwise split it around the code and keys. */}
-            <span>
-              Editing <code className="font-mono text-foreground">{dashboard.path}</code>: drag,
-              resize, click a widget for its settings. Each change is a commit.
-              {!dashboard.file.exists &&
-                " This layout was generated from your vault: the first change creates the file."}{" "}
-              <kbd className="kbd">E</kbd> toggles, <kbd className="kbd">Esc</kbd> ends.
-            </span>
-          </motion.p>
-        )}
-      </AnimatePresence>
+            <Undo2 /> <span className="max-sm:sr-only">Undo</span>
+          </Button>
+          <Button variant="outline" size="sm" onClick={() => setGallery(true)}>
+            <Plus /> <span className="max-sm:sr-only">Widget</span>
+          </Button>
+          <Button size="sm" onClick={() => setEditing(false)} title="Done (E or Esc)">
+            <Check /> Done
+          </Button>
+        </div>
+      )}
 
       <div className="relative">
         {overlay && (
           <header data-hero data-compact={compactHero || undefined} className="dash-header">
-            {actions}
+            {!editing && actions}
           </header>
         )}
         <DndContext

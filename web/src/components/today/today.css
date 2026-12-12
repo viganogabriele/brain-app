@@ -182,7 +182,9 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-@container (width < 560px) {
+/* Three tiles fit down to ~420px (a tablet column beside the sidebar); below that they become a row to
+   swipe, each wide enough to read whole. */
+@container (width < 420px) {
   [data-today-stats] {
     grid-template-columns: repeat(3, minmax(190px, 1fr));
     overflow-x: auto;

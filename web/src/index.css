@@ -11,6 +11,9 @@
 @import "./styles/cockpit.css";
 
 @custom-variant dark (&:is(.dark *));
+/* The desktop shell (sidebar, top bar): wide enough and tall enough. A phone held sideways is wider than
+   768px but keeps the phone shell, whose dock and header need far less height. */
+@custom-variant desk (@media (width >= 48rem) and (height >= 32rem));
 
 /*
  * Cortex: a near-black, blue-tinted ground with glass panels lit by one accent.

@@ -91,7 +91,7 @@ it("shows read errors with retry and an empty result", async () => {
   });
   expect((await screen.findByRole("alert")).textContent).toContain("Unavailable");
   failed = false;
-  fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+  fireEvent.click(screen.getByRole("button", { name: "Retry now" }));
   expect(await screen.findByText("No items in this collection.")).toBeTruthy();
 });
 

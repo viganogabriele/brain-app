@@ -6,6 +6,12 @@
   min-height: 16rem;
   padding: 12px;
 }
+/* As a page, the chat lines up with every other page's content (the pane keeps its tight padding). */
+@media (width >= 1024px) and (height >= 512px) {
+  [data-chat-panel][data-chat-route] {
+    padding: 12px calc(2.5rem * var(--density)) calc(1.5rem * var(--density));
+  }
+}
 [data-chat-header] {
   display: flex;
   align-items: center;

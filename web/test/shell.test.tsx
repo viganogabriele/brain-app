@@ -67,7 +67,7 @@ function setup(
 describe("application shell", () => {
   it("renders metadata navigation in order with counts and an active entry", async () => {
     setup();
-    await screen.findByRole("link", { name: "Books 4" });
+    await screen.findByRole("link", { name: /^Books\W*4$/ });
     const nav = await screen.findByRole("navigation", { name: "Main navigation" });
     const links = within(nav).getAllByRole("link");
     expect(links.map((link) => link.textContent)).toEqual([
@@ -75,19 +75,21 @@ describe("application shell", () => {
       "Tasks",
       "Today",
       "Graph",
-      "Books4",
-      "Recipes3",
-      "Notes6",
+      "Books, 4",
+      "Recipes, 3",
+      "Notes, 6",
     ]);
     expect(links[0]?.getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: /Customize/ }).getAttribute("href")).toBe("/customize");
-    expect(within(nav).getByRole("link", { name: "Books 4" }).getAttribute("href")).toBe(
-      "/c/books",
-    );
     expect(
-      screen.getByRole("link", { name: "Problems, 2" }).querySelector('[data-slot="badge"]')
+      within(nav)
+        .getByRole("link", { name: /^Books\W*4$/ })
+        .getAttribute("href"),
+    ).toBe("/c/books");
+    expect(
+      screen.getByRole("link", { name: /^Problems\W*2$/ }).querySelector('[data-slot="badge"]')
         ?.textContent,
-    ).toBe("2");
+    ).toBe(", 2");
   });
 
   it("changes the meta query key and fetch URL when Show private is toggled", async () => {
@@ -115,15 +117,15 @@ describe("application shell", () => {
     const toggle = await screen.findByRole("switch", { name: "Show private files" });
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     fireEvent.click(toggle);
-    await screen.findByRole("link", { name: "Notes, 9" });
+    await screen.findByRole("link", { name: /^Notes\W*9$/ });
     expect(fetchSpy.mock.calls.some(([input]) => input === "/api/meta?private=1")).toBe(true);
     expect(client.getQueryData(queryKeys.meta(true))).toMatchObject({ notesCount: 9 });
     expect(client.getQueryData(queryKeys.meta(false))).toMatchObject({ notesCount: 6 });
     fireEvent.click(toggle);
-    await screen.findByRole("link", { name: "Notes, 6" });
+    await screen.findByRole("link", { name: /^Notes\W*6$/ });
     // Back to the public view: served from the cache, which SSE invalidates when the vault changes.
     expect(fetchSpy.mock.calls.filter(([input]) => input === "/api/meta")).toHaveLength(1);
-    expect(screen.queryByRole("link", { name: "Notes, 9" })).toBeNull();
+    expect(screen.queryByRole("link", { name: /^Notes\W*9$/ })).toBeNull();
   });
 
   it("lists conflict files below the header", async () => {
@@ -205,11 +207,11 @@ describe("application shell", () => {
       "Home",
       "Tasks",
       "Today",
-      "Books4",
-      "Recipes3",
-      "Notes6",
+      "Books, 4",
+      "Recipes, 3",
+      "Notes, 6",
       "Graph",
-      "Problems2",
+      "Problems, 2",
       "Customize",
     ]);
     expect(screen.queryByRole("navigation", { name: "Main navigation" })).toBeNull();
@@ -237,7 +239,7 @@ describe("application shell", () => {
   it("starts with chat collapsed on a tablet", async () => {
     vi.stubGlobal("matchMedia", mediaAt(900));
     setup();
-    await screen.findByRole("link", { name: "Books 4" });
+    await screen.findByRole("link", { name: /^Books\W*4$/ });
     expect(screen.queryByRole("complementary", { name: "Chat pane" })).toBeNull();
     fireEvent.keyDown(window, { key: "j", metaKey: true });
     expect(screen.getByRole("complementary", { name: "Chat pane" })).toBeTruthy();
@@ -296,18 +298,18 @@ describe("application shell", () => {
     );
 
     setup("/", fetcher);
-    await screen.findByRole("status", { name: "Loading navigation" });
+    await screen.findByRole("status", { name: "Loading dashboard" });
     await act(async () => {
       finish?.(
         Response.json({ error: { code: "internal", message: "Try again" } }, { status: 500 }),
       );
     });
-    await screen.findByRole("alert");
-    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await screen.findByText("The server could not answer");
+    fireEvent.click(screen.getByRole("button", { name: "Retry now" }));
     await act(async () => {
       finish?.(Response.json(metaFixture));
     });
-    await screen.findByRole("link", { name: "Books 4" });
+    await screen.findByRole("link", { name: /^Books\W*4$/ });
     const metaCalls = fetcher.mock.calls.filter(([url]) => url === "/api/meta");
 
     expect(metaCalls).toHaveLength(2);

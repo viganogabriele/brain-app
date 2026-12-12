@@ -1,3 +1,4 @@
+import { isPhoneShell } from "../../lib/viewport.ts";
 import "./search-dialog.css";
 
 import { useNavigate } from "@tanstack/react-router";
@@ -256,8 +257,7 @@ function SearchPalette() {
                 chat.open();
                 close();
 
-                if (window.matchMedia?.("(max-width: 767px)").matches)
-                  void navigate({ to: "/chat" });
+                if (isPhoneShell()) void navigate({ to: "/chat" });
               }}
             >
               <Sparkles />

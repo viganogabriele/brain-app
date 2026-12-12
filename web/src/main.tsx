@@ -15,6 +15,9 @@ const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: Number.POSITIVE_INFINITY,
+      // A second component asking for a query that just failed (the breadcrumb and the page both read an
+      // item) must not send the request again; error states offer Retry and retry on reconnection.
+      retryOnMount: false,
       retry: (failures, error) =>
         failures < 1 &&
         !(

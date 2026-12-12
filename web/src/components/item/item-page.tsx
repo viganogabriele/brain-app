@@ -1,3 +1,4 @@
+import { isPhoneShell } from "../../lib/viewport.ts";
 import "./item-page.css";
 
 import {
@@ -165,7 +166,7 @@ function MissingItem({
         <p className="break-all font-mono text-xs text-muted-foreground">{path}</p>
         {missing ? (
           <Button asChild variant="outline">
-            <Link to="/">Go to Today</Link>
+            <Link to="/">Go home</Link>
           </Button>
         ) : (
           <Button variant="outline" onClick={retry}>
@@ -193,7 +194,7 @@ export function ItemPage({ path }: { path: string }) {
     chat.prefill(text, [path]);
     chat.open();
 
-    if (window.matchMedia?.("(max-width: 767px)").matches) {
+    if (isPhoneShell()) {
       void navigate({ to: "/chat" });
     }
   }
@@ -426,10 +427,7 @@ export function ItemPage({ path }: { path: string }) {
         </div>
         <aside data-item-page-inspector>
           <section aria-label="Properties" data-item-page-properties>
-            <Disclosure
-              defaultOpen={!window.matchMedia?.("(max-width: 767px)").matches}
-              title={<>Properties</>}
-            >
+            <Disclosure defaultOpen={!isPhoneShell()} title={<>Properties</>}>
               {names.length > metricNames.length ? (
                 <PropertyRows
                   names={names.filter((name) => !metricNames.includes(name))}
