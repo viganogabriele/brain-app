@@ -113,7 +113,7 @@ export function renderAuthPage(
 <style nonce="${escapeHtml(nonce)}">
 :root{color-scheme:dark;--fg:#eef0f6;--muted:#a9aec0;--accent:#7c9cff;--ink:#05060a}
 *{box-sizing:border-box}
-body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;background:#05060a radial-gradient(60% 50% at 30% 20%,rgb(124 156 255/.18),transparent 70%),radial-gradient(50% 40% at 80% 80%,rgb(192 132 252/.12),transparent 70%);color:var(--fg);font:15px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;background:radial-gradient(60% 50% at 30% 20%,rgb(124 156 255/.18),transparent 70%),radial-gradient(50% 40% at 80% 80%,rgb(192 132 252/.12),transparent 70%),#05060a;color:var(--fg);font:15px/1.6 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
 main{width:min(440px,100%);padding:36px 32px;border:1px solid rgb(255 255 255/.08);border-radius:24px;background:rgb(17 19 27/.72);backdrop-filter:blur(20px);box-shadow:0 30px 80px -20px rgb(0 0 0/.6)}
 .brand{display:flex;align-items:center;gap:12px;margin-bottom:28px;font-weight:600;font-size:18px;letter-spacing:-.01em}
 .brand img{width:32px;height:32px}
