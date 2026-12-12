@@ -114,7 +114,7 @@ Ogni punto ha lo stato finale: ✅ risolto · ⏳ aperto (con motivo).
 
 ## Rimasto aperto
 
-- ⏳ Tutti i dialog dell'app (non solo quelli della Dashboard) mettono il primo focus sul viewport
+- ✅ (chiuso in `docs/audit-ui-ux.md`, punto 4) Tutti i dialog dell'app (non solo quelli della Dashboard) mettono il primo focus sul viewport
   scrollabile di `ScrollArea`, che mostra un anello di focus attorno al contenuto. Nei dialog della
   Dashboard il focus iniziale ora va sul controllo giusto (Cancel, il primo filtro della gallery); la
   correzione generale tocca il primitivo condiviso `dialog.tsx` / `scroll-area.tsx` e le altre pagine,
@@ -122,6 +122,6 @@ Ogni punto ha lo stato finale: ✅ risolto · ⏳ aperto (con motivo).
 - ⏳ Il vault d'esempio ha tutte le date fra settembre e ottobre 2026: con la data di oggi Agenda e
   Countdown mostrano correttamente lo stato vuoto. Non è un bug dell'app; non ho cambiato i dati di
   esempio perché i test server li usano come fixture.
-- ⏳ Le chiavi React dei blocchi derivano da tipo + titolo + occorrenza: rimuovere il primo di due widget
+- ✅ (chiuso in `docs/audit-ui-ux.md`, punto 3) Le chiavi React dei blocchi derivano da tipo + titolo + occorrenza: rimuovere il primo di due widget
   identici fa ereditare la chiave al secondo (nessun effetto visibile oggi, perché lo stato persistente
   vive nel file o in `localStorage`). Un id stabile richiederebbe di scriverlo nel Markdown.
