@@ -165,6 +165,8 @@ test("creates, edits and completes an internal task without changing the Markdow
 });
 
 test("focuses a page in the graph, follows its links and opens it", async ({ page }) => {
+  // Software WebGL on mobile emulation can take several seconds per graph interaction.
+  test.setTimeout(90_000);
   await page.goto("/graph?focus=contacts/marta-quiroga.md");
   const selected = page.getByRole("complementary", { name: "Selected page" });
   await expect(selected.getByRole("heading", { name: "Marta Quiroga" })).toBeVisible();
