@@ -93,7 +93,11 @@ export function useSSE(
         // The first hello of a stream only refreshes what was loaded before it opened; data fetched
         // alongside it is current. A later hello is a reconnect: anything may have changed meanwhile.
         const reconnect = greeted;
-        const stale = (query: Query) => reconnect || query.state.dataUpdatedAt < openedAt;
+
+        // A query still loading its first answer is current too: refetching it would only cancel it.
+        const stale = (query: Query) =>
+          reconnect ||
+          (query.state.dataUpdatedAt < openedAt && query.state.fetchStatus !== "fetching");
 
         greeted = true;
         void client.invalidateQueries({ queryKey: ["cockpit"], predicate: stale });

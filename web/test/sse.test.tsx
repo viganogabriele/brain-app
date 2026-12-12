@@ -113,6 +113,23 @@ describe("SSE", () => {
     }
   });
 
+  it("does not cancel and repeat a first fetch still in flight when the stream says hello", async () => {
+    const { source, client } = setup();
+    let calls = 0;
+    void client.fetchQuery({
+      queryKey: ["tasks"],
+      queryFn: async () => {
+        calls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        return [];
+      },
+    });
+    act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 4 })));
+    await waitFor(() => expect(client.getQueryState(["tasks"])?.status).toBe("success"));
+    expect(calls).toBe(1);
+  });
+
   it("refreshes the cockpit files when one changes", () => {
     const { source, invalidate } = setup();
     act(() => source.emit("cockpit", JSON.stringify({ type: "cockpit" })));
