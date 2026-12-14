@@ -24,8 +24,11 @@ jobs:
           docker run --rm -e BRAIN_DOMAIN=brain.localhost -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile
       - run: pnpm check
       - run: pnpm test
-      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm exec playwright install --with-deps chromium firefox webkit
       - run: pnpm e2e
+      - name: Check production layout on WebKit and Firefox
+        run: pnpm e2e
+        env: { BRAIN_COMPAT: "1" }
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

@@ -6,8 +6,9 @@ import { promisify } from "node:util";
 
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
+import { git } from "../../src/git/run.ts";
 import { GitQueue } from "../../src/git/queue.ts";
-import { ensureVaultClone } from "../../src/sync/bootstrap.ts";
+import { ensureVaultClone, vaultHasRepository } from "../../src/sync/bootstrap.ts";
 
 const run = promisify(execFile);
 const cleanups: string[] = [];
@@ -47,6 +48,18 @@ async function bareRemote(withCommit: boolean): Promise<string> {
 }
 
 describe("vault bootstrap", () => {
+  it("never syncs a parent repository or silently ignores a broken clone", async () => {
+    const parent = await temp();
+    await run("git", ["init", "-q", parent]);
+    const vault = join(parent, "vault");
+    await mkdir(vault);
+    expect(await vaultHasRepository(parent)).toBe(true);
+    expect(await vaultHasRepository(vault)).toBe(false);
+    expect((await git(vault, ["rev-parse", "--show-toplevel"])).code).not.toBe(0);
+    await mkdir(join(vault, ".git"));
+    await expect(vaultHasRepository(vault)).rejects.toThrow("Cannot open the vault Git repository");
+  });
+
   it("clones an existing repository on first start, then leaves the clone alone", async () => {
     const remote = await bareRemote(true);
     const vault = join(await temp(), "vault");

@@ -55,6 +55,9 @@ it("refuses cross-origin writes for JSON and simple bodies and sends security he
         })
       ).status,
     ).toBe(403);
+    expect(
+      (await app.request("/api/probe", { method: "POST", headers: { Origin: "null" } })).status,
+    ).toBe(403);
     expect(writes).toBe(0);
     expect(
       (await app.request("/api/probe", { method: "POST", headers: { Origin: "http://localhost" } }))
@@ -64,6 +67,7 @@ it("refuses cross-origin writes for JSON and simple bodies and sends security he
     const response = await app.request("/api/meta");
     expect(response.headers.get("Content-Security-Policy")).toContain("img-src 'self' data:");
     expect(response.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect((await app.request("http://evil.example/api/meta")).status).toBe(403);
     expect(

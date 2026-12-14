@@ -6,7 +6,7 @@ import { serve } from "@hono/node-server";
 import { openPreferences } from "./preferences.ts";
 import { openTaskStore } from "./tasks/store.ts";
 import { loadConfig } from "./config.ts";
-import { ensureVaultClone } from "./sync/bootstrap.ts";
+import { ensureVaultClone, vaultHasRepository } from "./sync/bootstrap.ts";
 import { createOidcProvider } from "./auth/oidc.ts";
 import { SessionStore } from "./auth/sessions.ts";
 import { EventHub, publishIndexChanges } from "./events/hub.ts";
@@ -16,7 +16,6 @@ import { registerAppRoutes } from "./http/routes/all.ts";
 import { VaultIndex } from "./index/vault-index.ts";
 import { watchVault } from "./index/watcher.ts";
 import { GitQueue } from "./git/queue.ts";
-import { git } from "./git/run.ts";
 import { startSyncLoop, syncTick } from "./sync/loop.ts";
 
 const config = loadConfig();
@@ -29,15 +28,13 @@ const cloned = await ensureVaultClone(
 
 if (cloned !== "existing") console.info(`Vault cloned from VAULT_REPO (${cloned})`);
 
+const isRepository = await vaultHasRepository(config.vaultPath);
 const fixedNow = config.fixedNow;
 const now = fixedNow ? () => fixedNow : undefined;
 const index = await VaultIndex.open(config.vaultPath, { timezone: config.timezone, now });
 const hub = new EventHub();
 const unsubscribe = publishIndexChanges(index, hub);
 const watcher = watchVault(index, { onCockpit: () => hub.publish({ type: "cockpit" }) });
-
-const isRepository =
-  (await git(config.vaultPath, ["rev-parse", "--is-inside-work-tree"])).stdout.trim() === "true";
 
 if (!isRepository) {
   console.warn(`${config.vaultPath} is not a git repository: changes will not be committed.`);
