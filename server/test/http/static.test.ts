@@ -1,4 +1,4 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ApiErrorSchema } from "@brain/shared";
@@ -16,7 +16,8 @@ it("serves assets and SPA routes while keeping API misses JSON", async () => {
 
   try {
     await writeFile(join(root, "index.html"), "<html>shell</html>");
-    await writeFile(join(root, "asset.js"), "export const value = 1;");
+    await mkdir(join(root, "assets"));
+    await writeFile(join(root, "assets/asset.js"), "export const value = 1;");
 
     const app = createApp({
       config: loadConfig({ VAULT_PATH: root, WEB_DIST: root }),
@@ -26,9 +27,13 @@ it("serves assets and SPA routes while keeping API misses JSON", async () => {
       readLog,
     });
 
-    const asset = await app.request("/asset.js");
+    const asset = await app.request("/assets/asset.js");
     expect(asset.status).toBe(200);
     expect(await asset.text()).toBe("export const value = 1;");
+    expect(asset.headers.get("cache-control")).toContain("immutable");
+    const missing = await app.request("/assets/old.js");
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("cache-control")).toBe("no-store");
     const spa = await app.request("/c/contacts");
     expect(spa.status).toBe(200);
     expect(await spa.text()).toBe("<html>shell</html>");
@@ -36,6 +41,7 @@ it("serves assets and SPA routes while keeping API misses JSON", async () => {
     for (const path of ["/api/nope", "/api"]) {
       const response = await app.request(path);
       expect(response.status).toBe(404);
+      expect(response.headers.get("cache-control")).toBe("no-store");
       expect(response.headers.get("content-type")).toContain("application/json");
       ApiErrorSchema.parse(await response.json());
     }

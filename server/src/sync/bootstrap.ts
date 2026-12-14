@@ -1,4 +1,4 @@
-import { mkdir, readdir, stat } from "node:fs/promises";
+import { lstat, mkdir, readdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 
 import { git } from "../git/run.ts";
@@ -6,10 +6,29 @@ import { git } from "../git/run.ts";
 export type CloneOutcome = "existing" | "cloned" | "cloned-empty";
 
 async function exists(path: string): Promise<boolean> {
-  return stat(path).then(
-    () => true,
-    () => false,
-  );
+  try {
+    await lstat(path);
+
+    return true;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return false;
+
+    throw error;
+  }
+}
+
+/** Never let Git discover and synchronise a parent folder when a vault has no repository. */
+export async function vaultHasRepository(vaultPath: string): Promise<boolean> {
+  if (!(await exists(join(vaultPath, ".git")))) return false;
+
+  const result = await git(vaultPath, ["rev-parse", "--is-inside-work-tree", "--show-prefix"]);
+
+  if (result.code !== 0 || result.stdout.trim() !== "true")
+    throw new Error(
+      "Cannot open the vault Git repository. Check its integrity, permissions and BRAIN_UID/BRAIN_GID.",
+    );
+
+  return true;
 }
 
 /**

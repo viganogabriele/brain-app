@@ -38,26 +38,33 @@ for (const path of pages)
     expect(blocking).toEqual([]);
   });
 
-test("no console errors or horizontal scroll on the main pages", async ({ page }) => {
-  // Twelve pages in one test: more than the default 30 s on a slow runner.
-  test.setTimeout(120_000);
-  const problems: string[] = [];
+test(
+  "no console errors or horizontal scroll on the main pages",
+  { tag: "@compat" },
+  async ({ page }) => {
+    // Twelve pages in one test: more than the default 30 s on a slow runner.
+    test.setTimeout(120_000);
+    const problems: string[] = [];
 
-  page.on("console", (message) => {
-    if (message.type() === "error" || message.type() === "warning") problems.push(message.text());
-  });
-  page.on("pageerror", (error) => problems.push(error.message));
+    page.on("console", (message) => {
+      if (message.type() === "error" || message.type() === "warning") problems.push(message.text());
+    });
+    page.on("pageerror", (error) => problems.push(error.message));
 
-  for (const path of pages) {
-    await page.goto(path);
-    await page.waitForLoadState("networkidle");
+    for (const path of pages) {
+      await page.goto(path);
+      await page.waitForLoadState("networkidle");
 
-    const overflow = await page
-      .locator("html")
-      .evaluate((root) => root.scrollWidth > root.clientWidth + 1);
+      await expect(page.getByRole("main")).toBeVisible();
+      await expect(page.locator('[role="status"][aria-label^="Loading"]')).toHaveCount(0);
 
-    expect(overflow, `horizontal scroll on ${path}`).toBe(false);
-  }
+      const overflow = await page
+        .locator("html")
+        .evaluate((root) => root.scrollWidth > root.clientWidth + 1);
 
-  expect(problems).toEqual([]);
-});
+      expect(overflow, `horizontal scroll on ${path}`).toBe(false);
+    }
+
+    expect(problems).toEqual([]);
+  },
+);
