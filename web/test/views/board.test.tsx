@@ -40,6 +40,6 @@ it("collapses a long never-met lane until expanded", async () => {
   const lane = await screen.findByRole("region", { name: "never-met" });
 
   expect(within(lane).queryAllByRole("article")).toHaveLength(0);
-  fireEvent.click(within(lane).getByRole("button", { name: "Expand never-met" }));
+  fireEvent.click(within(lane).getByRole("button", { name: "Expand never-met 11" }));
   expect(within(lane).getAllByRole("article")).toHaveLength(11);
 });

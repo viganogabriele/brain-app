@@ -78,9 +78,11 @@ function BoardColumn({
           type="button"
           className="inline-flex min-h-11 items-center gap-1"
           aria-expanded={!collapsed}
-          aria-label={`${collapsed ? "Expand" : "Collapse"} ${column.label}`}
           onClick={() => setCollapsed(!collapsed)}
         >
+          <span className="sr-only">
+            {collapsed ? "Expand" : "Collapse"} {column.label}
+          </span>{" "}
           <Badge variant="outline">{count}</Badge>
           <ChevronDown className={collapsed ? "size-4 -rotate-90" : "size-4"} aria-hidden="true" />
         </button>
