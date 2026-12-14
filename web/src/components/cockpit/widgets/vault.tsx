@@ -1,4 +1,4 @@
-import { addDays, daysBetween, type GraphNode } from "@brain/shared";
+import { staleDays, addDays, daysBetween, type GraphNode } from "@brain/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowUpRight,
@@ -247,7 +247,10 @@ export function StaleWidget({ options, meta }: WidgetProps) {
         const collection = meta.collections.find((item) => item.name === entry.item.collection);
 
         const limitDays =
-          collection?.fields.find((field) => field.name === entry.field)?.staleAfterDays ?? 60;
+          staleDays(
+            collection?.fields.find((field) => field.name === entry.field)?.staleAfterDays ?? null,
+            entry.item.fields,
+          ) ?? 60;
 
         const ratio = Math.min(1, entry.ageDays / (limitDays * 4));
 

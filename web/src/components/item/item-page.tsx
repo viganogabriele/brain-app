@@ -1,3 +1,5 @@
+import { fieldText } from "../fields/field-value-view.tsx";
+import { Email, emailAddress } from "../fields/email.tsx";
 import { isPhoneShell } from "../../lib/viewport.ts";
 import "./item-page.css";
 
@@ -218,6 +220,19 @@ export function ItemPage({ path }: { path: string }) {
 
   const resolve: MarkdownProps["resolve"] = itemLinkResolver(item);
 
+  const contactGroups = [
+    {
+      label: "Contact for",
+      entries: item.linked.filter((entry) => entry.incomingFields?.includes("contacts")),
+    },
+    {
+      label: "Contacts",
+      entries: item.linked.filter((entry) =>
+        item.links.some((ref) => ref.field === "contacts" && ref.resolved === entry.item.path),
+      ),
+    },
+  ];
+
   // Collections in navigation order, then any the meta does not list (yet), then notes.
   const linkedCollections = new Set(item.linked.map((entry) => entry.item.collection));
 
@@ -334,8 +349,45 @@ export function ItemPage({ path }: { path: string }) {
               </div>
             </div>
             <h1 data-item-page-title>{item.title}</h1>
+            {item.aliases?.length ? (
+              <p className="break-words text-muted-foreground">{item.aliases.join(" · ")}</p>
+            ) : null}
             <Summary item={item} collection={collection} today={today} resolve={resolve} />
           </header>
+          {contactGroups.map(
+            ({ label, entries: contacts }) =>
+              contacts.length > 0 && (
+                <section key={label} className="space-y-2">
+                  <h2 className="text-sm font-medium">{label}</h2>
+                  <ul className="flex flex-wrap gap-2">
+                    {contacts.map(({ item: contact }) => {
+                      const email = emailAddress.safeParse(contact.fields.email);
+
+                      return (
+                        <li
+                          key={contact.path}
+                          className="flex max-w-full flex-wrap items-center gap-2 rounded-xl bg-muted px-3 py-2 text-sm"
+                        >
+                          <Link
+                            className="break-words hover:underline"
+                            to="/items/$"
+                            params={{ _splat: contact.path }}
+                          >
+                            {contact.title}
+                          </Link>
+                          {contact.fields.closeness && (
+                            <span className="text-muted-foreground">
+                              {fieldText(contact.fields.closeness)}
+                            </span>
+                          )}
+                          {email.success && <Email address={email.data} />}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
+              ),
+          )}
           {item.problems.length > 0 && (
             <section aria-label="Problems" data-item-callout>
               <Disclosure

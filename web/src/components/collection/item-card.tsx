@@ -41,6 +41,14 @@ export function ItemCard({
 }) {
   const fields = overviewFields(collection, omitField);
 
+  if (omitField) {
+    for (const name of ["next_step", "next_date"]) {
+      const def = collection.fields.find((field) => field.name === name);
+
+      if (def && !fields.includes(def) && name !== omitField) fields.push(def);
+    }
+  }
+
   return (
     <article data-item-card className="surface-panel min-w-0 p-5">
       <div className="flex min-w-0 items-center gap-3">

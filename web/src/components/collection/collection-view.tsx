@@ -1,5 +1,5 @@
 import "./collection.css";
-import { daysBetween, lastDay, parseVaultDate, type Collection } from "@brain/shared";
+import { staleDays, daysBetween, lastDay, parseVaultDate, type Collection } from "@brain/shared";
 import {
   CalendarDays,
   Columns3,
@@ -29,7 +29,8 @@ import {
   isPublication,
   visibleFields,
 } from "./presentation.ts";
-import { supportedViews, visibleItems, type CollectionSearch } from "./model.ts";
+import { Conditions } from "./conditions.tsx";
+import { conditionsOf, supportedViews, visibleItems, type CollectionSearch } from "./model.ts";
 import { ReadState } from "./read-state.tsx";
 import { CollectionIdentity } from "./collection-identity.tsx";
 import { EmptyState } from "../ui/empty-state.tsx";
@@ -50,24 +51,35 @@ export function CollectionView({
   const navigate = useNavigate();
   const targets = useLinkTargets();
   const [text, setText] = useState("");
-  const [controlsOpen, setControlsOpen] = useState(Boolean(search.filter));
+
+  const [controlsOpen, setControlsOpen] = useState(
+    Boolean(search.filter || search.conditions?.length),
+  );
+
   const [scope, setScope] = useState("all");
   const items = query.data ?? [];
   const views = supportedViews(collection, items);
 
+  const saved = views.filter((view) => view.label);
+
   const selected =
+    saved.find((view) => view.label === search.saved) ??
     views.find(
       (view) =>
+        !view.label &&
         view.type === search.view &&
         (view.type === "table" ||
           (view.type === "board" ? view.groupBy : view.field) === search.field),
     ) ??
+    views.find((view) => !view.label && view.type === search.view) ??
     views.find((view) => view.type === search.view) ??
     views[0];
 
   const overview =
     search.view === "cards" ||
-    (!search.view && (isEventCollection(collection) || isPublication(collection)));
+    (!search.view &&
+      !selected?.label &&
+      (isEventCollection(collection) || isPublication(collection)));
 
   const sort = search.sort ?? (selected?.type === "table" ? selected.sort : null) ?? "title";
 
@@ -88,23 +100,27 @@ export function CollectionView({
     if (!followUp) return false;
     const date = parseVaultDate(fieldText(item.fields[followUp.name]));
 
-    return !date || daysBetween(lastDay(date), today) > (followUp.staleAfterDays ?? 90);
+    const days = staleDays(followUp.staleAfterDays, item.fields);
+
+    return (
+      days !== null &&
+      (date ? daysBetween(lastDay(date), today) > days : followUp.staleAfterDays === days)
+    );
   });
 
-  const filtered = visibleItems(scoped, collection, search, text, sort);
-  const types = ["cards", ...new Set(views.map((view) => view.type))] as const;
+  const conditions = conditionsOf(search);
+  const preset = overview ? [] : (selected?.filter ?? []);
 
-  const filterFields = visibleFields(collection).filter(
-    (field) => ["enum", "link", "list"].includes(field.type) || field.name === search.filter,
+  const filtered = visibleItems(
+    scoped,
+    collection,
+    { conditions: [...preset, ...conditions] },
+    text,
+    sort,
   );
 
-  const values = search.filter
-    ? [
-        ...new Set(
-          items.map((item) => fieldText(item.fields[search.filter ?? ""])).filter(Boolean),
-        ),
-      ].toSorted()
-    : [];
+  const types = ["cards", ...new Set(views.map((view) => view.type))] as const;
+  const hasFilters = conditions.length > 0 || scope !== "all";
 
   return (
     <div data-collection-page className="page-content" data-collection-color={collection.color}>
@@ -133,7 +149,15 @@ export function CollectionView({
                 variant="ghost"
                 key={type}
                 aria-pressed={type === "cards" ? overview : !overview && selected?.type === type}
-                onClick={() => onSearch({ ...search, view: type, field: undefined })}
+                onClick={() =>
+                  onSearch({
+                    ...search,
+                    view: type,
+                    saved: undefined,
+                    field: undefined,
+                    sort: search.saved ? undefined : search.sort,
+                  })
+                }
               >
                 {type === "cards" ? (
                   <LayoutGrid aria-hidden="true" />
@@ -148,6 +172,24 @@ export function CollectionView({
               </Button>
             ))}
           </div>
+          {saved.length > 0 && (
+            <SelectField
+              label="Saved view"
+              value={overview ? "" : (selected?.label ?? "")}
+              options={[
+                { value: "", label: "Saved views" },
+                ...saved.flatMap((view) =>
+                  view.label ? [{ label: view.label, value: view.label }] : [],
+                ),
+              ]}
+              onChange={(label) => {
+                const view = saved.find((candidate) => candidate.label === label);
+                setScope("all");
+                setText("");
+                onSearch({ view: view?.type ?? "cards", saved: view?.label });
+              }}
+            />
+          )}
           <div className="collection-query" data-collection-search>
             <Search aria-hidden="true" className="size-4 text-muted-foreground" />
             <Input
@@ -168,9 +210,7 @@ export function CollectionView({
           >
             <SlidersHorizontal aria-hidden="true" />
             Filters
-            {(search.filter || scope !== "all") && (
-              <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
-            )}
+            {hasFilters && <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />}
           </Button>
         </div>
         {controlsOpen && (
@@ -208,7 +248,7 @@ export function CollectionView({
                     label={selected.type === "board" ? "Group by" : "Date field"}
                     value={selected.type === "board" ? selected.groupBy : selected.field}
                     options={views.flatMap((view) =>
-                      view.type === selected.type
+                      view.type === selected.type && !view.label
                         ? [
                             {
                               value: view.type === "board" ? view.groupBy : view.field,
@@ -217,43 +257,28 @@ export function CollectionView({
                           ]
                         : [],
                     )}
-                    onChange={(value) => onSearch({ ...search, field: value })}
+                    onChange={(value) => onSearch({ ...search, saved: undefined, field: value })}
                   />
                 </div>
               )}
-              {filterFields.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground">Filter</p>
-                  <SelectField
-                    label="Filter field"
-                    value={search.filter ?? ""}
-                    options={[
-                      { value: "", label: "All items" },
-                      ...filterFields.map((field) => ({
-                        value: field.name,
-                        label: fieldLabel(field.name),
-                      })),
-                    ]}
-                    onChange={(value) =>
-                      onSearch({ ...search, filter: value || undefined, value: undefined })
-                    }
-                  />
-                </div>
-              )}
-              {search.filter && (
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground">Value</p>
-                  <SelectField
-                    label="Filter value"
-                    value={search.value ?? ""}
-                    options={[
-                      { value: "", label: "Any value" },
-                      ...values.map((value) => ({ value, label: value })),
-                    ]}
-                    onChange={(value) => onSearch({ ...search, value: value || undefined })}
-                  />
-                </div>
-              )}
+              <Conditions
+                collection={collection}
+                items={items}
+                conditions={conditions}
+                onChange={(next) => {
+                  const first = next[0];
+
+                  const simple =
+                    next.length === 1 && first?.op === "is" && first.values.length <= 1;
+
+                  onSearch({
+                    ...search,
+                    filter: simple ? first.field : undefined,
+                    value: simple ? first.values[0] : undefined,
+                    conditions: simple || !next.length ? undefined : next,
+                  });
+                }}
+              />
             </>
             <div className="space-y-2">
               <p className="text-xs font-medium text-muted-foreground">Sort</p>
@@ -277,13 +302,18 @@ export function CollectionView({
                 onChange={(value) => onSearch({ ...search, sort: value })}
               />
             </div>
-            {(search.filter || scope !== "all") && (
+            {hasFilters && (
               <Button
                 type="button"
                 variant="ghost"
                 onClick={() => {
                   setScope("all");
-                  onSearch({ ...search, filter: undefined, value: undefined });
+                  onSearch({
+                    ...search,
+                    conditions: undefined,
+                    filter: undefined,
+                    value: undefined,
+                  });
                 }}
               >
                 Clear filter

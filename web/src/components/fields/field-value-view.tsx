@@ -1,3 +1,4 @@
+import { Email, emailAddress } from "./email.tsx";
 import { findTarget, isRaw } from "../edit/values.ts";
 import { parseWikilinks, type FieldDef, type FieldValue, type GraphNode } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
@@ -85,8 +86,10 @@ export function FieldValueView({
   field,
   value,
   today,
+  compact = false,
   targets = [],
 }: {
+  compact?: boolean;
   field: FieldDef;
   value: FieldValue | undefined;
   today: string;
@@ -98,6 +101,9 @@ export function FieldValueView({
   if (isRaw(value)) {
     return <pre className="overflow-auto font-mono text-sm">{value.raw}</pre>;
   }
+
+  if (isText(value) && emailAddress.safeParse(value).success)
+    return <Email address={value} compact={compact} />;
 
   if (field.type === "date") {
     const text = fieldText(value);

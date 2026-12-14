@@ -1,7 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { z } from "zod";
-import { todayIn } from "@brain/shared";
+import { todayIn, linkKey, isFieldString } from "@brain/shared";
 import type { Collection, Graph, ItemDetail, ItemSummary, LinkRef, Problem } from "@brain/shared";
 import { parseBrainSchema, rulesOf } from "../schema/brain-schema.ts";
 import type { BrainSchema } from "../schema/brain-schema.ts";
@@ -37,6 +37,7 @@ export interface Visibility {
 }
 
 interface View {
+  resolveTarget: (target: string) => string | null;
   files: Map<string, VaultFile>;
   items: Map<string, ItemSummary>;
   links: Map<string, LinkRef[]>;
@@ -54,7 +55,58 @@ function makeView(
   problemResolver = resolveLink,
 ): View {
   const model = buildVaultModel({ items: files, templates }, schema, schemaError);
-  const links = new Map(files.map((file) => [file.path, resolvedLinks(file, resolveLink)]));
+
+  const aliases = (file: VaultFile) => {
+    const collection = model.collections.find((c) => c.name === model.collectionOf(file.path));
+    const names = collection?.fields.filter((f) => f.alias).map((f) => f.name) ?? ["aliases"];
+
+    const values = names
+      .flatMap((name) => [file.frontmatter.fields[name]].flat())
+      .flatMap((value) => (isFieldString(value) && value.trim() ? [value.trim()] : []));
+
+    return [...new Set(values)];
+  };
+
+  const namesByPath = new Map(files.map((file) => [file.path, aliases(file)]));
+  const owners = new Map<string, Set<string>>();
+
+  for (const [path, names] of namesByPath) {
+    for (const name of names) {
+      const key = linkKey(name);
+      const paths = owners.get(key) ?? new Set<string>();
+      paths.add(path);
+      owners.set(key, paths);
+    }
+  }
+
+  function aliasPath(target: string) {
+    const paths = owners.get(linkKey(target));
+
+    return paths?.size === 1 ? (paths.values().next().value ?? null) : null;
+  }
+
+  const resolveTarget = (target: string) =>
+    resolveLink(target) ?? (problemResolver(target) ? null : aliasPath(target));
+
+  const links = new Map(files.map((file) => [file.path, resolvedLinks(file, resolveTarget)]));
+
+  const problems = genericProblems(
+    files,
+    model,
+    schema,
+    (target) => problemResolver(target) ?? aliasPath(target),
+    sources,
+  );
+
+  for (const [name, paths] of owners) {
+    if (paths.size < 2) continue;
+
+    for (const path of paths)
+      problems.push(
+        problem("duplicate-alias", path, `Alias "${name}" is shared by ${paths.size} files`),
+      );
+  }
+
   const neighbors = new Map<string, Set<string>>();
 
   for (const [path, refs] of links) {
@@ -81,6 +133,7 @@ function makeView(
         path: file.path,
         slug: file.slug,
         title: model.titleOf(file),
+        aliases: namesByPath.get(file.path)?.length ? namesByPath.get(file.path) : undefined,
         collection: model.collectionOf(file.path),
         fields: file.frontmatter.fields,
         private: file.isPrivate,
@@ -92,11 +145,12 @@ function makeView(
   );
 
   return {
+    resolveTarget,
     files: new Map(files.map((file) => [file.path, file])),
     items,
     links,
     model,
-    problems: genericProblems(files, model, schema, problemResolver, sources),
+    problems,
   };
 }
 
@@ -153,6 +207,7 @@ export class VaultIndex {
     return publicRedactor(
       [...this.files.values()],
       [...this.deletedPrivate].filter((path) => !this.files.has(path)),
+      this.full.resolveTarget,
     );
   }
   collections(v: Visibility): Collection[] {
@@ -196,7 +251,20 @@ export class VaultIndex {
         const incoming =
           view.links.get(candidate.path)?.some((ref) => ref.resolved === path) ?? false;
 
-        return outgoing || incoming ? [{ item: candidate, outgoing, incoming }] : [];
+        const incomingFields = (view.links.get(candidate.path) ?? []).flatMap((ref) =>
+          ref.resolved === path && ref.field ? [ref.field] : [],
+        );
+
+        return outgoing || incoming
+          ? [
+              {
+                item: candidate,
+                outgoing,
+                incoming,
+                incomingFields: incomingFields.length ? incomingFields : undefined,
+              },
+            ]
+          : [];
       })
       .toSorted((a, b) => a.item.title.localeCompare(b.item.title));
 
@@ -219,6 +287,7 @@ export class VaultIndex {
       title: item.title,
       collection: item.collection,
       linkCount: item.linkCount,
+      aliases: item.aliases,
       tags: z.array(z.string()).safeParse(item.fields.tags).data ?? [],
     }));
   }
@@ -254,10 +323,17 @@ export class VaultIndex {
     const today = this.day();
     const items = [...view.items.values()];
 
+    const stale = staleEntries(items, view.model, today);
+
+    const keepInTouch = stale
+      .filter((entry) => entry.tier !== undefined)
+      .toSorted((a, b) => (b.priority ?? -1) - (a.priority ?? -1) || b.ageDays - a.ageDays);
+
     return {
       today,
       agenda: todayEntries(agendaEntries(items, view.model, today), view.model, today),
-      stale: staleEntries(items, view.model, today),
+      stale: stale.slice(0, 5),
+      keepInTouch,
       problemCount: this.problems(v).length,
       quickAddCollection:
         view.model.collections.find((collection) => collection.doneField !== null)?.name ?? null,

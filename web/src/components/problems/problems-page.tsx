@@ -16,6 +16,7 @@ import { ReadState } from "../collection/read-state.tsx";
 const kindLabels: Record<ProblemKind, string> = {
   "unresolved-link": "Unresolved link",
   "duplicate-slug": "Duplicate slug",
+  "duplicate-alias": "Duplicate alias",
   frontmatter: "Frontmatter",
   "missing-required": "Missing field",
   "enum-value": "Unknown value",

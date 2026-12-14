@@ -40,13 +40,51 @@ export const FieldsSchema = z.record(z.string(), FieldValueSchema);
 
 export type Fields = z.infer<typeof FieldsSchema>;
 
+export function isDays(value: number | string | undefined | { by: string }): value is number {
+  return typeof value === "number";
+}
+
+export function isFieldString(value: FieldValue | undefined): value is string {
+  return typeof value === "string";
+}
+
+export const StaleRuleSchema = z.union([
+  z.number().nonnegative(),
+  z
+    .object({ by: z.string().min(1) })
+    .catchall(z.union([z.number().nonnegative(), z.string()]))
+    .refine((rule) => Object.entries(rule).every(([key, value]) => key === "by" || isDays(value))),
+]);
+
+export function staleDays(rule: z.infer<typeof StaleRuleSchema> | null, fields: Fields) {
+  if (rule === null || isDays(rule)) return rule;
+  const key = fields[rule.by];
+  const days = isFieldString(key) ? rule[key] : undefined;
+
+  return isDays(days) ? days : null;
+}
+
+export const FilterSchema = z.object({
+  field: z.string().min(1),
+  op: z.enum(["is", "not", "any", "contains", "empty"]),
+  values: z.array(z.string()).default([]),
+});
+
+export type Filter = z.infer<typeof FilterSchema>;
+
+export const viewOptions = {
+  label: z.string().trim().min(1).optional(),
+  filter: z.array(FilterSchema).optional(),
+};
+
 export const FieldDefSchema = z.object({
   name: z.string(),
   type: FieldTypeSchema,
   /** Allowed values of an enum, in display order. Null unless `type` is `enum`. */
   values: z.array(z.string()).nullable(),
   required: z.boolean(),
-  staleAfterDays: z.number().nullable(),
+  staleAfterDays: StaleRuleSchema.nullable(),
+  alias: z.boolean().optional(),
   /** Whether a date field feeds Today and the calendar. */
   agenda: z.boolean(),
   /** True when `.brain/schema.json` declares the field, false when it was only inferred. */
@@ -56,9 +94,9 @@ export const FieldDefSchema = z.object({
 export type FieldDef = z.infer<typeof FieldDefSchema>;
 
 export const ViewSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("table"), sort: z.string().nullable() }),
-  z.object({ type: z.literal("board"), groupBy: z.string() }),
-  z.object({ type: z.literal("calendar"), field: z.string() }),
+  z.object({ ...viewOptions, type: z.literal("table"), sort: z.string().nullable() }),
+  z.object({ ...viewOptions, type: z.literal("board"), groupBy: z.string() }),
+  z.object({ ...viewOptions, type: z.literal("calendar"), field: z.string() }),
 ]);
 
 export type View = z.infer<typeof ViewSchema>;
@@ -80,6 +118,7 @@ export const CollectionSchema = z.object({
   doneField: z.string().nullable(),
   /** Vault path of the template, if the folder has one. */
   template: z.string().nullable(),
+  templateFields: FieldsSchema.optional(),
   /** Items visible with the current privacy setting. */
   count: z.number(),
   declared: z.boolean(),
@@ -99,6 +138,7 @@ export const ItemSummarySchema = z.object({
   /** Content hash of the whole file (sha256 hex), sent back as `baseHash` on writes. */
   hash: z.string(),
   linkCount: z.number(),
+  aliases: z.array(z.string()).optional(),
 });
 
 export type ItemSummary = z.infer<typeof ItemSummarySchema>;
@@ -122,6 +162,7 @@ export const LinkedItemSchema = z.object({
   item: ItemSummarySchema,
   outgoing: z.boolean(),
   incoming: z.boolean(),
+  incomingFields: z.array(z.string()).optional(),
 });
 
 export type LinkedItem = z.infer<typeof LinkedItemSchema>;
@@ -129,6 +170,7 @@ export type LinkedItem = z.infer<typeof LinkedItemSchema>;
 export const ProblemKindSchema = z.enum([
   "unresolved-link",
   "duplicate-slug",
+  "duplicate-alias",
   "frontmatter",
   "missing-required",
   "enum-value",
@@ -194,6 +236,7 @@ export const GraphNodeSchema = z.object({
   title: z.string(),
   collection: z.string().nullable(),
   linkCount: z.number(),
+  aliases: z.array(z.string()).optional(),
   tags: z.array(z.string()),
 });
 
@@ -239,6 +282,8 @@ export const StaleEntrySchema = z.object({
   /** The value as written (`2026-02` or `2026-02-14`). */
   date: z.string(),
   ageDays: z.number(),
+  tier: z.string().optional(),
+  priority: z.number().optional(),
 });
 
 export type StaleEntry = z.infer<typeof StaleEntrySchema>;
@@ -250,6 +295,7 @@ export const TodaySchema = z.object({
   agenda: z.array(AgendaEntrySchema),
   /** Oldest first, at most 5. */
   stale: z.array(StaleEntrySchema),
+  keepInTouch: z.array(StaleEntrySchema).optional(),
   problemCount: z.number(),
   /** The last 10 commits. */
   recent: z.array(CommitSchema),

@@ -293,6 +293,34 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
           </Card>
         </section>
       </div>
+      {data.keepInTouch?.length ? (
+        <section aria-label="Keep in touch">
+          <Card>
+            <CardHeader>
+              <h2 data-today-section-title>Keep in touch</h2>
+            </CardHeader>
+            <CardContent>
+              <ul className="space-y-2">
+                {data.keepInTouch.map(({ item, ageDays, tier }) => (
+                  <li className="list-row" key={item.path + tier}>
+                    <Avatar name={item.title} tone="neutral" />
+                    <Link
+                      className="min-w-0 flex-1 break-words hover:underline"
+                      to="/items/$"
+                      params={{ _splat: item.path }}
+                    >
+                      {item.title}
+                    </Link>
+                    <span className="text-sm text-muted-foreground">
+                      {tier} · {ageDays}d ago
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </CardContent>
+          </Card>
+        </section>
+      ) : null}
       <div data-today-secondary>
         <section className="grid min-w-0" aria-label="Getting stale">
           <Card>

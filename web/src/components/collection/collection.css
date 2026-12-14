@@ -280,6 +280,10 @@
   color: var(--foreground);
 }
 
+[data-lane-cards] {
+  max-height: max(16rem, 60dvh);
+  scrollbar-gutter: stable;
+}
 [data-collection-board] {
   align-items: stretch;
 }
@@ -696,5 +700,15 @@
   tr:focus-within [data-column-role="actions"] > *,
   tr [data-column-role="actions"] > [data-state="open"] {
     opacity: 1;
+  }
+}
+
+[data-collection-board] > [data-board-lane][data-collapsed="true"] {
+  align-self: flex-start;
+  min-height: 0;
+}
+@container (width >= 768px) {
+  [data-board-lane][data-collapsed="true"] {
+    width: 13rem;
   }
 }

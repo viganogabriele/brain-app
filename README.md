@@ -57,7 +57,7 @@ Any folder of markdown files in a git repository works. What the app reads:
 - **`.brain/schema.json`** (optional): labels, icons, colours, title and summary fields, field types,
   enums, required fields, staleness, views (table, board, calendar), navigation order, `ignore` /
   `private` / `readonly` globs and a `check` command whose output appears in Problems. Example in
-  [`examples/vault/.brain/schema.json`](examples/vault/.brain/schema.json); every key in SPEC §2.3.
+  [`examples/vault/.brain/schema.json`](examples/vault/.brain/schema.json). See also [saved views and contact reminders](docs/network-views.md).
 - **`.brain/theme.md`, `.brain/dashboards/*.md`** (optional): the look and the dashboards, generated from
   the vault until you change them ([`docs/cockpit.md`](docs/cockpit.md)).
 

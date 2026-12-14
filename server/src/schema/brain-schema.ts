@@ -1,4 +1,4 @@
-import { FieldTypeSchema } from "@brain/shared";
+import { FieldTypeSchema, StaleRuleSchema, viewOptions } from "@brain/shared";
 import { z } from "zod";
 
 import type { VaultRules } from "../vault/types.ts";
@@ -7,14 +7,15 @@ const FieldSchema = z.object({
   type: FieldTypeSchema.optional(),
   values: z.array(z.string()).optional(),
   required: z.boolean().optional(),
-  stale_after_days: z.number().optional(),
+  stale_after_days: StaleRuleSchema.optional(),
+  alias: z.boolean().optional(),
   agenda: z.boolean().optional(),
 });
 
 const SchemaViewSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("table"), sort: z.string().optional() }),
-  z.object({ type: z.literal("board"), group_by: z.string().optional() }),
-  z.object({ type: z.literal("calendar"), field: z.string().optional() }),
+  z.object({ ...viewOptions, type: z.literal("table"), sort: z.string().optional() }),
+  z.object({ ...viewOptions, type: z.literal("board"), group_by: z.string().optional() }),
+  z.object({ ...viewOptions, type: z.literal("calendar"), field: z.string().optional() }),
 ]);
 
 const CollectionSchema = z.object({

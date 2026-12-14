@@ -52,10 +52,13 @@ export class VaultSearch {
       );
       this.index.add({
         path,
-        title: publicItem?.title ?? "",
+        title: [publicItem?.title, ...(publicItem?.aliases ?? [])].join(" "),
         slug: publicItem?.slug ?? "",
         text,
-        privateTitle: item.title === publicItem?.title ? "" : item.title,
+        privateTitle: [
+          item.title === publicItem?.title ? "" : item.title,
+          ...(item.aliases ?? []).filter((alias) => !publicItem?.aliases?.includes(alias)),
+        ].join(" "),
         privateSlug: publicItem ? "" : item.slug,
         privateText: textOf(item, file) === text ? "" : textOf(item, file),
       });
@@ -82,6 +85,10 @@ export class VaultSearch {
         const text = this.snippets.get(item.path) ?? "";
         const lower = text.toLowerCase();
 
+        const alias = item.aliases?.find((name) =>
+          name.toLowerCase().includes(query.trim().toLowerCase()),
+        );
+
         const positions = result.terms
           .map((term) => lower.indexOf(term))
           .filter((position) => position >= 0);
@@ -94,7 +101,7 @@ export class VaultSearch {
             slug: item.slug,
             title: item.title,
             collection: item.collection,
-            snippet: text.slice(start, start + 140),
+            snippet: alias ? `Alias: ${alias}` : text.slice(start, start + 140),
             score: result.score,
           },
         ];

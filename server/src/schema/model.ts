@@ -49,11 +49,12 @@ function fieldsOf(
       }
     }
 
-    type = declared?.type ?? type;
+    type = declared?.type ?? (name === "email" ? "text" : type);
 
     return {
       name,
       type,
+      alias: declared?.alias || name === "aliases" || undefined,
       values: type === "enum" ? (declared?.values ?? []) : null,
       required: declared?.required ?? false,
       staleAfterDays: declared?.stale_after_days ?? null,
@@ -71,12 +72,17 @@ function viewsOf(
   const views: View[] = [];
 
   for (const view of declaration.views ?? []) {
+    const options = {
+      label: view.label,
+      filter: view.filter,
+    };
+
     if (view.type === "table") {
       if (
         view.sort === undefined ||
         fields.some((field) => field.name === view.sort?.replace(/^-/, ""))
       ) {
-        views.push({ type: "table", sort: view.sort ?? null });
+        views.push({ ...options, type: "table", sort: view.sort ?? null });
       }
     } else if (view.type === "board") {
       const field = fields.find((candidate) => candidate.name === view.group_by);
@@ -86,14 +92,14 @@ function viewsOf(
         (field.type === "enum" ||
           new Set(fieldValues(items, field.name).map((value) => JSON.stringify(value))).size <= 8)
       ) {
-        views.push({ type: "board", groupBy: field.name });
+        views.push({ ...options, type: "board", groupBy: field.name });
       }
     } else {
       const name =
         view.field ?? fields.find((field) => field.type === "date" && field.agenda)?.name;
 
       if (name && fields.some((field) => field.name === name && field.type === "date")) {
-        views.push({ type: "calendar", field: name });
+        views.push({ ...options, type: "calendar", field: name });
       }
     }
   }
@@ -251,6 +257,21 @@ export function buildVaultModel(
       views: viewsOf(declaration, fields, members),
       doneField,
       template: template?.path ?? null,
+      templateFields:
+        template && fields.some((field) => field.alias || field.name === "email")
+          ? Object.fromEntries(
+              Object.entries(template.frontmatter.fields).filter(([key]) =>
+                fields.some(
+                  (field) =>
+                    field.name === key &&
+                    (field.alias ||
+                      field.name === "email" ||
+                      field.type === "enum" ||
+                      (field.type === "boolean" && field.name !== "private")),
+                ),
+              ),
+            )
+          : undefined,
     });
   }
 
