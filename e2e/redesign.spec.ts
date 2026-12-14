@@ -242,6 +242,14 @@ test("keeps main views and custom controls within narrow and wide screens", asyn
       await page.goto(path);
       await expect(page.locator("main h1").first()).toBeVisible();
 
+      if (path === "/c/books") {
+        await expect(page.locator("[data-board-lane]").first()).toBeVisible();
+        // Reproduce the containing block present during the page transition, even on fast runners.
+        await page.locator("main.app-main").evaluate((main) => {
+          main.style.position = "relative";
+        });
+      }
+
       const overflow = await page
         .locator("main.app-main")
         .first()

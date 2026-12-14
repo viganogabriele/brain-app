@@ -76,7 +76,7 @@ function BoardColumn({
         </span>
         <button
           type="button"
-          className="inline-flex min-h-11 items-center gap-1"
+          className="relative inline-flex min-h-11 items-center gap-1"
           aria-expanded={!collapsed}
           onClick={() => setCollapsed(!collapsed)}
         >
