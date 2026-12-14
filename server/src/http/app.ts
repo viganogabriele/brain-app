@@ -113,6 +113,13 @@ export function createApp(deps: AppDeps): Hono {
     }),
   );
 
+  // Vault data and authentication responses must stay out of HTTP caches, including errors.
+  for (const path of ["/api/*", "/auth/*"])
+    app.use(path, async (c, next) => {
+      await next();
+      c.header("Cache-Control", "no-store");
+    });
+
   // Host check: requests must name this app, not whatever hostname happens to point at the server
   // (DNS rebinding). Tailscale Serve already guarantees it in tailscale mode.
   if (auth.mode !== "tailscale")
@@ -138,9 +145,7 @@ export function createApp(deps: AppDeps): Hono {
   // SameSite cookies. With a known public URL, its origin is the only one accepted.
   app.use("*", async (c, next) => {
     if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
-      const header = c.req.header("Origin");
-      // `null` is what a browser sends when it will not say; Sec-Fetch-Site still tells.
-      const origin = header === "null" ? undefined : header;
+      const origin = c.req.header("Origin");
       const site = c.req.header("Sec-Fetch-Site");
       const expected = publicUrl ? new URL(publicUrl) : new URL(c.req.url);
 
@@ -317,6 +322,11 @@ export function createApp(deps: AppDeps): Hono {
       return c.res;
     });
     app.get("*", serveStatic({ root }));
+    app.get("/assets/*", (c) => {
+      c.header("Cache-Control", "no-store");
+
+      return c.notFound();
+    });
     app.get("*", shell);
   }
 

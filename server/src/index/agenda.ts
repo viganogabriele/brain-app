@@ -1,4 +1,12 @@
-import { addDays, daysBetween, lastDay, parseVaultDate } from "@brain/shared";
+import {
+  isDays,
+  isFieldString,
+  staleDays,
+  addDays,
+  daysBetween,
+  lastDay,
+  parseVaultDate,
+} from "@brain/shared";
 import type { AgendaEntry, ItemSummary, StaleEntry, FieldValue } from "@brain/shared";
 import type { VaultModel } from "../vault/types.ts";
 
@@ -73,17 +81,30 @@ export function staleEntries(items: ItemSummary[], model: VaultModel, today: str
         return [];
 
       return collection.fields.flatMap((field) => {
-        if (field.staleAfterDays === null) return [];
+        const threshold = staleDays(field.staleAfterDays, item.fields);
+
+        if (threshold === null) return [];
         const date = dateOf(item.fields[field.name]);
 
         if (!date) return [];
         const ageDays = daysBetween(lastDay(date), today);
 
-        return ageDays > field.staleAfterDays
-          ? [{ item, field: field.name, date: date.text, ageDays }]
-          : [];
+        if (ageDays <= threshold) return [];
+        const entry: StaleEntry = { item, field: field.name, date: date.text, ageDays };
+        const rule = field.staleAfterDays;
+
+        if (rule !== null && !isDays(rule)) {
+          const tier = item.fields[rule.by];
+          const levels = collection.fields.find((def) => def.name === rule.by)?.values;
+
+          if (isFieldString(tier)) {
+            entry.tier = tier;
+            entry.priority = levels?.indexOf(tier) ?? -1;
+          }
+        }
+
+        return [entry];
       });
     })
-    .toSorted((a, b) => b.ageDays - a.ageDays || a.item.title.localeCompare(b.item.title))
-    .slice(0, 5);
+    .toSorted((a, b) => b.ageDays - a.ageDays || a.item.title.localeCompare(b.item.title));
 }

@@ -2,6 +2,10 @@ import type { Collection, GraphNode, ItemSummary } from "@brain/shared";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { useState } from "react";
 
+import { toast } from "sonner";
+import { useSetField } from "../../lib/ops.ts";
+import { SelectField } from "../ui/select-field.tsx";
+import { Checkbox } from "../ui/checkbox.tsx";
 import { FieldValueView } from "../fields/field-value-view.tsx";
 import { Table, TableBody, TableCell, TableHead, TableRow } from "../ui/table.tsx";
 import { Avatar } from "../ui/avatar.tsx";
@@ -37,6 +41,63 @@ export function CollectionTable({
   );
 
   const fields = allFields ? all : overviewFields(collection);
+  const email = all.find((f) => f.name === "email");
+
+  if (email && !fields.includes(email)) fields.push(email);
+  const enums = all.filter((f) => f.type === "enum" && f.values?.length);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [selecting, setSelecting] = useState(false);
+  const [key, setKey] = useState("");
+  const [value, setValue] = useState("");
+  const [saving, setSaving] = useState(false);
+  const setField = useSetField();
+  const definition = enums.find((f) => f.name === key) ?? enums[0];
+
+  const chosen = items
+    .slice(0, limit)
+    .filter((item) => !item.readonly && selected.includes(item.path));
+
+  async function apply() {
+    if (!definition || !value || saving) return;
+    setSaving(true);
+    let saved = 0;
+
+    for (const item of chosen) {
+      try {
+        await setField.mutateAsync({
+          path: item.path,
+          baseHash: item.hash,
+          key: definition.name,
+          value,
+        });
+        saved++;
+        setSelected((previous) => previous.filter((path) => path !== item.path));
+      } catch {
+        break;
+      }
+    }
+
+    setSaving(false);
+    toast(`Updated ${saved} of ${chosen.length} items`);
+  }
+
+  function selection(item: ItemSummary) {
+    return (
+      selecting &&
+      !item.readonly && (
+        <Checkbox
+          disabled={saving}
+          aria-label={`Select ${item.title}`}
+          checked={selected.includes(item.path)}
+          onCheckedChange={(checked) =>
+            setSelected((current) =>
+              checked ? [...current, item.path] : current.filter((path) => path !== item.path),
+            )
+          }
+        />
+      )
+    );
+  }
 
   const columns = [
     ...(collection.doneField ? [{ name: "done", label: "Done", role: "done" }] : []),
@@ -48,7 +109,49 @@ export function CollectionTable({
 
   return (
     <div className="min-w-0 space-y-4">
-      {all.length > overviewFields(collection).length && (
+      {definition && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button
+            variant="ghost"
+            disabled={saving}
+            onClick={() => {
+              setSelected([]);
+              setValue("");
+              setSelecting(!selecting);
+            }}
+          >
+            {selecting ? "Cancel selection" : "Bulk edit"}
+          </Button>
+          {selecting && (
+            <>
+              <SelectField
+                label="Bulk field"
+                disabled={saving}
+                value={definition.name}
+                options={enums.map((f) => ({ value: f.name, label: fieldLabel(f.name) }))}
+                onChange={(next) => {
+                  setKey(next);
+                  setValue("");
+                }}
+              />
+              <SelectField
+                label="Bulk value"
+                disabled={saving}
+                value={value}
+                options={[
+                  { value: "", label: "Choose value" },
+                  ...(definition.values ?? []).map((v) => ({ label: v, value: v })),
+                ]}
+                onChange={setValue}
+              />
+              <Button disabled={!value || !chosen.length || saving} onClick={() => void apply()}>
+                {saving ? "Saving…" : `Apply to ${chosen.length}`}
+              </Button>
+            </>
+          )}
+        </div>
+      )}
+      {all.length > fields.length || allFields ? (
         <div data-collection-table-fields className="hidden justify-end md:flex">
           <Button
             variant="ghost"
@@ -58,7 +161,7 @@ export function CollectionTable({
             {allFields ? "Show fewer fields" : "Show all fields"}
           </Button>
         </div>
-      )}
+      ) : null}
       <div
         data-ui="collection-table"
         data-expanded={allFields}
@@ -113,6 +216,7 @@ export function CollectionTable({
                 )}
                 <TableCell data-column-role="title">
                   <div className="flex min-w-0 items-center gap-3">
+                    {selection(item)}
                     {monogram && (
                       <Avatar
                         name={item.title}
@@ -129,6 +233,7 @@ export function CollectionTable({
                 {fields.map((field) => (
                   <TableCell key={field.name} data-column-role="field" data-field-type={field.type}>
                     <FieldValueView
+                      compact
                       field={field}
                       value={item.fields[field.name]}
                       today={today}
@@ -157,13 +262,12 @@ export function CollectionTable({
       </div>
       <div data-collection-phone-list className="grid gap-4 md:hidden">
         {shown.map((item) => (
-          <ItemCard
-            key={item.path}
-            item={item}
-            collection={collection}
-            today={today}
-            targets={targets}
-          />
+          <div className="flex items-center gap-2" key={item.path}>
+            {selection(item)}
+            <div className="min-w-0 flex-1">
+              <ItemCard item={item} collection={collection} today={today} targets={targets} />
+            </div>
+          </div>
         ))}
       </div>
       {items.length > limit && (

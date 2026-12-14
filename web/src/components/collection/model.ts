@@ -1,4 +1,6 @@
 import {
+  FilterSchema,
+  type Filter,
   firstDay,
   parseVaultDate,
   type Collection,
@@ -14,6 +16,8 @@ export const collectionSearchSchema = z.object({
   view: z.enum(["table", "board", "calendar", "cards"]).optional().catch(undefined),
   field: z.string().optional().catch(undefined),
   sort: z.string().optional().catch(undefined),
+  saved: z.string().optional().catch(undefined),
+  conditions: z.array(FilterSchema).optional().catch(undefined),
   filter: z.string().optional().catch(undefined),
   value: z.string().optional().catch(undefined),
 });
@@ -23,7 +27,8 @@ export type CollectionSearch = z.infer<typeof collectionSearchSchema>;
 export function supportedViews(collection: Collection, items: ItemSummary[]): View[] {
   const result = [...collection.views];
 
-  if (!result.some((view) => view.type === "table")) result.push({ type: "table", sort: null });
+  if (!result.some((view) => view.type === "table" && !view.label))
+    result.push({ type: "table", sort: null });
 
   for (const field of collection.fields.toSorted(
     (a, b) => Number(b.type === "enum") - Number(a.type === "enum"),
@@ -43,14 +48,14 @@ export function supportedViews(collection: Collection, items: ItemSummary[]): Vi
           values.size > 0 &&
           values.size <= 8 &&
           [...values].every((value) => value.length < 40))) &&
-      !result.some((view) => view.type === "board" && view.groupBy === field.name)
+      !result.some((view) => view.type === "board" && !view.label && view.groupBy === field.name)
     )
       result.push({ type: "board", groupBy: field.name });
 
     if (
       field.type === "date" &&
       field.agenda &&
-      !result.some((view) => view.type === "calendar" && view.field === field.name)
+      !result.some((view) => view.type === "calendar" && !view.label && view.field === field.name)
     )
       result.push({ type: "calendar", field: field.name });
   }
@@ -67,6 +72,14 @@ function empty(value: FieldValue | undefined) {
   );
 }
 
+export function conditionsOf(search: CollectionSearch): Filter[] {
+  if (search.conditions) return search.conditions;
+
+  return search.filter
+    ? [{ field: search.filter, op: "is", values: search.value === undefined ? [] : [search.value] }]
+    : [];
+}
+
 export function visibleItems(
   items: ItemSummary[],
   collection: Collection,
@@ -74,6 +87,7 @@ export function visibleItems(
   query: string,
   sort: string,
 ): ItemSummary[] {
+  const conditions = conditionsOf(search);
   const needle = query.toLocaleLowerCase();
 
   const filtered = items.filter((item) => {
@@ -84,11 +98,23 @@ export function visibleItems(
     )
       return false;
 
-    return (
-      !search.filter ||
-      search.value === undefined ||
-      fieldText(item.fields[search.filter]).toLocaleLowerCase() === search.value.toLocaleLowerCase()
-    );
+    return conditions.every((condition) => {
+      const value = item.fields[condition.field];
+
+      if (condition.op === "empty") return empty(value);
+
+      if (!condition.values.length) return true;
+
+      const actual = (Array.isArray(value) ? value : [value]).map((entry) =>
+        fieldText(entry).toLocaleLowerCase(),
+      );
+
+      const matches = condition.values.some((choice) =>
+        actual.includes(choice.toLocaleLowerCase()),
+      );
+
+      return condition.op === "not" ? !matches : matches;
+    });
   });
 
   const descending = sort.startsWith("-");
@@ -102,7 +128,13 @@ export function visibleItems(
     if (empty(a) || empty(b)) return Number(empty(a)) - Number(empty(b));
     let difference: number;
 
-    if (field?.type === "number" && isNumber(a) && isNumber(b)) difference = a - b;
+    if (field?.type === "enum" && field.values) {
+      const ai = field.values.indexOf(fieldText(a));
+      const bi = field.values.indexOf(fieldText(b));
+
+      if (ai < 0 || bi < 0) return Number(ai < 0) - Number(bi < 0);
+      difference = ai - bi;
+    } else if (field?.type === "number" && isNumber(a) && isNumber(b)) difference = a - b;
     else if (field?.type === "date") {
       const ad = parseVaultDate(fieldText(a));
       const bd = parseVaultDate(fieldText(b));

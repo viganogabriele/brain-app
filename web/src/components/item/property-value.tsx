@@ -1,3 +1,4 @@
+import { Email, emailAddress } from "../fields/email.tsx";
 import { isRaw } from "../edit/values.ts";
 import { parseVaultDate, type FieldType, type FieldValue } from "@brain/shared";
 
@@ -74,6 +75,8 @@ export function PropertyValue({
   if (type === "enum") {
     return <Badge variant="secondary">{value}</Badge>;
   }
+
+  if (emailAddress.safeParse(value).success) return <Email address={value} />;
 
   return <Markdown text={value} resolve={resolve} />;
 }

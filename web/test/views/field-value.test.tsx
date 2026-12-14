@@ -87,3 +87,28 @@ it("resolves wikilinks inside mixed text and list values while preserving plain 
   );
   expect(container.querySelector("em")).toBeNull();
 });
+
+it("offers mail and copy actions for valid text addresses only", async () => {
+  mount(
+    <>
+      <FieldValueView
+        compact
+        field={field("email", "text")}
+        value="ada+work@example.org"
+        today="2026-12-14"
+      />
+      <FieldValueView
+        compact
+        field={field("email", "text")}
+        value="not an address"
+        today="2026-12-14"
+      />
+    </>,
+  );
+
+  expect((await screen.findByRole("link")).getAttribute("href")).toBe(
+    "mailto:ada%2Bwork@example.org",
+  );
+  expect(screen.getByRole("button", { name: "Copy ada+work@example.org" })).toBeTruthy();
+  expect(screen.getByText("not an address")).toBeTruthy();
+});

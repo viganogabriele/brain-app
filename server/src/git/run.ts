@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { resolve as resolvePath } from "node:path";
 
 export interface GitResult {
   code: number;
@@ -17,6 +18,8 @@ export function git(
       env: {
         ...process.env,
         ...options.env,
+        // A vault without its own repository must never read or commit its parent's history.
+        GIT_CEILING_DIRECTORIES: resolvePath(cwd, ".."),
         GIT_TERMINAL_PROMPT: "0",
         LC_ALL: "C",
         GIT_SSH_COMMAND: `${options.env?.GIT_SSH_COMMAND ?? process.env.GIT_SSH_COMMAND ?? "ssh"} -o BatchMode=yes -o ConnectTimeout=15`,

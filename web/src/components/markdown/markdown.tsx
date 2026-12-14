@@ -77,7 +77,12 @@ export function Markdown({ text, resolve, links = "inline" }: MarkdownProps) {
             }
 
             return (
-              <Link className={linkClass[links]} to="/items/$" params={{ _splat: item.path }}>
+              <Link
+                data-wiki
+                className={linkClass[links]}
+                to="/items/$"
+                params={{ _splat: item.path }}
+              >
                 {title ?? item.title}
               </Link>
             );

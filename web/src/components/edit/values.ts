@@ -1,12 +1,13 @@
 import {
   createLinkResolver,
+  linkKey,
   parseWikilinks,
   type FieldType,
   type FieldValue,
   type GraphNode,
 } from "@brain/shared";
 
-export type LinkTarget = Pick<GraphNode, "id" | "slug" | "title">;
+export type LinkTarget = Pick<GraphNode, "id" | "slug" | "title" | "aliases">;
 
 export function isRaw(value: FieldValue | undefined): value is { raw: string } {
   return value !== null && typeof value === "object" && !Array.isArray(value);
@@ -60,9 +61,16 @@ export function isWikilink(value: unknown): value is string {
 }
 
 export function findTarget(text: string, targets: LinkTarget[]): LinkTarget | undefined {
-  return (
-    createLinkResolver(targets, (entry) => entry.id)(wikilinkTarget(text) ?? text) ?? undefined
+  const target = wikilinkTarget(text) ?? text;
+  const direct = createLinkResolver(targets, (entry) => entry.id)(target);
+
+  if (direct) return direct;
+
+  const matches = targets.filter((entry) =>
+    entry.aliases?.some((alias) => linkKey(alias) === linkKey(target)),
   );
+
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 /** `[[slug]]`, or the path without `.md` when the slug is shared by several items. */

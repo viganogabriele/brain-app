@@ -16,7 +16,7 @@ import {
   DialogTrigger,
 } from "../ui/dialog.tsx";
 import { ValueEditor } from "./value-editors.tsx";
-import { isBlank } from "./values.ts";
+import { isBlank, isRaw } from "./values.ts";
 
 type Values = Record<string, WritableValue>;
 
@@ -46,12 +46,29 @@ function NewItemForm({
 
   const defs = [
     titleDef,
-    ...collection.fields.filter((field) => field.required && field.name !== titleField),
+    ...collection.fields.filter(
+      (field) =>
+        field.name !== titleField &&
+        (field.required || Object.hasOwn(collection.templateFields ?? {}, field.name)),
+    ),
   ];
 
   const [values, setValues] = useState<Values>(() => ({
     ...Object.fromEntries(
-      defs.flatMap((def) => (def.type === "boolean" ? [[def.name, false]] : [])),
+      defs.flatMap((def) => {
+        const preset = collection.templateFields?.[def.name];
+
+        if (
+          def.name !== titleField &&
+          !def.required &&
+          def.type !== "enum" &&
+          preset != null &&
+          !isRaw(preset)
+        )
+          return [[def.name, preset]];
+
+        return def.type === "boolean" ? [[def.name, false]] : [];
+      }),
     ),
     ...initial,
   }));
@@ -63,7 +80,9 @@ function NewItemForm({
 
     if (create.isPending) return;
 
-    const absent = defs.flatMap((def) => (isBlank(values[def.name]) ? [def.name] : []));
+    const absent = defs.flatMap((def) =>
+      (def.required || def.name === titleField) && isBlank(values[def.name]) ? [def.name] : [],
+    );
 
     setMissing(absent);
 
@@ -91,7 +110,10 @@ function NewItemForm({
         return (
           <div key={def.name} className="space-y-2">
             <p className="text-xs font-medium text-subtle-foreground" aria-hidden="true">
-              {def.name} <span className="text-destructive">*</span>
+              {def.name}{" "}
+              {(def.required || def.name === titleField) && (
+                <span className="text-destructive">*</span>
+              )}
             </p>
             <ValueEditor
               name={def.name}

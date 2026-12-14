@@ -42,10 +42,12 @@ const dropAnimation: DropAnimation = {
 function BoardColumn({
   column,
   count,
+  focused,
   children,
 }: {
   column: Column;
   count: number;
+  focused: boolean;
   children: React.ReactNode;
 }) {
   const { setNodeRef, isOver, active } = useDroppable({
@@ -53,6 +55,8 @@ function BoardColumn({
     disabled: column.drop === undefined,
   });
 
+  const [manual, setCollapsed] = useState<boolean | null>(null);
+  const collapsed = manual ?? (!focused && column.drop === "never-met" && count > 10);
   const origin = active?.data.current?.["origin"];
 
   return (
@@ -60,6 +64,7 @@ function BoardColumn({
       ref={setNodeRef}
       aria-label={column.label}
       data-board-lane
+      data-collapsed={collapsed}
       data-over={isOver && origin !== column.id}
       data-dragging={active ? (column.drop === undefined ? "closed" : "open") : undefined}
       className="w-72 shrink-0 space-y-3 rounded-3xl p-4"
@@ -69,10 +74,25 @@ function BoardColumn({
           <span data-board-lane-dot className="size-2 shrink-0 rounded-full" aria-hidden="true" />
           {column.label}
         </span>
-        <Badge variant="outline">{count}</Badge>
+        <button
+          type="button"
+          className="relative inline-flex min-h-11 items-center gap-1"
+          aria-expanded={!collapsed}
+          onClick={() => setCollapsed(!collapsed)}
+        >
+          <span className="sr-only">
+            {collapsed ? "Expand" : "Collapse"} {column.label}
+          </span>{" "}
+          <Badge variant="outline">{count}</Badge>
+          <ChevronDown className={collapsed ? "size-4 -rotate-90" : "size-4"} aria-hidden="true" />
+        </button>
       </h2>
-      {children}
-      {count === 0 && (
+      {!collapsed && (
+        <div className="space-y-3 overflow-y-auto" data-lane-cards>
+          {children}
+        </div>
+      )}
+      {!collapsed && count === 0 && (
         <p data-board-lane-empty>
           {column.drop === undefined ? "Nothing here" : "Drop a card here"}
         </p>
@@ -316,7 +336,12 @@ export function CollectionBoard({
           const cards = items.filter((item) => columnOf(item) === column);
 
           return (
-            <BoardColumn key={column.id} column={column} count={cards.length}>
+            <BoardColumn
+              focused={cards.length === items.length}
+              key={column.id}
+              column={column}
+              count={cards.length}
+            >
               {cards.map((item) => (
                 <BoardCard
                   key={item.path}

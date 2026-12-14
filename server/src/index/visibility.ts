@@ -16,8 +16,8 @@ function isRaw(value: FieldValue): value is { raw: string } {
 export function publicRedactor(
   files: VaultFile[],
   hiddenPaths: string[] = [],
+  resolve = linkResolver(files.filter((file) => !file.isTemplate)),
 ): (text: string) => string {
-  const resolve = linkResolver(files.filter((file) => !file.isTemplate));
   const hidden = new Set(files.flatMap((file) => (file.isPrivate ? [file.path] : [])));
   const deletedPaths = new Set(hiddenPaths.map(linkKey));
   const deletedSlugs = new Set(hiddenPaths.map((path) => linkKey(slugOf(path))));

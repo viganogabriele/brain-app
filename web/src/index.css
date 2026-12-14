@@ -362,10 +362,29 @@ details[open] > summary::after {
   border-radius: var(--radius);
 }
 .markdown-body table {
+  max-height: 65dvh;
+  overflow: auto;
   font-size: 13px;
   border-collapse: collapse;
 }
+.markdown-body :is(th, td) {
+  min-width: 9rem;
+  max-width: 28rem;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.markdown-body td a[data-wiki] {
+  display: inline-flex;
+  border-radius: var(--radius);
+  background: var(--muted);
+  padding: 0.15rem 0.45rem;
+  white-space: nowrap;
+  text-decoration: none;
+}
 .markdown-body th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   background: var(--card);
   text-align: left;
 }
