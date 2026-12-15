@@ -190,10 +190,7 @@ it("keeps the open source draft and original base hash across an external update
   const user = userEvent.setup();
 
   await user.click(await screen.findByRole("button", { name: "Edit source" }));
-  await waitFor(() => expect(document.querySelector(".cm-content")).toBeTruthy());
-  const editor = document.querySelector(".cm-content");
-
-  if (!(editor instanceof HTMLElement)) throw new Error("CodeMirror editor did not mount");
+  const editor = await screen.findByRole("textbox", { name: "Markdown source" }, { timeout: 5000 });
   await user.click(editor);
   await user.keyboard("{Control>}{End}{/Control}");
   await user.type(editor, "\nDraft line");
