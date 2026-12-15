@@ -134,6 +134,7 @@ it("can leave a saved calendar when its date field is excluded from the agenda",
       },
     ],
   });
+
   const { router } = setup("/c/shelves?view=calendar&saved=First%20phase", async (input) => {
     if (input === "/api/collections/shelves/items")
       return Response.json([
@@ -142,6 +143,7 @@ it("can leave a saved calendar when its date field is excluded from the agenda",
       ]);
 
     const response = fetchFixture(input);
+
     if (input !== "/api/meta") return response;
 
     return Response.json({ ...(await response.json()), collections: [savedCalendar] });
