@@ -1,11 +1,42 @@
 name: CI
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check
+      - run: pnpm test
+      - run: pnpm build
+      - name: Validate Tailscale without a public domain and Caddy without an ACME email
+        run: |
+          sed '/^BRAIN_DOMAIN=/d' .env.example > .env
+          docker compose -f compose.yaml -f deploy/compose.tailscale.yaml config -q
+          rm .env
+          docker run --rm -e BRAIN_DOMAIN=brain.localhost -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile
+  chromium:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [visual, desktop, phone]
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -16,21 +47,35 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: git config --global user.name 'Brain CI'
       - run: git config --global user.email 'ci@example.test'
-      - name: Validate Tailscale without a public domain and Caddy without an ACME email
-        run: |
-          sed '/^BRAIN_DOMAIN=/d' .env.example > .env
-          docker compose -f compose.yaml -f deploy/compose.tailscale.yaml config -q
-          rm .env
-          docker run --rm -e BRAIN_DOMAIN=brain.localhost -v "$PWD/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2.10-alpine caddy validate --config /etc/caddy/Caddyfile
-      - run: pnpm check
-      - run: pnpm test
-      - run: pnpm exec playwright install --with-deps chromium firefox webkit
-      - run: pnpm e2e
+      - run: pnpm exec playwright install --with-deps chromium
+      - run: pnpm e2e --project "$PLAYWRIGHT_PROJECT" --no-deps
+        env:
+          PLAYWRIGHT_PROJECT: ${{ matrix.project }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-results-${{ matrix.project }}
+          path: test-results/
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: git config --global user.name 'Brain CI'
+      - run: git config --global user.email 'ci@example.test'
+      - run: pnpm exec playwright install --with-deps firefox webkit
+      - run: pnpm --filter @brain/web build
       - name: Check production layout on WebKit and Firefox
         run: pnpm e2e
         env: { BRAIN_COMPAT: "1" }
       - uses: actions/upload-artifact@v4
         if: failure()
         with:
-          name: playwright-results
-          path: test-results/
+          name: playwright-results-compatibility
+          path: test-results/compat/
