@@ -30,6 +30,27 @@ export function supportedViews(collection: Collection, items: ItemSummary[]): Vi
   if (!result.some((view) => view.type === "table" && !view.label))
     result.push({ type: "table", sort: null });
 
+  // Saved views may use fields that would never be inferred as a board or calendar.
+  for (const view of collection.views) {
+    if (!view.label) continue;
+
+    if (
+      view.type === "board" &&
+      !result.some(
+        (entry) => entry.type === "board" && !entry.label && entry.groupBy === view.groupBy,
+      )
+    )
+      result.push({ type: "board", groupBy: view.groupBy });
+
+    if (
+      view.type === "calendar" &&
+      !result.some(
+        (entry) => entry.type === "calendar" && !entry.label && entry.field === view.field,
+      )
+    )
+      result.push({ type: "calendar", field: view.field });
+  }
+
   for (const field of collection.fields.toSorted(
     (a, b) => Number(b.type === "enum") - Number(a.type === "enum"),
   )) {

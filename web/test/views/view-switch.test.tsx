@@ -6,7 +6,16 @@ import { chooseOption } from "../choose-option.ts";
 import { CollectionOverview } from "../../src/components/collection/collection-overview.tsx";
 import { supportedViews } from "../../src/components/collection/model.ts";
 import { mediaAt, TestResizeObserver } from "../fixtures.ts";
-import { collection, FakeEventSource, field, item, items, mount, setup } from "./fixtures.tsx";
+import {
+  collection,
+  FakeEventSource,
+  fetchFixture,
+  field,
+  item,
+  items,
+  mount,
+  setup,
+} from "./fixtures.tsx";
 
 beforeEach(() => {
   vi.stubGlobal("matchMedia", mediaAt(1280));
@@ -110,6 +119,45 @@ it("keeps phone filters inline with the same search, sorting and grouping contro
 it("offers the same views whatever a collection's icon or title field", () => {
   const renamed = CollectionSchema.parse({ ...collection, titleField: "name", icon: "users" });
   expect(supportedViews(renamed, items)).toEqual(supportedViews(collection, items));
+});
+
+it("can leave a saved calendar when its date field is excluded from the agenda", async () => {
+  const savedCalendar = CollectionSchema.parse({
+    ...collection,
+    fields: collection.fields.map((entry) => ({ ...entry, agenda: false })),
+    views: [
+      {
+        type: "calendar",
+        field: "when",
+        label: "First phase",
+        filter: [{ field: "phase", op: "is", values: ["First"] }],
+      },
+    ],
+  });
+  const { router } = setup("/c/shelves?view=calendar&saved=First%20phase", async (input) => {
+    if (input === "/api/collections/shelves/items")
+      return Response.json([
+        ...items,
+        item("Second appointment", { when: "2026-10-22", phase: "Second" }),
+      ]);
+
+    const response = fetchFixture(input);
+    if (input !== "/api/meta") return response;
+
+    return Response.json({ ...(await response.json()), collections: [savedCalendar] });
+  });
+
+  const saved = await screen.findByRole("combobox", { name: "Saved view" });
+  await screen.findByText("Alpha");
+  expect(saved.textContent).toBe("First phase");
+  expect(screen.queryByText("Second appointment")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
+
+  await screen.findByText("Second appointment");
+  expect(saved.textContent).toBe("Saved views");
+  expect(router.state.location.search.saved).toBeUndefined();
+  fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+  expect(screen.getByRole("combobox", { name: "Date field" }).textContent).toBe("When");
 });
 
 it("keeps the calendar date editable when a timeline card hides its repeated summary", async () => {
