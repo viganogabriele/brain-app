@@ -46,8 +46,8 @@ importers:
         specifier: ^13.0.3
         version: 13.0.3
       chokidar:
-        specifier: ^5.0.0
-        version: 5.0.0
+        specifier: ^6.0.1
+        version: 6.0.1
       hono:
         specifier: ^4.13.24
         version: 4.13.24
@@ -2350,6 +2350,10 @@ packages:
 
   chokidar@5.0.0:
     resolution: {integrity: sha512-TQMmc3w+5AxjpL8iIiwebF73dRDF4fBIieAqGn9RGCWaEVwQ6Fb2cGe31Yns0RRIzii5goJ1Y7xbMwo1TxMplw==}
+    engines: {node: '>= 20.19.0'}
+
+  chokidar@6.0.1:
+    resolution: {integrity: sha512-DdCUGv60+pqzfkIoaZhg1n+tbyRB7BpSoBgcTX0d+rIVjrOqOC0VjBjkqMN207DzuCyzSpKOS4rqNCTS7VMCpA==}
     engines: {node: '>= 20.19.0'}
 
   class-variance-authority@0.7.1:
@@ -5481,6 +5485,10 @@ snapshots:
   character-reference-invalid@2.0.1: {}
 
   chokidar@5.0.0:
+    dependencies:
+      readdirp: 5.1.1
+
+  chokidar@6.0.1:
     dependencies:
       readdirp: 5.1.1
 
