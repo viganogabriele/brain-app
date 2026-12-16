@@ -38,12 +38,15 @@ export function registerUndoRoute(
       const result = await queue.revert(resolved.stdout.trim());
 
       if (!result.ok) {
-        if (result.reason === "conflict") return c.json(apiError("conflict", result.message), 409);
+        console.warn("Undo rejected", { reason: result.reason, message: result.message });
+
+        if (result.reason === "conflict")
+          return c.json(apiError("conflict", "Undo conflicted with newer changes"), 409);
 
         if (result.reason === "not-found")
-          return c.json(apiError("not-found", result.message), 404);
+          return c.json(apiError("not-found", "Commit not found"), 404);
 
-        return c.json(apiError("invalid", result.message), 422);
+        return c.json(apiError("invalid", "This commit cannot be undone"), 422);
       }
 
       // A local revert has already succeeded. A sync failure must not invite a second revert.

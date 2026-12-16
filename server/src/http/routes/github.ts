@@ -2,10 +2,10 @@ import type { Hono } from "hono";
 import { GithubActivitySchema, githubRepository } from "@brain/shared";
 import { z } from "zod";
 import type { VaultIndex } from "../../index/vault-index.ts";
-import { githubActivity } from "../../github/activity.ts";
+import { githubActivity, GithubActivityError } from "../../github/activity.ts";
 import { apiError } from "../errors.ts";
 
-export function registerGithubRoutes(app: Hono, index: VaultIndex) {
+export function registerGithubRoutes(app: Hono, index: VaultIndex, githubToken?: string | null) {
   const cache = new Map<string, { expires: number; data: z.infer<typeof GithubActivitySchema> }>();
   app.get("/api/github/activity", async (context) => {
     const path = context.req.query("path");
@@ -24,15 +24,20 @@ export function registerGithubRoutes(app: Hono, index: VaultIndex) {
     if (hit && hit.expires > Date.now()) return context.json(hit.data);
 
     try {
-      const data = await githubActivity(repository);
+      const data = await githubActivity(repository, fetch, githubToken ?? undefined);
 
       if (cache.size >= 100) cache.clear();
       cache.set(key, { expires: Date.now() + 60_000, data });
 
       return context.json(data);
     } catch (cause) {
+      console.error("GitHub activity request failed", { repository: repository.url }, cause);
+
       return context.json(
-        apiError("internal", cause instanceof Error ? cause.message : "GitHub unavailable"),
+        apiError(
+          "internal",
+          cause instanceof GithubActivityError ? cause.message : "GitHub unavailable",
+        ),
         502,
       );
     }

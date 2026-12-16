@@ -40,7 +40,7 @@ import { ScalarSchema } from "./vault.ts";
 export const PrivateQuerySchema = z.object({ private: z.enum(["0", "1"]).optional() });
 
 export const SearchQuerySchema = PrivateQuerySchema.extend({
-  q: z.string().default(""),
+  q: z.string().max(200).default(""),
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 

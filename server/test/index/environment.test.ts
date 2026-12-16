@@ -15,5 +15,5 @@ it("passes only the documented tool environment, excluding credentials and execu
       ENV: "malicious",
       BASH_ENV: "malicious",
     }),
-  ).toEqual({ PATH: "/usr/bin", HOME: "/home/brain", LANG: "C", TZ: "UTC" });
+  ).toEqual({ PATH: "/usr/bin", LANG: "C", TZ: "UTC" });
 });

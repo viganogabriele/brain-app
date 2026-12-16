@@ -9,7 +9,9 @@ This document is the single source for what the app is and how it is built. Anyo
 building it reads this first.
 
 Status: v2, 2026-10-20. Replaces v1 (domain-specific dashboard).
-Implementation and verification status: [`docs/progress.md`](docs/progress.md).
+> **Status:** The dashboard, vault index, git sync, direct edits, tasks, cockpit/spaces, and OIDC/Tailscale
+> deployment are implemented. Section 4 (embedded Chat / headless agent runs) and the chat items in §9/§12
+> are **not implemented** in the current codebase.
 
 ---
 
@@ -183,7 +185,10 @@ Consistency rules:
 
 ---
 
-## 4. Chat: the core
+## 4. Chat: the core _(not implemented)_
+
+> **Not implemented:** The embedded chat subsystem and headless agent runner described in this section do
+> not exist in the current codebase. Agents currently edit the vault directly via git/CLI outside the app.
 
 ### 4.1 What it does
 The chat answers questions about the vault, creates and edits items, and carries out multi-file work
@@ -474,7 +479,7 @@ layouts below, not its domain screens. Never copy its data into the repository.
 
 ---
 
-## 12. Open decisions
+## 12. Open decisions _(planned / not implemented)_
 - Host: VPS (recommended: always on, agents already installed) or a home server container.
 - Default chat model: Sonnet (recommended) or Opus.
 - `AGENT_REVIEW`: `guarded` (recommended) or `always`.

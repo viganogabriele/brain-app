@@ -17,11 +17,16 @@ const SearchResult = z.object({
   ),
 });
 
+export class GithubActivityError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "GithubActivityError";
+  }
+}
+
 let cachedToken: Promise<string | null> | undefined;
 
 async function token() {
-  if (process.env.GH_TOKEN || process.env.GITHUB_TOKEN)
-    return process.env.GH_TOKEN ?? process.env.GITHUB_TOKEN ?? null;
   cachedToken ??= exec("gh", ["auth", "token", "--hostname", "github.com"], {
     timeout: 5000,
     maxBuffer: 8192,
@@ -64,7 +69,7 @@ export async function githubActivity(
     });
 
     if (!response.ok)
-      throw new Error(
+      throw new GithubActivityError(
         response.status === 401 || response.status === 404 || response.status === 422
           ? "Repository unavailable. Check its URL and GitHub access."
           : response.status === 403 || response.status === 429

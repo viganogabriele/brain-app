@@ -70,6 +70,8 @@ it("refuses cross-origin writes for JSON and simple bodies and sends security he
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
     expect((await app.request("http://evil.example/api/meta")).status).toBe(403);
+    expect((await app.request("/api/changes?path=/etc/passwd")).status).toBe(400);
+    expect((await app.request(`/api/search?q=${"a".repeat(201)}`)).status).toBe(400);
     expect(
       (await app.request("/api/probe", { method: "POST", body: "x".repeat(2 * 1024 * 1024 + 1) }))
         .status,
@@ -80,9 +82,12 @@ it("refuses cross-origin writes for JSON and simple bodies and sends security he
   }
 });
 
-it("requires authentication for a non-loopback bind", () => {
+it("requires authentication for a non-loopback bind and validates PUBLIC_URL outside oidc", () => {
   expect(() => loadConfig({ VAULT_PATH: "/tmp", HOST: "0.0.0.0" })).toThrow(
     "not a loopback address",
+  );
+  expect(() => loadConfig({ VAULT_PATH: "/tmp", PUBLIC_URL: "not-a-url" })).toThrow(
+    "Invalid configuration",
   );
   expect(
     loadConfig({ VAULT_PATH: "/tmp", HOST: "0.0.0.0", ALLOWED_USER: "user@example.test" }).host,

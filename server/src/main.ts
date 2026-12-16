@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { openPreferences } from "./preferences.ts";
 import { openTaskStore } from "./tasks/store.ts";
-import { loadConfig } from "./config.ts";
+import { isLoopbackHost, loadConfig } from "./config.ts";
 import { ensureVaultClone, vaultHasRepository } from "./sync/bootstrap.ts";
 import { createOidcProvider } from "./auth/oidc.ts";
 import { SessionStore } from "./auth/sessions.ts";
@@ -20,6 +20,18 @@ import { startSyncLoop, syncTick } from "./sync/loop.ts";
 
 const config = loadConfig();
 
+if (config.allowVaultCheck) {
+  console.warn(
+    "ALLOW_VAULT_CHECK is enabled: .brain/schema.json `check` commands from the vault repository will be executed on this server. Anyone with push access to the vault repository can run code as this process. Prefer BRAIN_CHECK_COMMAND.",
+  );
+}
+
+if (config.auth.mode === "oidc" && !isLoopbackHost(config.host) && !config.trustProxy) {
+  console.warn(
+    "AUTH_MODE=oidc is listening on a non-loopback address with TRUST_PROXY=false: if running behind a reverse proxy, all clients share one rate-limit bucket. Set TRUST_PROXY=true when behind Caddy or another trusted proxy.",
+  );
+}
+
 const cloned = await ensureVaultClone(
   config.vaultPath,
   config.vaultRepo,
@@ -31,7 +43,14 @@ if (cloned !== "existing") console.info(`Vault cloned from VAULT_REPO (${cloned}
 const isRepository = await vaultHasRepository(config.vaultPath);
 const fixedNow = config.fixedNow;
 const now = fixedNow ? () => fixedNow : undefined;
-const index = await VaultIndex.open(config.vaultPath, { timezone: config.timezone, now });
+
+const index = await VaultIndex.open(config.vaultPath, {
+  timezone: config.timezone,
+  now,
+  checkCommand: config.checkCommand,
+  allowVaultCheck: config.allowVaultCheck,
+});
+
 const hub = new EventHub();
 const unsubscribe = publishIndexChanges(index, hub);
 const watcher = watchVault(index, { onCockpit: () => hub.publish({ type: "cockpit" }) });

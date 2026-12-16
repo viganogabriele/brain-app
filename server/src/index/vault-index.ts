@@ -25,6 +25,10 @@ export interface IndexOptions {
   now?: () => Date;
   checkRunner?: CheckRunner;
   checkDebounceMs?: number;
+  /** Server-configured check command; overrides `.brain/schema.json` `check`. */
+  checkCommand?: string | null;
+  /** Opt-in: allow executing `.brain/schema.json` `check` command. */
+  allowVaultCheck?: boolean;
 }
 
 export interface IndexChange {
@@ -342,13 +346,24 @@ export class VaultIndex {
   problems(v: Visibility): Problem[] {
     const redact = this.redactor();
 
+    const privatePaths = v.includePrivate
+      ? []
+      : [
+          ...[...this.files.values()].flatMap((file) => (file.isPrivate ? [file.path] : [])),
+          ...this.deletedPrivate,
+        ];
+
     const checks = v.includePrivate
       ? this.checks
       : this.checks.flatMap((entry) => {
           if (entry.path && this.isPrivatePath(entry.path)) return [];
           const message = redact(entry.message);
 
-          return message === entry.message && !/\[private\]/i.test(message) ? [entry] : [];
+          if (message !== entry.message || /\[private\]/i.test(message)) return [];
+
+          if (privatePaths.some((path) => message.includes(path))) return [];
+
+          return [entry];
         });
 
     return [
@@ -534,11 +549,16 @@ export class VaultIndex {
     this.checkGeneration += 1;
     this.rebuild();
 
-    if (!this.model.check) this.checks = [];
+    if (!this.activeCheckCommand()) this.checks = [];
     const change = this.emit(changed);
     this.scheduleCheck();
 
     return change;
+  }
+  private activeCheckCommand(): string | null {
+    if (this.options.checkCommand) return this.options.checkCommand;
+
+    return this.options.allowVaultCheck ? this.model.check : null;
   }
   private emit(changed: IndexChange["changed"]) {
     const change = { version: ++this.revision, changed };
@@ -551,7 +571,7 @@ export class VaultIndex {
     clearTimeout(this.checkTimer);
     this.checkTimer = undefined;
 
-    if (!this.model.check || this.closed) return;
+    if (!this.activeCheckCommand() || this.closed) return;
     this.checkTimer = setTimeout(() => {
       this.checkTimer = undefined;
       this.startCheck();
@@ -566,7 +586,7 @@ export class VaultIndex {
     this.checkRunning = running;
   }
   private async runCheck() {
-    const command = this.model.check;
+    const command = this.activeCheckCommand();
 
     if (!command) return;
     const generation = this.checkGeneration;

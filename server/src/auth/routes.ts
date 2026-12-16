@@ -19,7 +19,7 @@ import type { Session, SessionStore } from "./sessions.ts";
 
 /** Cookie names without their `__Host-` prefix, which hono adds (and checks) through `prefix: "host"`. */
 export const SESSION_COOKIE = "brain-session";
-export const FLOW_COOKIE = "brain-login";
+const FLOW_COOKIE = "brain-login";
 
 export interface OidcAuthDeps {
   config: OidcConfig;
@@ -30,6 +30,8 @@ export interface OidcAuthDeps {
   log?: (event: SecurityEvent) => void;
   /** Requests per minute per address on /auth/*. */
   authRateLimit?: number;
+  /** Global requests per minute on /auth/login across all addresses. */
+  globalLoginRateLimit?: number;
 }
 
 export interface SecurityEvent {
@@ -40,7 +42,7 @@ export interface SecurityEvent {
   reason?: string;
 }
 
-export function logSecurityEvent(event: SecurityEvent): void {
+function logSecurityEvent(event: SecurityEvent): void {
   console.info(JSON.stringify({ time: new Date().toISOString(), kind: "security", ...event }));
 }
 
@@ -123,11 +125,19 @@ export function registerOidcAuth(app: Hono, deps: OidcAuthDeps): void {
   const { config, sessions, provider } = deps;
   const log = deps.log ?? logSecurityEvent;
   const limiter = new RateLimiter(deps.authRateLimit ?? 30, 60_000);
+  const globalLoginLimiter = new RateLimiter(deps.globalLoginRateLimit ?? 120, 60_000);
   const cookieBase = { httpOnly: true, secure: true, sameSite: "Lax", path: "/" } as const;
   const ip = (c: Context) => clientAddress(c, deps.trustProxy);
 
   app.use("/auth/*", async (c, next) => {
-    if (!limiter.take(ip(c))) {
+    const path = c.req.path;
+    const isCallback = path === "/auth/callback";
+
+    const allowed =
+      (isCallback || limiter.take(`${ip(c)}:${path}`)) &&
+      (path !== "/auth/login" || globalLoginLimiter.take("global"));
+
+    if (!allowed) {
       log({ event: "rate-limited", ip: ip(c) });
 
       return wantsPage(c)

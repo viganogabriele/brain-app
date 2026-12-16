@@ -6,6 +6,7 @@ import type { EventHub } from "../../events/hub.ts";
 import type { GitQueue } from "../../git/queue.ts";
 import type { VaultIndex } from "../../index/vault-index.ts";
 import { syncTick } from "../../sync/loop.ts";
+import { visibleSyncStatus } from "../../sync/status.ts";
 import type { TaskStore } from "../../tasks/store.ts";
 import { registerCockpitRoutes } from "./cockpit.ts";
 import { registerGithubRoutes } from "./github.ts";
@@ -30,10 +31,16 @@ export function registerAppRoutes(routes: Hono, services: AppServices): void {
     if (services.isRepository)
       await syncTick(queue).catch((error) => console.error("Git sync failed", error));
 
-    return context.json(queue.get());
+    return context.json(
+      visibleSyncStatus(
+        queue.get(),
+        (path) => index.isPrivatePath(path),
+        context.req.query("private") === "1",
+      ),
+    );
   });
   registerTaskRoutes(routes, tasks, hub);
-  registerGithubRoutes(routes, index);
+  registerGithubRoutes(routes, index, config.githubToken);
   registerUndoRoute(routes, { root: config.vaultPath, queue, index });
   registerOpsRoutes(routes, { root: config.vaultPath, index, queue });
   registerCockpitRoutes(

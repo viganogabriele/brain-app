@@ -15,7 +15,7 @@ import type { Config } from "../config.ts";
 import type { VaultIndex } from "../index/vault-index.ts";
 import type { EventHub } from "../events/hub.ts";
 import type { readLog } from "../git/log.ts";
-import type { SyncStatusSource } from "../sync/status.ts";
+import { visibleSyncStatus, type SyncStatusSource } from "../sync/status.ts";
 import { access, isLoopback } from "./access.ts";
 import { connectionAddress } from "./client-ip.ts";
 import { registerOidcAuth, sessionFor, sessionGuard, type OidcAuthDeps } from "../auth/routes.ts";
@@ -73,7 +73,11 @@ function itemPath(raw: string): string | null {
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
   const { index, config } = deps;
-  app.onError((_, c) => c.json(apiError("internal", "Internal server error"), 500));
+  app.onError((error, c) => {
+    console.error("Unhandled request error", { method: c.req.method, path: c.req.path }, error);
+
+    return c.json(apiError("internal", "Internal server error"), 500);
+  });
   const publicUrl = config.publicUrl;
   const auth = config.auth;
   const providerOrigin = auth.mode === "oidc" ? auth.issuer.origin : null;
@@ -96,7 +100,8 @@ export function createApp(deps: AppDeps): Hono {
         formAction: ["'self'", ...(providerOrigin ? [providerOrigin] : [])],
       },
       // HSTS only where the app is known to be served over HTTPS (never on localhost or a tailnet IP).
-      strictTransportSecurity: publicUrl?.protocol === "https:" ? "max-age=31536000" : false,
+      strictTransportSecurity:
+        publicUrl?.protocol === "https:" ? "max-age=31536000; includeSubDomains" : false,
       // same-origin, not no-referrer: with no-referrer, browsers send `Origin: null` when a form is submitted (Sign
       // out), which the CSRF check must refuse. Nothing is sent to other sites either way.
       referrerPolicy: "same-origin",
@@ -221,7 +226,11 @@ export function createApp(deps: AppDeps): Hono {
       collections: index.collections(v),
       notesCount: index.notesCount(v),
       problemCount: index.problems(v).length,
-      sync: deps.sync.get(),
+      sync: visibleSyncStatus(
+        deps.sync.get(),
+        (path) => index.isPrivatePath(path),
+        v.includePrivate,
+      ),
     });
   });
   app.get("/api/collections/:name/items", (c) => {
@@ -285,15 +294,18 @@ export function createApp(deps: AppDeps): Hono {
 
     if (!query.success) return c.json(apiError("bad-request", "Invalid query"), 400);
 
-    return c.json(
-      await changes(deps, query.data.private === "1", query.data.limit, query.data.path),
-    );
+    const path = query.data.path === undefined ? undefined : itemPath(query.data.path);
+
+    if (path === null) return c.json(apiError("bad-request", "Invalid path"), 400);
+
+    return c.json(await changes(deps, query.data.private === "1", query.data.limit, path));
   });
   app.get(
     "/api/events",
     eventsHandler({
       hub: deps.hub,
       index,
+      trustProxy: config.trustProxy,
       streamGuard: auth.mode === "oidc" && deps.oidc ? sessionGuard(deps.oidc.sessions) : undefined,
     }),
   );
