@@ -9,7 +9,7 @@
   "dependencies": {
     "@brain/shared": "workspace:*",
     "@hono/node-server": "^2.1.11",
-    "better-sqlite3": "^13.0.3",
+    "better-sqlite3": "^13.2.0",
     "chokidar": "^5.0.0",
     "hono": "^4.13.24",
     "minisearch": "^7.2.0",
@@ -21,7 +21,7 @@
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",
     "@types/picomatch": "^4.0.3",
-    "oauth2-mock-server": "^9.3.0",
-    "vite-plus": "1.5.1"
+    "oauth2-mock-server": "^9.4.0",
+    "vite-plus": "1.10.0"
   }
 }
