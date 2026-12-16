@@ -65,8 +65,7 @@ it("refuses cross-origin writes for JSON and simple bodies and sends security he
     ).toBe(200);
     expect(writes).toBe(1);
     const response = await app.request("/api/meta");
-    expect(response.headers.get("Content-Security-Policy")).toContain("img-src 'self'");
-    expect(response.headers.get("Content-Security-Policy")).not.toContain("img-src 'self' data:");
+    expect(response.headers.get("Content-Security-Policy")).toContain("img-src 'self' data:");
     expect(response.headers.get("Content-Security-Policy")).toContain("frame-ancestors 'none'");
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");

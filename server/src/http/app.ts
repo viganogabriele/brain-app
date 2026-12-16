@@ -89,7 +89,7 @@ export function createApp(deps: AppDeps): Hono {
         defaultSrc: ["'self'"],
         scriptSrc: ["'self'"],
         styleSrc: ["'self'", NONCE],
-        imgSrc: ["'self'", ...(providerOrigin ? [providerOrigin] : [])],
+        imgSrc: ["'self'", "data:", ...(providerOrigin ? [providerOrigin] : [])],
         fontSrc: ["'self'"],
         connectSrc: ["'self'"],
         workerSrc: ["'self'", "blob:"],
