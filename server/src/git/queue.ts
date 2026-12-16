@@ -596,7 +596,11 @@ export class GitQueue implements SyncStatusSource {
         ]);
 
         if (advertised.code === 0) target = advertised.stdout.split("\t")[0] ?? null;
-        else if (advertised.code === 2) return this.countAhead();
+        else if (advertised.code === 2) {
+          await this.countAhead();
+
+          return;
+        }
       }
 
       this.remoteHead = target;

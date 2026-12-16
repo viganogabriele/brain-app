@@ -47,7 +47,16 @@ test(
     const problems: string[] = [];
 
     page.on("console", (message) => {
-      if (message.type() === "error" || message.type() === "warning") problems.push(message.text());
+      if (message.type() !== "error" && message.type() !== "warning") return;
+      const text = message.text();
+
+      // WebKit in Playwright 1.66+ warns on COOP: same-origin pages without COEP; OIDC avatars forbid require-corp.
+      if (
+        text.includes("Cross-Origin-Embedder-Policy header is missing") &&
+        text.includes("SharedArrayBuffer is unavailable")
+      )
+        return;
+      problems.push(text);
     });
     page.on("pageerror", (error) => problems.push(error.message));
 
