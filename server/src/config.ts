@@ -33,6 +33,13 @@ const EnvSchema = z.object({
   SESSION_ABSOLUTE_HOURS: z.coerce.number().int().min(1).max(2160).default(168),
   /** Read X-Forwarded-For / -Proto / -Host only from a reverse proxy you run in front of the app. */
   TRUST_PROXY: z.enum(["true", "false", "1", "0", ""]).default("false"),
+  /** Server-configured vault check command; overrides `.brain/schema.json` `check`. */
+  BRAIN_CHECK_COMMAND: z.string().optional(),
+  /** Opt-in: execute the `check` command declared inside the vault's `.brain/schema.json`. */
+  ALLOW_VAULT_CHECK: z.enum(["true", "false", "1", "0", ""]).default("false"),
+  /** Optional GitHub personal access token for the GitHub activity widget. */
+  GH_TOKEN: z.string().optional(),
+  GITHUB_TOKEN: z.string().optional(),
   /** Tests only: a fixed "now" (ISO date-time) for Today and the agenda. Refused unless AUTH_MODE=none. */
   BRAIN_FIXED_NOW: z.iso.datetime().optional(),
 });
@@ -71,6 +78,9 @@ export interface Config {
   /** The app's own origin when PUBLIC_URL is set: the Host and Origin it accepts. */
   publicUrl: URL | null;
   trustProxy: boolean;
+  checkCommand: string | null;
+  allowVaultCheck: boolean;
+  githubToken: string | null;
   fixedNow: Date | null;
 }
 
@@ -204,12 +214,19 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
 
   const auth = authConfig(parsed);
 
-  const publicUrl =
-    auth.mode === "oidc"
-      ? auth.publicUrl
-      : emptyToNull(parsed.PUBLIC_URL)
-        ? new URL(new URL(parsed.PUBLIC_URL ?? "").origin)
-        : null;
+  let publicUrl: URL | null = null;
+
+  if (auth.mode === "oidc") {
+    publicUrl = auth.publicUrl;
+  } else if (emptyToNull(parsed.PUBLIC_URL)) {
+    const problems: string[] = [];
+    const parsedUrl = httpsUrl("PUBLIC_URL", parsed.PUBLIC_URL, problems);
+
+    if (problems.length > 0 || !parsedUrl)
+      throw new Error(`Invalid configuration:\n- ${problems.join("\n- ")}`);
+
+    publicUrl = new URL(parsedUrl.origin);
+  }
 
   return {
     vaultPath: resolve(parsed.VAULT_PATH),
@@ -226,7 +243,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     auth,
     publicUrl,
     trustProxy: parsed.TRUST_PROXY === "true" || parsed.TRUST_PROXY === "1",
+    checkCommand: emptyToNull(parsed.BRAIN_CHECK_COMMAND),
+    allowVaultCheck: parsed.ALLOW_VAULT_CHECK === "true" || parsed.ALLOW_VAULT_CHECK === "1",
+    githubToken: emptyToNull(parsed.GH_TOKEN) ?? emptyToNull(parsed.GITHUB_TOKEN),
     fixedNow:
       parsed.BRAIN_FIXED_NOW && auth.mode === "none" ? new Date(parsed.BRAIN_FIXED_NOW) : null,
   };
+}
+
+export function isLoopbackHost(host: string): boolean {
+  return LOOPBACK_HOSTS.includes(host);
 }

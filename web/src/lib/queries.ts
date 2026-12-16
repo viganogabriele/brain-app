@@ -51,7 +51,7 @@ export function ApiProvider({
   return createElement(FetchContext.Provider, { value: fetcher }, children);
 }
 
-export function useTransport() {
+function useTransport() {
   return useContext(FetchContext);
 }
 

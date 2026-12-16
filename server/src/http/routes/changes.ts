@@ -26,7 +26,7 @@ export async function changes(
   const pageSize = Math.max(limit, 100);
 
   // A request has a fixed work budget even when almost all history is private.
-  for (let skip = 0; skip < 10_000; skip += pageSize) {
+  for (let skip = 0; skip < 1_000; skip += pageSize) {
     const commits = await deps.readLog(deps.config.vaultPath, { path, limit: pageSize, skip });
 
     for (const commit of commits) {

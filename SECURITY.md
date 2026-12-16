@@ -1,0 +1,21 @@
+# Security Policy
+
+## Reporting a Vulnerability
+
+Please do **not** open a public GitHub issue for security vulnerabilities.
+
+Instead, use GitHub's **Private Vulnerability Reporting** feature on this repository (Security → Advisories → Report a vulnerability).
+
+Include:
+
+- A description of the issue and its potential impact.
+- Minimal steps to reproduce (or a proof of concept).
+- Any suggested mitigation or fix, if you have one.
+
+We will acknowledge reports as soon as possible and coordinate a fix before public disclosure.
+
+## Scope & Trust Boundaries
+
+- **Vault repository trust**: `brain-app` does not execute `.brain/schema.json` `check` commands by default. If you opt in via `ALLOW_VAULT_CHECK=true`, anyone with push access to the vault repository can execute commands as the server process. Prefer `BRAIN_CHECK_COMMAND` configured on the server instead.
+- **Privacy toggle (`?private=1`)**: The privacy toggle is a UI visibility filter for screen-sharing and everyday browsing, not an access control boundary. Any authenticated session can request private items.
+- **Tailscale mode (`AUTH_MODE=tailscale`)**: Relies on host/network topology so only Tailscale Serve can reach the server port and set `Tailscale-User-Login`. Never expose the container port to untrusted networks or combine with `TRUST_PROXY=true`.

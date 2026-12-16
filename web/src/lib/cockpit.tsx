@@ -41,7 +41,7 @@ export const cockpitKey = ["cockpit"] as const;
 /** Saves in flight: live events wait for them, so a refetch never shows an older file mid-edit. */
 export const cockpitWriteKey = ["cockpit-write"] as const;
 
-export function useCockpitFiles() {
+function useCockpitFiles() {
   const api = useApiClient();
 
   return useQuery({

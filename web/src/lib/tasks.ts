@@ -195,21 +195,6 @@ export function useRemoveTaskList() {
   });
 }
 
-export function useRemoveTask() {
-  const api = useApiClient();
-  const client = useQueryClient();
-
-  return useMutation({
-    mutationFn: ({ id, version }: { id: string; version: number }) =>
-      api.post(
-        `tasks/${encodeURIComponent(id)}/remove`,
-        { version },
-        z.object({ removed: z.boolean() }),
-      ),
-    onSuccess: () => client.invalidateQueries({ queryKey: TASKS }),
-  });
-}
-
 const PRIORITY_CYCLE: Record<TaskPriority, TaskPriority> = {
   normal: "high",
   high: "low",

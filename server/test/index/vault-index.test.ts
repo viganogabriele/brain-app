@@ -124,9 +124,53 @@ describe("vault index", () => {
     ]);
   });
 
-  it("runs the fixture check command by default and preserves its path diagnostics", async () => {
+  it("does not run vault schema check commands by default unless opted in or configured on the server", async () => {
+    const calls: string[] = [];
     index.close();
-    index = await VaultIndex.open(root, { timezone: "UTC", checkDebounceMs: 0 });
+    index = await VaultIndex.open(root, {
+      timezone: "UTC",
+      checkDebounceMs: 0,
+      checkRunner: {
+        run: async (command) => {
+          calls.push(command);
+
+          return [];
+        },
+      },
+    });
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(calls).toEqual([]);
+
+    index.close();
+    index = await VaultIndex.open(root, {
+      timezone: "UTC",
+      checkDebounceMs: 0,
+      checkCommand: "echo custom-check",
+      checkRunner: {
+        run: async (command) => {
+          calls.push(command);
+
+          return ["custom warning mentioning contacts/jonas-weber.md", "general warning"];
+        },
+      },
+    });
+    await vi.waitFor(() => expect(calls).toEqual(["echo custom-check"]));
+    expect(
+      index
+        .problems(publicView)
+        .filter((problem) => problem.kind === "check")
+        .map((problem) => problem.message),
+    ).toEqual(["general warning"]);
+    expect(index.problems(full).filter((problem) => problem.kind === "check")).toHaveLength(2);
+  });
+
+  it("runs the fixture check command when allowVaultCheck is enabled and preserves its path diagnostics", async () => {
+    index.close();
+    index = await VaultIndex.open(root, {
+      timezone: "UTC",
+      checkDebounceMs: 0,
+      allowVaultCheck: true,
+    });
     await vi.waitFor(() =>
       expect(index.problems(full)).toContainEqual(
         expect.objectContaining({

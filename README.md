@@ -29,18 +29,18 @@ boards, calendars, a graph and a home page you can arrange as you like. Every ch
 
 ## What you get
 
-|                             |                                                                                                                                                                                                                                                |
-| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Home and spaces**         | A home page and any number of extra spaces built from widgets (tasks, agenda, collections, charts, countdowns, a focus timer, quick capture). Drag, resize and configure them in the app; they are stored as Markdown in `.brain/dashboards/`. |
-| **Today**                   | What is due, what is coming up and what is getting stale.                                                                                                                                                                                      |
-| **Collections**             | Every folder of similar files becomes a table, a board or a calendar, with filters, sorting and saved views.                                                                                                                                   |
-| **Item pages**              | Properties you can edit in place, the rendered note, links in both directions and the file's git history.                                                                                                                                      |
-| **Tasks**                   | Quick capture with natural dates (`tomorrow !high #home`, "venerdì prossimo"), lists and priorities.                                                                                                                                           |
-| **Graph, search, problems** | A graph of every link, `⌘K` search across the vault, and a list of broken links, duplicate slugs, missing required fields and your own `check` script's output.                                                                                |
-| **Theme studio**            | Accent, ambient background, fonts, density, radius and motion, saved to `.brain/theme.md`.                                                                                                                                                     |
-| **Privacy**                 | `private: true`, private globs or a `[private]` tag hide content until you turn on "Show private". The server does the filtering.                                                                                                              |
-| **GitHub projects**         | Project pages show the open PRs and issues of the repository they mention.                                                                                                                                                                     |
-| **Phone ready**             | Installable as a PWA, built for small screens first.                                                                                                                                                                                           |
+|                             |                                                                                                                                                                                                                                                                                                                            |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Home and spaces**         | A home page and any number of extra spaces built from widgets (tasks, agenda, collections, charts, countdowns, a focus timer, quick capture). Drag, resize and configure them in the app; they are stored as Markdown in `.brain/dashboards/`.                                                                             |
+| **Today**                   | What is due, what is coming up and what is getting stale.                                                                                                                                                                                                                                                                  |
+| **Collections**             | Every folder of similar files becomes a table, a board or a calendar, with filters, sorting and saved views.                                                                                                                                                                                                               |
+| **Item pages**              | Properties you can edit in place, the rendered note, links in both directions and the file's git history.                                                                                                                                                                                                                  |
+| **Tasks**                   | Quick capture with natural dates (`tomorrow !high #home`, "venerdì prossimo"), lists and priorities.                                                                                                                                                                                                                       |
+| **Graph, search, problems** | A graph of every link, `⌘K` search across the vault, and a list of broken links, duplicate slugs, missing required fields and your own `check` script's output.                                                                                                                                                            |
+| **Theme studio**            | Accent, ambient background, fonts, density, radius and motion, saved to `.brain/theme.md`.                                                                                                                                                                                                                                 |
+| **Privacy**                 | `private: true`, private globs or a `[private]` tag hide content until you turn on "Show private". The server does the filtering. Note: "Show private" (`?private=1`) is a UI visibility toggle for screen-sharing and everyday browsing, not an access-control boundary—any authenticated session can view private items. |
+| **GitHub projects**         | Project pages show the open PRs and issues of the repository they mention.                                                                                                                                                                                                                                                 |
+| **Phone ready**             | Installable as a PWA, built for small screens first.                                                                                                                                                                                                                                                                       |
 
 <div align="center">
 <img src="docs/images/item.png" alt="An item page for a contact: notes with wiki links, editable properties and linked items" width="900">
@@ -238,16 +238,18 @@ pnpm e2e          # Playwright, against a fresh copy of the example vault
 Variables set in your shell win over `.env`. Without `AUTH_MODE` the server listens only on
 `127.0.0.1` with no sign-in.
 
-| Variable                              | Default             | Meaning                                                   |
-| ------------------------------------- | ------------------- | --------------------------------------------------------- |
-| `VAULT_PATH`                          | required            | the vault's git clone                                     |
-| `DATA_PATH`                           | `./data`            | where `app.db` lives                                      |
-| `GIT_REMOTE`                          | none                | remote to pull from and push to; none means local only    |
-| `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL` | git config          | identity of every commit                                  |
-| `AUTH_MODE`                           | `none`              | `oidc`, `tailscale` or `none` (loopback only)             |
-| `PORT`, `HOST`                        | `3000`, `127.0.0.1` | where the server listens                                  |
-| `TZ`                                  | system              | timezone for Today and the agenda                         |
-| `GH_TOKEN`                            | none                | read-only token for private repositories on project pages |
+| Variable                              | Default             | Meaning                                                                                              |
+| ------------------------------------- | ------------------- | ---------------------------------------------------------------------------------------------------- |
+| `VAULT_PATH`                          | required            | the vault's git clone                                                                                |
+| `DATA_PATH`                           | `./data`            | where `app.db` lives                                                                                 |
+| `GIT_REMOTE`                          | none                | remote to pull from and push to; none means local only                                               |
+| `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL` | git config          | identity of every commit                                                                             |
+| `AUTH_MODE`                           | `none`              | `oidc`, `tailscale` or `none` (loopback only)                                                        |
+| `PORT`, `HOST`                        | `3000`, `127.0.0.1` | where the server listens                                                                             |
+| `TZ`                                  | system              | timezone for Today and the agenda                                                                    |
+| `BRAIN_CHECK_COMMAND`                 | none                | server-configured check command (preferred over vault `check`)                                       |
+| `ALLOW_VAULT_CHECK`                   | `false`             | opt-in to run `.brain/schema.json`'s `check` command (grants server code execution to vault pushers) |
+| `GH_TOKEN`                            | none                | read-only token for private repositories on project pages                                            |
 
 ### Layout
 
@@ -260,5 +262,5 @@ e2e/        Playwright tests, accessibility checks and visual baselines
 deploy/     Caddyfile and the Tailscale compose override
 ```
 
-More background: [`SPEC.md`](SPEC.md) (what the app is and why), [`docs/design.md`](docs/design.md)
-(visual rules), [`docs/decisions.md`](docs/decisions.md) and [`docs/progress.md`](docs/progress.md).
+More background: [`SPEC.md`](SPEC.md) (what the app is and why) and [`docs/design.md`](docs/design.md)
+(visual rules).

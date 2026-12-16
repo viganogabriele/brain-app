@@ -66,7 +66,7 @@ const FlowRowSchema = z.object({
   created_at: z.number(),
 });
 
-export function newOpaqueId(): string {
+function newOpaqueId(): string {
   return randomBytes(32).toString("base64url");
 }
 

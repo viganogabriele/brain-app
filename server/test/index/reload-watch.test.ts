@@ -114,6 +114,7 @@ describe("reload, watcher and check runner", () => {
     index = await VaultIndex.open(root, {
       timezone: "UTC",
       checkDebounceMs: 10,
+      allowVaultCheck: true,
       checkRunner: {
         run: async (command, cwd) => {
           calls.push([command, cwd]);
@@ -163,6 +164,7 @@ describe("reload, watcher and check runner", () => {
     index = await VaultIndex.open(root, {
       timezone: "UTC",
       checkDebounceMs: 0,
+      allowVaultCheck: true,
       checkRunner: {
         run: async () => {
           throw new Error("Check command timed out");

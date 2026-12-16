@@ -151,6 +151,17 @@ The app is at `https://<machine>.<tailnet>.ts.net`. Never `tailscale funnel` it.
 to start with `TRUST_PROXY=true` (that is, behind Caddy): only Tailscale Serve may vouch for the
 `Tailscale-User-Login` header, which Caddy also strips from incoming requests.
 
+> **Trust boundary for Tailscale mode:** `deploy/compose.tailscale.yaml` publishes `127.0.0.1:3000` on the
+> host and trusts `Tailscale-User-Login` based on network topology alone. Any local process on the host (or
+> another container attached to the same Docker network) can reach port `3000` and forge that header. Only
+> use Tailscale mode on a single-tenant host you fully control, or run Tailscale as a sidecar sharing the
+> container's network namespace without publishing port `3000`.
+
+> **Vault check command:** `.brain/schema.json` `check` commands are disabled by default. Configure
+> `BRAIN_CHECK_COMMAND` in `.env` instead of enabling `ALLOW_VAULT_CHECK=true`. Enabling
+> `ALLOW_VAULT_CHECK=true` means anyone with push access to the vault repository can execute commands as
+> the `brain-app` server user.
+
 How the containers are set up: brain-app has no published port in path A (only Caddy reaches it, on the
 compose network), runs as `BRAIN_UID` with every capability dropped, `no-new-privileges` and a read-only root
 filesystem (writable: the vault, the data folder, and in-memory `/tmp` and home); logs
@@ -179,7 +190,7 @@ curl -sI https://brain.example.com/auth/logged-out | grep -iE \
   'strict-transport|content-security|referrer-policy|permissions-policy|cross-origin-opener|x-frame|x-content-type'
 ```
 
-Expect `Strict-Transport-Security: max-age=31536000`, a `Content-Security-Policy` whose `style-src` has a
+Expect `Strict-Transport-Security: max-age=31536000; includeSubDomains`, a `Content-Security-Policy` whose `style-src` has a
 `'nonce-…'` and no `'unsafe-inline'`, `Referrer-Policy: same-origin`, `Permissions-Policy` (camera and
 geolocation off, microphone self), `Cross-Origin-Opener-Policy: same-origin`, `X-Frame-Options: SAMEORIGIN`
 and `X-Content-Type-Options: nosniff`.
