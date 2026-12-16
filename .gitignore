@@ -14,3 +14,4 @@ playwright-report/
 *.tsbuildinfo
 /.claude/worktrees/
 /audit-shots/
+.vitest/

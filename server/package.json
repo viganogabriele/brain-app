@@ -22,6 +22,6 @@
     "@types/better-sqlite3": "^9.6.0",
     "@types/picomatch": "^4.0.3",
     "oauth2-mock-server": "^9.4.0",
-    "vite-plus": "1.10.0"
+    "vite-plus": "catalog:"
   }
 }

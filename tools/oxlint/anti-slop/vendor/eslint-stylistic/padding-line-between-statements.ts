@@ -1,5 +1,5 @@
 // Vendored from ESLint Stylistic; see UPSTREAM.md and LICENSE in this directory.
-import type { ESTree, Context as RuleContext, SourceCode, Token as SyntaxToken, Comment, CreateRule, Location } from '@oxlint/plugins'
+import type { ESTree, Context as RuleContext, SourceCode, Token as SyntaxToken, Comment, CreateRule, Location } from 'vite-plus/lint/plugins'
 type ASTNode = ESTree.Node
 type Token = SyntaxToken | Comment
 import type {
@@ -184,6 +184,16 @@ function isBlockLikeStatement(
    */
   if (isIIFEStatement(node))
     return true
+
+  // oxlint 1.97.0 leaves optional `TSModuleDeclaration.attributes` undefined, which throws inside
+  // `getNodeByRangeIndex`; TS module declarations never end in a BlockStatement or SwitchStatement.
+  if (
+    node.type === 'TSModuleDeclaration'
+    || (node.type === 'ExportNamedDeclaration'
+      && node.declaration?.type === 'TSModuleDeclaration')
+  ) {
+    return false
+  }
 
   // Checks the last token is a closing brace of blocks.
   const lastToken = sourceCode.getLastToken(node, isNotSemicolonToken)

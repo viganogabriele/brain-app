@@ -59,7 +59,12 @@ export function Conditions({
               onChange={(name) => {
                 const def = fields.find((f) => f.name === name);
 
-                if (!name) return onChange(rows.filter((_, i) => i !== index));
+                if (!name) {
+                  onChange(rows.filter((_, i) => i !== index));
+
+                  return;
+                }
+
                 update({
                   field: name,
                   op: def?.type === "list" ? "contains" : "is",
