@@ -1,109 +1,264 @@
-# brain-app
+<div align="center">
 
-A self-hosted, interface to a second brain kept as markdown files in a git repository.
+# brain
 
-- **Dashboard**: the same files as live views. Today (what is due, what is getting stale, recent changes),
-  one table / board / calendar per folder, an item page with properties, links in both directions and
-  history, a graph, `⌘K` search and a list of problems. An edit made anywhere (an editor, a laptop push, an
-  agent) shows on every open page within seconds.
-- **The files stay the source of truth for your vault.** Notes, profiles and collection items remain Markdown files. Tasks are stored inside Brain-app’s SQLite database (`DATA_PATH/app.db`). Back up this database to preserve tasks. Every vault change is a git commit with your identity and an origin prefix (`app:`, `agent:`,
-  `external:`), and no AI attribution.
-- **Your cockpit, in Markdown.** The home page, any number of extra "spaces" and the whole look (accent,
-  ambient background, fonts, density, motion) live in `.brain/dashboards/*.md` and `.brain/theme.md`. Edit
-  them in the app (drag, resize, settings, a live theme studio), or in any editor; every
-  change is a commit. See [`docs/cockpit.md`](docs/cockpit.md).
-- **Generic.** It knows nothing about your vault. Collections, field types, titles and links are inferred
-  from the files; one optional JSON file refines them.
+**A self-hosted dashboard for a second brain kept as Markdown files in a git repository.**
 
-Single user, meant to run on a machine you own and reach over your private network (Tailscale). See
-[`SPEC.md`](SPEC.md) for the full specification.
+Your notes stay plain files you can open in any editor. brain reads them and turns them into live tables,
+boards, calendars, a graph and a home page you can arrange as you like. Every change it makes is a git commit.
 
-## Try it on the example vault
+[Try the demo](#try-it-in-a-minute) · [Bring your own vault](#your-vault) ·
+[Deploy](docs/deploy.md) · [Specification](SPEC.md)
 
-Requirements: Node.js ≥ 22.18, pnpm, git, python3 (the example vault's check script).
+<img src="docs/images/home.png" alt="The brain home page: a greeting, open tasks, an agenda and progress rings for the day, week, month and year" width="900">
+
+</div>
+
+## Why
+
+- **Your files are the source of truth.** Notes, people, books, recipes: they all stay `.md` files in your
+  own git repository. Delete the app and you lose nothing.
+- **It knows nothing about your vault.** Collections, field types, titles and links come from the folders
+  and frontmatter it finds. A new folder or a new field shows up without a code change.
+- **Every change is a commit**, made with your git identity and an origin prefix (`app:`, `agent:`,
+  `external:`). You can see and undo any edit, and there is never any AI attribution.
+- **Live everywhere.** An edit made in the app, in your editor, by an agent or pushed from a laptop
+  reaches every open page within seconds.
+- **Yours to host.** Single user, on a machine you own, reached over Tailscale or behind your own
+  OpenID Connect sign-in.
+
+## What you get
+
+|                             |                                                                                                                                                                                                                                                |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Home and spaces**         | A home page and any number of extra spaces built from widgets (tasks, agenda, collections, charts, countdowns, a focus timer, quick capture). Drag, resize and configure them in the app; they are stored as Markdown in `.brain/dashboards/`. |
+| **Today**                   | What is due, what is coming up and what is getting stale.                                                                                                                                                                                      |
+| **Collections**             | Every folder of similar files becomes a table, a board or a calendar, with filters, sorting and saved views.                                                                                                                                   |
+| **Item pages**              | Properties you can edit in place, the rendered note, links in both directions and the file's git history.                                                                                                                                      |
+| **Tasks**                   | Quick capture with natural dates (`tomorrow !high #home`, "venerdì prossimo"), lists and priorities.                                                                                                                                           |
+| **Graph, search, problems** | A graph of every link, `⌘K` search across the vault, and a list of broken links, duplicate slugs, missing required fields and your own `check` script's output.                                                                                |
+| **Theme studio**            | Accent, ambient background, fonts, density, radius and motion, saved to `.brain/theme.md`.                                                                                                                                                     |
+| **Privacy**                 | `private: true`, private globs or a `[private]` tag hide content until you turn on "Show private". The server does the filtering.                                                                                                              |
+| **GitHub projects**         | Project pages show the open PRs and issues of the repository they mention.                                                                                                                                                                     |
+| **Phone ready**             | Installable as a PWA, built for small screens first.                                                                                                                                                                                           |
+
+<div align="center">
+<img src="docs/images/item.png" alt="An item page for a contact: notes with wiki links, editable properties and linked items" width="900">
+</div>
+
+## A real brain, in practice
+
+brain was built for, and is used every day on, one person's vault. Its contents stay private, but
+its shape is a good tour of what the app can do. Some names below are generalised.
+
+```
+second-brain/
+├── AGENTS.md              rules for every AI agent that touches the vault
+├── index.md               a routing table: "for this task, open these files"
+├── conventions.md         how each folder is written
+├── prompts.md             reusable sessions: braindump, write a post, interview, integrity check
+├── people/                ~60 contacts         → table by last contact, board by closeness
+├── events/                hackathons, talks…   → table and calendar
+├── writing/
+│   ├── ideas/             post ideas           → board: raw → draft → ready
+│   └── posts/             published posts      → claim, story and metrics for each
+├── work/
+│   ├── projects/          ~30 projects         → board: active · paused · done · abandoned
+│   └── association/
+│       └── partners/      a small CRM          → private, with follow-up dates
+├── tools/brain.py         a stdlib-only checker, wired into Problems
+└── .brain/
+    ├── schema.json        about 260 lines that turn all of the above into views
+    └── dashboards/home.md
+```
+
+Nothing in the app knows what a "contact" or a "post idea" is. Every screen above comes from the
+folders plus a few lines of schema.
+
+### A personal CRM, without a CRM
+
+People get a `closeness` scale and a `last_contact` date. Anyone not heard from in 90 days surfaces on
+the home page under **Getting stale**. Partner organisations get a status pipeline, 60-day reminders,
+and a whole folder marked private.
+
+```json
+"people": {
+  "title": "name",
+  "summary": ["role", "org"],
+  "fields": {
+    "closeness": { "type": "enum", "values": ["never-met", "acquaintance", "know", "friendly", "close"] },
+    "last_contact": { "type": "date", "stale_after_days": 90 },
+    "want_to_meet": { "type": "boolean" }
+  },
+  "views": [
+    { "type": "table", "sort": "-last_contact" },
+    { "type": "board", "group_by": "closeness" }
+  ]
+}
+```
+
+### A writing pipeline
+
+A thought captured on the phone lands in `ideas/` as `raw`. It moves to `draft`, then `ready`, by
+dragging a card on the board. Once published, it becomes a file in `posts/` that records its claim, its
+story and its numbers. A `target` date puts it on the agenda.
+
+### A home page that keeps you honest
+
+```md
+## Pulse
+
+stat × 4 (projects, ideas, events, people), each with a 12-month sparkline
+breakdown: ideas by status · projects by state
+collection: raw ideas, as cards
+
+## Memory
+
+stale the contacts and partners drifting away
+resurface three random notes a day, to stumble on old thinking
+graph every link, with signals travelling along them
+activity six months of vault changes as a heatmap
+```
+
+### Agents as first-class editors
+
+The vault is written to be handed to an AI. `AGENTS.md` tells Claude Code, Codex or any other agent
+where to look (`index.md`), how to write (`conventions.md`), to run `tools/brain.py check` after every
+edit, and which files are read-only. Agents and people use the same write path, so about half of
+the vault's commits start with `agent:` and show up live in the app, with Undo, like any other edit.
+
+## Try it in a minute
+
+You need Node.js ≥ 22.18, pnpm, git and python3 (the example vault's check script uses it).
 
 ```sh
 pnpm install
 pnpm demo
 ```
 
-`pnpm demo` copies [`examples/vault/`](examples/vault) (a small, invented vault) to `data/demo/vault`,
-makes it a git repository, and starts the server and the web app. Open <http://localhost:5173>.
-Each demo start resets its vault, application data in `data/demo`.
+Open <http://localhost:5173>. `pnpm demo` copies [`examples/vault/`](examples/vault), a small invented
+vault, to `data/demo/vault`, makes it a git repository and starts the server and the web app. The demo
+resets every time it starts.
 
-## Tasks
+## Your vault
 
-Create tasks from Tasks or Today. Titles, notes, due dates, priorities and completion live in
-`DATA_PATH/app.db`; creating or editing a task never creates a Markdown file or a vault commit.
-Existing visible Markdown task collections are copied into the database once on startup. The original
-files remain untouched, and later imports preserve edits made in Brain-app. Keep `app.db` (and its WAL
-when the app is running) in your backups, or use SQLite’s backup API for a consistent live backup.
+Any folder of Markdown files in a git repository works as it is. The rules in short:
 
-## Your vault: the contract in short
+- **Items.** Every `.md` file is an item. Dot-folders, `node_modules`, files starting with `_` and
+  `template.md` files are ignored.
+- **Slug and title.** The slug is the file name without `.md` and is unique across the vault. The title is
+  frontmatter `title`, else `name`, else the first `# ` heading, else the slug.
+- **Frontmatter.** Optional flat YAML: strings, numbers, booleans, dates (`YYYY`, `YYYY-MM`,
+  `YYYY-MM-DD`) and lists. Nested values are shown but never edited.
+- **Collections.** A folder whose files mostly have frontmatter, or that has a `_template.md`. New items
+  are created from the template.
+- **Links.** `[[slug]]`, `[[slug|alias]]`, `[[slug#heading]]` and `[[path/to/file]]`, in frontmatter or
+  in the body.
 
-Any folder of markdown files in a git repository works. What the app reads:
+Edits from the dashboard are surgical: changing a field rewrites that line and leaves the rest of the
+file byte for byte as it was.
 
-- **Items**: every `.md` file. Ignored: dot-folders, `node_modules`, files starting with `_`, files named
-  `template.md`, non-markdown files.
-- **Slug** = file name without `.md`, unique across the vault. **Title** = frontmatter `title`, else `name`,
-  else the first `# ` heading, else the slug.
-- **Frontmatter**: optional flat YAML (strings, numbers, booleans, dates as `YYYY`, `YYYY-MM` or
-  `YYYY-MM-DD`, lists). Nested values are shown but never edited.
-- **Collections**: a folder whose files mostly have frontmatter, or that has a `_template.md` /
-  `template.md`. New items are created from the template.
-- **Links**: `[[slug]]`, `[[slug|alias]]`, `[[slug#heading]]`, `[[path/to/file]]`, in frontmatter or body.
-- **Private**: `private: true` in frontmatter, files matched by the schema's `private` globs, and any line
-  containing `[private]`. Hidden unless "Show private" is on; filtered on the server.
-- **`.brain/schema.json`** (optional): labels, icons, colours, title and summary fields, field types,
-  enums, required fields, staleness, views (table, board, calendar), navigation order, `ignore` /
-  `private` / `readonly` globs and a `check` command whose output appears in Problems. Example in
-  [`examples/vault/.brain/schema.json`](examples/vault/.brain/schema.json). See also [saved views and contact reminders](docs/network-views.md).
-- **`.brain/theme.md`, `.brain/dashboards/*.md`** (optional): the look and the dashboards, generated from
-  the vault until you change them ([`docs/cockpit.md`](docs/cockpit.md)).
+### Optional configuration, inside the vault
 
-## Configuration
+```
+.brain/
+  schema.json        labels, icons, colours, field types, enums, required fields,
+                     staleness, views, navigation order, ignore/private/readonly globs,
+                     and a check command whose output appears in Problems
+  theme.md           the look (generated until you change it)
+  dashboards/
+    home.md          the home page
+    kitchen.md       any other space, shown in the sidebar
+```
 
-Environment variables (SPEC §7):
+A dashboard is ordinary Markdown with widget blocks:
 
-| Variable                              | Default        | Meaning                                                 |
-| ------------------------------------- | -------------- | ------------------------------------------------------- |
-| `VAULT_PATH`                          | required       | the vault's git clone                                   |
-| `DATA_PATH`                           | `./data`       | `app.db` (tasks and preferences)                        |
-| `GIT_REMOTE`                          | none           | remote to pull from and push to; none = local only      |
-| `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL` | git config     | identity of every commit                                |
-| `ALLOWED_USER`                        | none           | required `Tailscale-User-Login`; other requests get 401 |
-| `TZ`, `PORT`                          | system, `3000` | timezone for Today; HTTP port                           |
-| `HOST`                                | `127.0.0.1`    | listen address                                          |
+````md
+---
+title: Kitchen
+icon: chef-hat
+order: 20
+---
 
-## Running it for real
+```widget
+type: collection
+collection: recipes
+display: cards
+size: l
+```
+````
 
-[`docs/deploy.md`](docs/deploy.md): Docker image, `compose.yaml`, deploy key, Tailscale
-Serve and installing the PWA on a phone.
+- [`examples/vault/.brain/`](examples/vault/.brain): a complete example.
+- [`docs/cockpit.md`](docs/cockpit.md): every theme option and widget.
+- [`docs/network-views.md`](docs/network-views.md): saved views, contact reminders and aliases.
+- [`SPEC.md`](SPEC.md) §2: the full vault contract.
+
+## Where data lives
+
+| What                                  | Where                       | Back it up by                                                           |
+| ------------------------------------- | --------------------------- | ----------------------------------------------------------------------- |
+| Notes, collections, dashboards, theme | the vault, as Markdown      | it is a git repository; set `GIT_REMOTE` to push                        |
+| Tasks, lists, preferences, sessions   | `DATA_PATH/app.db` (SQLite) | copying `app.db` and `app.db-wal`, or SQLite's backup API while running |
+
+Task collections already in the vault are imported into the database once at startup. The original files
+are left untouched, and creating or editing a task never writes to the vault.
+
+## Run it for real
+
+[`docs/deploy.md`](docs/deploy.md) walks through a Docker deployment, step by step, with one of two ways
+in:
+
+- **Public internet**, behind Caddy with automatic HTTPS and sign-in through your OpenID Connect provider
+  (`AUTH_MODE=oidc`, tested with Pocket ID).
+- **Tailscale only**, with no public port: Tailscale Serve adds the user's login and the app checks it
+  (`AUTH_MODE=tailscale`).
+
+Every variable is documented in [`.env.example`](.env.example) and validated at startup; a wrong value
+stops the app with a message naming it. The guide also covers backups, updates and rollbacks, and
+installing the PWA on a phone.
 
 ## Development
 
-Create a `.env` with two lines, `VAULT_PATH=/absolute/path/to/your/vault` and
-`DATA_PATH=/absolute/path/for/app/data`. `pnpm dev` loads this file for both the backend and frontend;
-variables already set in your shell take precedence. Absolute paths are needed because workspace
-scripts run from `server/` and `web/`. The local `.env` is ignored by Git. (`.env.example` is the
-deployment configuration for Docker; see [`docs/deploy.md`](docs/deploy.md).)
+Create a `.env` in the repository root with absolute paths:
 
 ```sh
-pnpm dev          # server (node --watch) and web (Vite) against VAULT_PATH
+VAULT_PATH=/absolute/path/to/your/vault
+DATA_PATH=/absolute/path/for/app/data
+```
+
+Then:
+
+```sh
+pnpm dev          # server (node --watch) and web app (Vite) against VAULT_PATH
 pnpm check        # format, lint (oxlint, anti-slop, shadcn lint) and typecheck
 pnpm test         # Vitest, all packages
 pnpm e2e          # Playwright, against a fresh copy of the example vault
 ```
 
-Layout: `server/` (Hono, the index, the git queue, the writer), `web/` (React, TanStack Router
-and Query, Tailwind v4, shadcn/ui), `shared/` (types and API schemas), `examples/vault/` (synthetic test
-vault). How it was built: [`briefs/`](briefs) and [`docs/progress.md`](docs/progress.md).
+Variables set in your shell win over `.env`. Without `AUTH_MODE` the server listens only on
+`127.0.0.1` with no sign-in.
 
-Task lists (for example Home, Work, or Instagram) live alongside tasks in `DATA_PATH/app.db`.
-Deleting a list moves its tasks to Inbox.
+| Variable                              | Default             | Meaning                                                   |
+| ------------------------------------- | ------------------- | --------------------------------------------------------- |
+| `VAULT_PATH`                          | required            | the vault's git clone                                     |
+| `DATA_PATH`                           | `./data`            | where `app.db` lives                                      |
+| `GIT_REMOTE`                          | none                | remote to pull from and push to; none means local only    |
+| `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL` | git config          | identity of every commit                                  |
+| `AUTH_MODE`                           | `none`              | `oidc`, `tailscale` or `none` (loopback only)             |
+| `PORT`, `HOST`                        | `3000`, `127.0.0.1` | where the server listens                                  |
+| `TZ`                                  | system              | timezone for Today and the agenda                         |
+| `GH_TOKEN`                            | none                | read-only token for private repositories on project pages |
 
-Project pages detect GitHub repositories from explicit repository fields or one unambiguous GitHub
-reference in the Markdown. A project can also save a repository URL into its file. Open PRs and issues
-are read from GitHub, with a short cache, and link back to their source. Public repositories work
-without credentials; private repositories use `GH_TOKEN` / `GITHUB_TOKEN` or an existing `gh auth login`.
-Repository search opens GitHub; it never associates a result automatically.
+### Layout
+
+```
+server/     Hono API: the index, the file watcher, the git queue, the writer, auth
+web/        React, TanStack Router and Query, Tailwind v4, shadcn/ui
+shared/     types and API schemas shared by both
+examples/   the synthetic vault used by the demo and the tests
+e2e/        Playwright tests, accessibility checks and visual baselines
+deploy/     Caddyfile and the Tailscale compose override
+```
+
+More background: [`SPEC.md`](SPEC.md) (what the app is and why), [`docs/design.md`](docs/design.md)
+(visual rules), [`docs/decisions.md`](docs/decisions.md) and [`docs/progress.md`](docs/progress.md).
