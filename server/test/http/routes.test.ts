@@ -3,6 +3,7 @@ import {
   AgendaEntrySchema,
   ApiErrorSchema,
   CommitSchema,
+  DelegationRegisterSchema,
   GraphSchema,
   ItemDetailSchema,
   ItemSummarySchema,
@@ -80,6 +81,9 @@ it("serves every JSON read route with the shared shapes", async () => {
   expect(ItemSummarySchema.array().parse(await (await app.request("/api/notes")).json())).toEqual(
     index.notes({ includePrivate: false }),
   );
+  expect(
+    DelegationRegisterSchema.parse(await (await app.request("/api/delegations")).json()),
+  ).toEqual(index.delegations({ includePrivate: false }));
   GraphSchema.parse(await (await app.request("/api/graph")).json());
   ProblemSchema.array().parse(await (await app.request("/api/problems")).json());
   const today = TodaySchema.parse(await (await app.request("/api/today")).json());

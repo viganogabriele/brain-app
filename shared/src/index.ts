@@ -15,6 +15,8 @@ export * from "./tasks.ts";
 
 export * from "./issues.ts";
 
+export * from "./delegations.ts";
+
 export * from "./github.ts";
 
 export * from "./cockpit.ts";

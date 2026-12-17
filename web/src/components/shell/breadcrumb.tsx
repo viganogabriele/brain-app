@@ -51,6 +51,8 @@ export function Breadcrumb() {
       "Space";
   } else if (segments[0] === "items") {
     label = segments.slice(1).join("/");
+  } else if (segments[0] === "delegations") {
+    label = "Incarichi";
   }
 
   return (

@@ -5,6 +5,7 @@ import {
   ArrowUpRight,
   CalendarClock,
   CircleDot,
+  ClipboardList,
   FileText,
   Folder,
   GitFork,
@@ -65,6 +66,11 @@ function BrowsePage() {
         <Link to="/issues" data-browse-workspace-link data-browse-issues>
           <IconBadge icon={CircleDot} tone="muted" />
           <span className="flex-1">Issues</span>
+          <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
+        </Link>
+        <Link to="/delegations" data-browse-workspace-link data-browse-delegations>
+          <IconBadge icon={ClipboardList} tone="muted" />
+          <span className="flex-1">Incarichi</span>
           <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
         </Link>
         <Link to="/today" data-browse-workspace-link>

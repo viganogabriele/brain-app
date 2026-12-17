@@ -2,7 +2,15 @@ import { readFile } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { z } from "zod";
 import { todayIn, linkKey, isFieldString } from "@brain/shared";
-import type { Collection, Graph, ItemDetail, ItemSummary, LinkRef, Problem } from "@brain/shared";
+import type {
+  Collection,
+  DelegationRegister,
+  Graph,
+  ItemDetail,
+  ItemSummary,
+  LinkRef,
+  Problem,
+} from "@brain/shared";
 import { parseBrainSchema, rulesOf } from "../schema/brain-schema.ts";
 import type { BrainSchema } from "../schema/brain-schema.ts";
 import { buildVaultModel } from "../schema/model.ts";
@@ -12,6 +20,7 @@ import type { VaultFile, VaultModel } from "../vault/types.ts";
 import { agendaEntries, staleEntries, todayEntries } from "./agenda.ts";
 import { createShellCheckRunner } from "./check-runner.ts";
 import type { CheckRunner } from "./check-runner.ts";
+import { parseDelegationsFromFiles } from "./delegations.ts";
 import { linkResolver, resolvedLinks } from "./links.ts";
 import { checkProblems, genericProblems, problem } from "./problems.ts";
 import { readIndexFile, scanIndexFiles } from "./read.ts";
@@ -47,6 +56,7 @@ interface View {
   links: Map<string, LinkRef[]>;
   model: VaultModel;
   problems: Problem[];
+  delegations: DelegationRegister;
 }
 
 function makeView(
@@ -148,6 +158,8 @@ function makeView(
     ]),
   );
 
+  const delegations = parseDelegationsFromFiles(files, resolveTarget, items, schema?.delegations);
+
   return {
     resolveTarget,
     files: new Map(files.map((file) => [file.path, file])),
@@ -155,6 +167,7 @@ function makeView(
     links,
     model,
     problems,
+    delegations,
   };
 }
 
@@ -238,6 +251,9 @@ export class VaultIndex {
     return [...this.view(v).items.values()]
       .filter((item) => item.collection === null)
       .toSorted((a, b) => a.path.localeCompare(b.path));
+  }
+  delegations(v: Visibility): DelegationRegister {
+    return this.view(v).delegations;
   }
   item(path: string, v: Visibility): Omit<ItemDetail, "history"> | null {
     const view = this.view(v);

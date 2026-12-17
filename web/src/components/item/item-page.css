@@ -361,17 +361,20 @@
   [data-item-page-body] {
     order: 4;
   }
-  [aria-label="Internal issues"] {
+  [aria-label="Incarichi"] {
     order: 5;
   }
-  [aria-label="GitHub activity"] {
+  [aria-label="Internal issues"] {
     order: 6;
   }
-  [data-item-page-linked] {
+  [aria-label="GitHub activity"] {
     order: 7;
   }
-  [data-item-page-history] {
+  [data-item-page-linked] {
     order: 8;
+  }
+  [data-item-page-history] {
+    order: 9;
   }
 }
 @media (width < 768px) {

@@ -117,6 +117,7 @@ it("withholds fixture private paths, slugs and lines on every read route", async
   const paths = [
     "/api/meta",
     "/api/notes",
+    "/api/delegations",
     "/api/graph",
     "/api/problems",
     "/api/today",

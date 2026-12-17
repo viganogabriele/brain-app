@@ -1,10 +1,12 @@
 import { ScrollArea } from "../ui/scroll-area.tsx";
 import { UserMenu } from "./user-menu.tsx";
 import type { Collection, Meta } from "@brain/shared";
+import { isDelegationOpen } from "@brain/shared";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
   CalendarClock,
   CircleDot,
+  ClipboardList,
   FileText,
   GitFork,
   LayoutGrid,
@@ -22,7 +24,7 @@ import type { ReactNode } from "react";
 import { collectionTextClass } from "../../lib/collections.ts";
 import { useDashboards, useTheme } from "../../lib/cockpit.tsx";
 import { formatCount } from "../../lib/format.ts";
-import { usePrefetchPage } from "../../lib/queries.ts";
+import { useDelegations, usePrefetchPage } from "../../lib/queries.ts";
 import { useSearchDialog } from "../../lib/search-dialog.tsx";
 import { useIssues } from "../../lib/issues.ts";
 import { useTasks } from "../../lib/tasks.ts";
@@ -56,7 +58,17 @@ function ActivePill() {
 }
 
 type NavTarget =
-  | { to: "/tasks" | "/issues" | "/today" | "/graph" | "/notes" | "/problems" | "/customize" }
+  | {
+      to:
+        | "/tasks"
+        | "/issues"
+        | "/delegations"
+        | "/today"
+        | "/graph"
+        | "/notes"
+        | "/problems"
+        | "/customize";
+    }
   | { to: "/c/$name"; params: { name: string } };
 
 function NavLink({
@@ -164,6 +176,22 @@ function IssuesLink() {
       target={{ to: "/issues" }}
       icon={<CircleDot aria-hidden="true" className="size-4" />}
       label="Issues"
+      trailing={open > 0 ? count(open) : null}
+    />
+  );
+}
+
+function DelegationsLink() {
+  const delegations = useDelegations();
+
+  const open =
+    delegations.data?.items.filter((entry) => isDelegationOpen(entry.status)).length ?? 0;
+
+  return (
+    <NavLink
+      target={{ to: "/delegations" }}
+      icon={<ClipboardList aria-hidden="true" className="size-4" />}
+      label="Incarichi"
       trailing={open > 0 ? count(open) : null}
     />
   );
@@ -278,6 +306,7 @@ function WorkspaceSection() {
       <SectionTitle>Workspace</SectionTitle>
       <TasksLink />
       <IssuesLink />
+      <DelegationsLink />
       <NavLink
         target={{ to: "/today" }}
         icon={<CalendarClock aria-hidden="true" className="size-4" />}

@@ -149,7 +149,9 @@ export function layoutFor(pathname: string): PageLayout {
   if (pathname.startsWith("/items/")) return "item";
 
   if (
-    ["/tasks", "/issues", "/today", "/notes", "/problems", "/browse"].includes(pathname) ||
+    ["/tasks", "/issues", "/delegations", "/today", "/notes", "/problems", "/browse"].includes(
+      pathname,
+    ) ||
     pathname.startsWith("/c/")
   )
     return "list";

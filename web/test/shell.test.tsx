@@ -73,6 +73,7 @@ describe("application shell", () => {
       "Home",
       "Tasks",
       "Issues",
+      "Incarichi",
       "Today",
       "Graph",
       "Books, 4",
@@ -106,6 +107,9 @@ describe("application shell", () => {
           recent: [],
           quickAddCollection: null,
         });
+
+      if (target.startsWith("/api/delegations"))
+        return Response.json({ found: false, sources: [], items: [], warnings: [] });
 
       if (
         target.startsWith("/api/agenda") ||
@@ -192,6 +196,7 @@ describe("application shell", () => {
       "Home",
       "Tasks",
       "Issues",
+      "Incarichi",
       "Today",
       "Books, 4",
       "Recipes, 3",
@@ -243,6 +248,11 @@ describe("application shell", () => {
       });
       expect(await screen.findByRole("heading", { name })).toBeTruthy();
     }
+
+    await act(async () => {
+      await router.navigate({ to: "/delegations" });
+    });
+    expect(await screen.findByRole("heading", { name: "Incarichi" })).toBeTruthy();
 
     await act(async () => {
       await router.navigate({ to: "/c/$name", params: { name: "books" } });
