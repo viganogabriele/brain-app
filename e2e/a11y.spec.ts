@@ -7,6 +7,7 @@ const pages = [
   "/d/kitchen",
   "/today",
   "/tasks",
+  "/issues",
   "/c/contacts",
   "/c/books",
   "/c/gatherings?view=calendar",

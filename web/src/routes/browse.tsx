@@ -4,6 +4,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import {
   ArrowUpRight,
   CalendarClock,
+  CircleDot,
   FileText,
   Folder,
   GitFork,
@@ -59,6 +60,11 @@ function BrowsePage() {
         <Link to="/tasks" data-browse-workspace-link data-browse-task>
           <IconBadge icon={ListChecks} tone="muted" />
           <span className="flex-1">Tasks</span>
+          <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
+        </Link>
+        <Link to="/issues" data-browse-workspace-link data-browse-issues>
+          <IconBadge icon={CircleDot} tone="muted" />
+          <span className="flex-1">Issues</span>
           <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
         </Link>
         <Link to="/today" data-browse-workspace-link>

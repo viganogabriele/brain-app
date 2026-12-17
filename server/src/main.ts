@@ -53,7 +53,11 @@ const index = await VaultIndex.open(config.vaultPath, {
 
 const hub = new EventHub();
 const unsubscribe = publishIndexChanges(index, hub);
-const watcher = watchVault(index, { onCockpit: () => hub.publish({ type: "cockpit" }) });
+
+const watcher = watchVault(index, {
+  onCockpit: () => hub.publish({ type: "cockpit" }),
+  onIssues: () => hub.publish({ type: "issues" }),
+});
 
 if (!isRepository) {
   console.warn(`${config.vaultPath} is not a git repository: changes will not be committed.`);

@@ -64,6 +64,10 @@ export function useSSE(
         void client.invalidateQueries({ queryKey: ["cockpit"] });
       }
 
+      if (data.type === "issues" && client.isMutating({ mutationKey: ["issues-write"] }) === 0) {
+        void client.invalidateQueries({ queryKey: ["issues"] });
+      }
+
       if (data.type === "hello") {
         // The first hello of a stream only refreshes what was loaded before it opened; data fetched
         // alongside it is current. A later hello is a reconnect: anything may have changed meanwhile.
@@ -78,6 +82,9 @@ export function useSSE(
 
         if (client.isMutating({ mutationKey: ["cockpit-write"] }) === 0)
           void client.invalidateQueries({ queryKey: ["cockpit"], predicate: stale });
+
+        if (client.isMutating({ mutationKey: ["issues-write"] }) === 0)
+          void client.invalidateQueries({ queryKey: ["issues"], predicate: stale });
         void client.invalidateQueries({ queryKey: ["tasks"], predicate: stale });
 
         const previous =
@@ -103,7 +110,7 @@ export function useSSE(
       }
     };
 
-    for (const type of ["hello", "index", "sync", "tasks", "cockpit"]) {
+    for (const type of ["hello", "index", "sync", "tasks", "cockpit", "issues"]) {
       stream.addEventListener(type, receive);
     }
 

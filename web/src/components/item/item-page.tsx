@@ -18,6 +18,7 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
+  CircleDot,
   Copy,
   FileQuestion,
   FolderGit2,
@@ -52,6 +53,8 @@ import { OriginBadge } from "../ui/origin-badge.tsx";
 import { EditItemDialog } from "../edit/edit-item-dialog.tsx";
 import { SourceEditor } from "../edit/source-editor.tsx";
 import { UndoButton } from "../edit/undo-button.tsx";
+import { IssueDialog } from "../issues/issue-dialog.tsx";
+import { ProjectIssues } from "../issues/project-issues.tsx";
 import { GithubActivity, LinkRepositoryDialog } from "../projects/github-activity.tsx";
 import { visibleFields } from "../collection/presentation.ts";
 import { PropertyRows } from "./property-rows.tsx";
@@ -187,6 +190,7 @@ export function ItemPage({ path }: { path: string }) {
   const { isPrivate } = usePrivateMode();
   const [copying, setCopying] = useState(false);
   const [linkingRepository, setLinkingRepository] = useState(false);
+  const [addingIssue, setAddingIssue] = useState(false);
   const item = query.data;
 
   if (!item)
@@ -335,6 +339,10 @@ export function ItemPage({ path }: { path: string }) {
                       <Copy aria-hidden="true" />
                       Copy as context
                     </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => setAddingIssue(true)}>
+                      <CircleDot aria-hidden="true" />
+                      Add internal issue
+                    </DropdownMenuItem>
                     {!hasRepository && !item.readonly && (
                       <>
                         <DropdownMenuSeparator />
@@ -428,6 +436,7 @@ export function ItemPage({ path }: { path: string }) {
               )}
             </SourceEditor>
           </section>
+          <ProjectIssues item={item} collection={collection} today={today} />
           <GithubActivity item={item} />
           <section aria-label="History" data-item-page-history>
             <Disclosure title={<span className="text-sm font-medium">History</span>}>
@@ -533,6 +542,13 @@ export function ItemPage({ path }: { path: string }) {
         item={item}
         open={linkingRepository}
         onOpenChange={setLinkingRepository}
+      />
+      <IssueDialog
+        projectPath={item.path}
+        projectTitle={item.title}
+        open={addingIssue}
+        onOpenChange={setAddingIssue}
+        trigger={false}
       />
     </article>
   );

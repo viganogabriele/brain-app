@@ -27,6 +27,7 @@ const CollectionSchema = z.object({
   summary: z.array(z.string()).optional(),
   fields: z.record(z.string(), FieldSchema).optional(),
   done: z.string().optional(),
+  issues: z.boolean().optional(),
   views: z.array(SchemaViewSchema).optional(),
 });
 

@@ -4,6 +4,7 @@ import type { Collection, Meta } from "@brain/shared";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
   CalendarClock,
+  CircleDot,
   FileText,
   GitFork,
   LayoutGrid,
@@ -23,6 +24,7 @@ import { useDashboards, useTheme } from "../../lib/cockpit.tsx";
 import { formatCount } from "../../lib/format.ts";
 import { usePrefetchPage } from "../../lib/queries.ts";
 import { useSearchDialog } from "../../lib/search-dialog.tsx";
+import { useIssues } from "../../lib/issues.ts";
 import { useTasks } from "../../lib/tasks.ts";
 import { VaultIcon } from "../cockpit/vault-icon.tsx";
 import { NewDashboardDialog } from "../cockpit/new-dashboard-dialog.tsx";
@@ -54,7 +56,7 @@ function ActivePill() {
 }
 
 type NavTarget =
-  | { to: "/tasks" | "/today" | "/graph" | "/notes" | "/problems" | "/customize" }
+  | { to: "/tasks" | "/issues" | "/today" | "/graph" | "/notes" | "/problems" | "/customize" }
   | { to: "/c/$name"; params: { name: string } };
 
 function NavLink({
@@ -146,6 +148,22 @@ function TasksLink() {
       target={{ to: "/tasks" }}
       icon={<ListChecks aria-hidden="true" className="size-4" />}
       label="Tasks"
+      trailing={open > 0 ? count(open) : null}
+    />
+  );
+}
+
+function IssuesLink() {
+  const issues = useIssues();
+
+  const open =
+    issues.data?.filter((issue) => !issue.archived && issue.status !== "done").length ?? 0;
+
+  return (
+    <NavLink
+      target={{ to: "/issues" }}
+      icon={<CircleDot aria-hidden="true" className="size-4" />}
+      label="Issues"
       trailing={open > 0 ? count(open) : null}
     />
   );
@@ -259,6 +277,7 @@ function WorkspaceSection() {
     <>
       <SectionTitle>Workspace</SectionTitle>
       <TasksLink />
+      <IssuesLink />
       <NavLink
         target={{ to: "/today" }}
         icon={<CalendarClock aria-hidden="true" className="size-4" />}

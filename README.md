@@ -40,6 +40,7 @@ boards, calendars, a graph and a home page you can arrange as you like. Every ch
 | **Theme studio**            | Accent, ambient background, fonts, density, radius and motion, saved to `.brain/theme.md`.                                                                                                                                                                                                                                 |
 | **Privacy**                 | `private: true`, private globs or a `[private]` tag hide content until you turn on "Show private". The server does the filtering. Note: "Show private" (`?private=1`) is a UI visibility toggle for screen-sharing and everyday browsing, not an access-control boundary—any authenticated session can view private items. |
 | **GitHub projects**         | Project pages show the open PRs and issues of the repository they mention.                                                                                                                                                                                                                                                 |
+| **Internal issues**         | Private per-project ideas, proposals, improvements, features and bugs stored as Markdown in `.brain/issues/` inside the vault (accessible to AI agents), with a global filtered view, clear separation between ideas to evaluate and actionable work, and conversion into tasks.                                           |
 | **Phone ready**             | Installable as a PWA, built for small screens first.                                                                                                                                                                                                                                                                       |
 
 <div align="center">
@@ -164,11 +165,15 @@ file byte for byte as it was.
 .brain/
   schema.json        labels, icons, colours, field types, enums, required fields,
                      staleness, views, navigation order, ignore/private/readonly globs,
-                     and a check command whose output appears in Problems
+                     collection `issues: true` opt-in, and a check command whose output appears in Problems
   theme.md           the look (generated until you change it)
   dashboards/
     home.md          the home page
     kitchen.md       any other space, shown in the sidebar
+  issues/
+    <project-slug>/
+      <issue>.md     internal project issues (YAML frontmatter + Markdown description),
+                     readable and editable directly by AI agents working on the vault
 ```
 
 A dashboard is ordinary Markdown with widget blocks:
@@ -195,10 +200,10 @@ size: l
 
 ## Where data lives
 
-| What                                  | Where                       | Back it up by                                                           |
-| ------------------------------------- | --------------------------- | ----------------------------------------------------------------------- |
-| Notes, collections, dashboards, theme | the vault, as Markdown      | it is a git repository; set `GIT_REMOTE` to push                        |
-| Tasks, lists, preferences, sessions   | `DATA_PATH/app.db` (SQLite) | copying `app.db` and `app.db-wal`, or SQLite's backup API while running |
+| What                                                   | Where                       | Back it up by                                                           |
+| ------------------------------------------------------ | --------------------------- | ----------------------------------------------------------------------- |
+| Notes, collections, dashboards, theme, internal issues | the vault, as Markdown      | it is a git repository; set `GIT_REMOTE` to push                        |
+| Tasks, lists, preferences, sessions                    | `DATA_PATH/app.db` (SQLite) | copying `app.db` and `app.db-wal`, or SQLite's backup API while running |
 
 Task collections already in the vault are imported into the database once at startup. The original files
 are left untouched, and creating or editing a task never writes to the vault.
