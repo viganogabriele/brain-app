@@ -361,14 +361,17 @@
   [data-item-page-body] {
     order: 4;
   }
-  [aria-label="GitHub activity"] {
+  [aria-label="Internal issues"] {
     order: 5;
   }
-  [data-item-page-linked] {
+  [aria-label="GitHub activity"] {
     order: 6;
   }
-  [data-item-page-history] {
+  [data-item-page-linked] {
     order: 7;
+  }
+  [data-item-page-history] {
+    order: 8;
   }
 }
 @media (width < 768px) {

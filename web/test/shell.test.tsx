@@ -72,6 +72,7 @@ describe("application shell", () => {
     expect(links.map((link) => link.textContent)).toEqual([
       "Home",
       "Tasks",
+      "Issues",
       "Today",
       "Graph",
       "Books, 4",
@@ -106,7 +107,11 @@ describe("application shell", () => {
           quickAddCollection: null,
         });
 
-      if (target.startsWith("/api/agenda") || target.startsWith("/api/tasks"))
+      if (
+        target.startsWith("/api/agenda") ||
+        target.startsWith("/api/tasks") ||
+        target.startsWith("/api/issues")
+      )
         return Response.json([]);
       const enabled = input === "/api/meta?private=1";
 
@@ -186,6 +191,7 @@ describe("application shell", () => {
     ).toEqual([
       "Home",
       "Tasks",
+      "Issues",
       "Today",
       "Books, 4",
       "Recipes, 3",
@@ -231,7 +237,7 @@ describe("application shell", () => {
   it("makes every placeholder reachable, preserving collection and item params", async () => {
     const { router } = setup("/");
 
-    for (const name of ["Notes", "Graph", "Problems"]) {
+    for (const name of ["Notes", "Graph", "Problems", "Issues"]) {
       await act(async () => {
         await router.navigate({ to: `/${name.toLowerCase()}` });
       });

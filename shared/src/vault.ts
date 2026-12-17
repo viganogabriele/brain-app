@@ -116,6 +116,8 @@ export const CollectionSchema = z.object({
   /** The first view is the default. Never empty: a collection without declared views gets one table. */
   views: z.array(ViewSchema).min(1),
   doneField: z.string().nullable(),
+  /** Optional opt-in (`true`) or opt-out (`false`) for internal issues on this collection's items. */
+  issues: z.boolean().optional(),
   /** Vault path of the template, if the folder has one. */
   template: z.string().nullable(),
   templateFields: FieldsSchema.optional(),

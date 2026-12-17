@@ -6,6 +6,7 @@ import {
   ItemSummarySchema,
   MetaSchema,
   ProblemSchema,
+  ProjectIssueSchema,
   SearchResultSchema,
   TodaySchema,
 } from "@brain/shared";
@@ -210,6 +211,8 @@ export function usePrefetchPage() {
         warm(queryKeys.notes(isPrivate), "notes", ItemSummarySchema.array());
       else if (target.to === "/problems")
         warm(queryKeys.problems(isPrivate), "problems", ProblemSchema.array());
+      else if (target.to === "/issues")
+        warm(["issues", { private: isPrivate }], "issues", ProjectIssueSchema.array());
     },
     [client, fetcher, isPrivate],
   );

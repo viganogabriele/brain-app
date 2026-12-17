@@ -256,6 +256,7 @@ export function buildVaultModel(
       fields,
       views: viewsOf(declaration, fields, members),
       doneField,
+      issues: declaration.issues,
       template: template?.path ?? null,
       templateFields:
         template && fields.some((field) => field.alias || field.name === "email")

@@ -2,7 +2,7 @@ import "./search-dialog.css";
 
 import { useNavigate } from "@tanstack/react-router";
 import { ACCENTS, AccentNameSchema, BACKGROUNDS } from "@brain/shared";
-import { ListPlus, Paintbrush, Palette, Wand2 } from "lucide-react";
+import { CircleDot, ListPlus, Paintbrush, Palette, Wand2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useCreateTask } from "../../lib/tasks.ts";
@@ -133,6 +133,19 @@ function SearchPalette() {
               <p role="alert" className="p-3 text-sm">
                 Could not load actions.
               </p>
+            )}
+            {matches("go issues backlog ideas bugs features") && (
+              <CommandItem
+                forceMount
+                value="go:issues"
+                onSelect={() => {
+                  close();
+                  void navigate({ to: "/issues" });
+                }}
+              >
+                <CircleDot />
+                Go to Issues
+              </CommandItem>
             )}
             {meta.data?.collections
               .filter((collection) => matches(`go ${collection.label} ${collection.name}`))

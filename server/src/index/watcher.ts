@@ -1,3 +1,4 @@
+import { ISSUE_DIR, isIssuePath } from "@brain/shared";
 import { relative, resolve } from "node:path";
 import { watch } from "chokidar";
 import { compileRules } from "../vault/globs.ts";
@@ -9,11 +10,15 @@ const isCockpitLocal = (local: string) =>
   local === ".brain/dashboards" ||
   /^\.brain\/dashboards\/[^/]+\.md$/.test(local);
 
+const isIssueLocal = (local: string) =>
+  local === ISSUE_DIR || /^\.brain\/issues\/[^/.][^/]*$/.test(local) || isIssuePath(local);
+
 export function watchVault(
   index: VaultIndex,
-  options: { debounceMs?: number; onCockpit?: () => void } = {},
+  options: { debounceMs?: number; onCockpit?: () => void; onIssues?: () => void } = {},
 ) {
   let cockpitTimer: ReturnType<typeof setTimeout> | undefined;
+  let issuesTimer: ReturnType<typeof setTimeout> | undefined;
   const paths = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let pending = Promise.resolve();
@@ -38,7 +43,12 @@ export function watchVault(
       )
         return true;
 
-      if (local === ".brain" || local === ".brain/schema.json" || isCockpitLocal(local))
+      if (
+        local === ".brain" ||
+        local === ".brain/schema.json" ||
+        isCockpitLocal(local) ||
+        isIssueLocal(local)
+      )
         return false;
 
       if (compileRules(index.model.rules).isIgnored(local)) return true;
@@ -72,6 +82,13 @@ export function watchVault(
       return;
     }
 
+    if (isIssuePath(local)) {
+      clearTimeout(issuesTimer);
+      issuesTimer = setTimeout(() => options.onIssues?.(), options.debounceMs ?? 75);
+
+      return;
+    }
+
     if (local !== ".brain/schema.json" && !isCandidatePath(local, compileRules(index.model.rules)))
       return;
     paths.add(local);
@@ -93,6 +110,7 @@ export function watchVault(
     async close() {
       clearTimeout(timer);
       clearTimeout(cockpitTimer);
+      clearTimeout(issuesTimer);
       clearInterval(fallback);
       await watcher.close();
       await pending;
