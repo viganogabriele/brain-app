@@ -2,6 +2,8 @@ import "./delegations.css";
 
 import {
   delegationsForItemPath,
+  formatTeamLabel,
+  isDelegationOpen,
   sortDelegations,
   type DelegationItem,
   type ItemDetail,
@@ -22,24 +24,64 @@ export function PersonDelegations({ item, today }: { item: ItemDetail; today: st
 
   const register = query.data;
 
-  const { leading, contributing } = useMemo(() => {
-    if (!register?.found) return { leading: [], contributing: [] };
+  const { leading, contributing, assigned, openWorkload } = useMemo(() => {
+    if (!register?.found) {
+      return {
+        leading: [],
+        contributing: [],
+        assigned: [],
+        openWorkload: {
+          total: 0,
+          inProgress: 0,
+          waiting: 0,
+          planned: 0,
+          teams: new Array<string>(),
+        },
+      };
+    }
 
     const grouped = delegationsForItemPath(register.items, item.path);
+    const leadingSorted = sortDelegations(grouped.leading, today);
+    const contributingSorted = sortDelegations(grouped.contributing, today);
+    const assignedSorted = sortDelegations(grouped.assigned, today);
+
+    const openById = new Map<string, DelegationItem>();
+
+    for (const entry of [...leadingSorted, ...contributingSorted]) {
+      if (isDelegationOpen(entry.status)) openById.set(entry.id, entry);
+    }
+
+    const openList = [...openById.values()];
+
+    const teams = [...new Set(openList.map((entry) => entry.team))].toSorted((left, right) =>
+      formatTeamLabel(left).localeCompare(formatTeamLabel(right), "it"),
+    );
 
     return {
-      leading: sortDelegations(grouped.leading, today),
-      contributing: sortDelegations(grouped.contributing, today),
+      leading: leadingSorted,
+      contributing: contributingSorted,
+      assigned: assignedSorted,
+      openWorkload: {
+        total: openList.length,
+        inProgress: openList.filter((entry) => entry.status === "in_progress").length,
+        waiting: openList.filter((entry) => entry.status === "waiting").length,
+        planned: openList.filter((entry) => entry.status === "planned").length,
+        teams,
+      },
     };
   }, [register, item.path, today]);
 
-  if (leading.length === 0 && contributing.length === 0) return null;
+  if (leading.length === 0 && contributing.length === 0 && assigned.length === 0) return null;
 
   const selected: DelegationItem | null = selectedId
     ? (register?.items.find((entry) => entry.id === selectedId) ?? null)
     : null;
 
-  const total = new Set([...leading.map((e) => e.id), ...contributing.map((e) => e.id)]).size;
+  const total = new Set([
+    ...leading.map((e) => e.id),
+    ...contributing.map((e) => e.id),
+    ...assigned.map((e) => e.id),
+  ]).size;
 
   return (
     <section
@@ -66,6 +108,33 @@ export function PersonDelegations({ item, today }: { item: ItemDetail; today: st
           </Link>
         </Button>
       </div>
+
+      {openWorkload.total === 0 ? (
+        <p data-workload-empty>Nessun incarico aperto registrato</p>
+      ) : (
+        <div data-workload-status-summary>
+          {openWorkload.teams.map((team) => (
+            <span key={team} data-delegation-pill data-team={team}>
+              {formatTeamLabel(team)}
+            </span>
+          ))}
+          {openWorkload.inProgress > 0 && (
+            <span data-delegation-pill data-status="in_progress">
+              {openWorkload.inProgress} in corso
+            </span>
+          )}
+          {openWorkload.waiting > 0 && (
+            <span data-delegation-pill data-status="waiting">
+              {openWorkload.waiting} in attesa
+            </span>
+          )}
+          {openWorkload.planned > 0 && (
+            <span data-delegation-pill data-status="planned">
+              {openWorkload.planned} {openWorkload.planned === 1 ? "pianificato" : "pianificati"}
+            </span>
+          )}
+        </div>
+      )}
 
       <div data-delegation-groups>
         <div data-person-delegation-group aria-label="Guida">
@@ -121,6 +190,29 @@ export function PersonDelegations({ item, today }: { item: ItemDetail; today: st
             </p>
           )}
         </div>
+
+        {assigned.length > 0 && (
+          <div data-person-delegation-group aria-label="Assegnati ad altri">
+            <div data-delegation-group-header>
+              <span data-delegation-group-dot aria-hidden="true" />
+              <h3 className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
+                Assegnati ad altri
+              </h3>
+              <span className="text-xs tabular-nums text-muted-foreground">{assigned.length}</span>
+            </div>
+            <ul data-delegation-list>
+              {assigned.map((entry) => (
+                <DelegationRow
+                  key={entry.id}
+                  delegation={entry}
+                  today={today}
+                  compact
+                  onSelect={(clicked) => setSelectedId(clicked.id)}
+                />
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
 
       <DelegationDetailDialog

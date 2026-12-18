@@ -1,4 +1,9 @@
-import { formatTeamLabel, isDelegationOpen, type DelegationItem } from "@brain/shared";
+import {
+  formatTeamLabel,
+  isDelegationOpen,
+  isSelfAssignedDelegation,
+  type DelegationItem,
+} from "@brain/shared";
 import { Calendar, ChevronRight, Link2 } from "lucide-react";
 
 import { DELEGATION_STATUS_META, formatDelegationDue } from "./delegation-meta.ts";
@@ -83,6 +88,19 @@ export function DelegationRow({
                   )}
                 </span>
               ))}
+            </span>
+          )}
+
+          {delegation.assignedBy && (
+            <span data-delegation-person-group>
+              {isSelfAssignedDelegation(delegation) ? (
+                <span data-delegation-self-assigned>Preso in carico autonomamente</span>
+              ) : (
+                <>
+                  <span className="text-muted-foreground">Assegnato da:</span>
+                  <PersonRefBadge person={delegation.assignedBy} />
+                </>
+              )}
             </span>
           )}
         </div>

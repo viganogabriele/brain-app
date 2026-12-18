@@ -1,6 +1,7 @@
 import {
   formatTeamLabel,
   isDelegationOpen,
+  isSelfAssignedDelegation,
   type DelegationItem,
   type DelegationPersonRef,
   type DelegationResultLink,
@@ -253,6 +254,24 @@ export function DelegationDetailDialog({
                 ))
               ) : (
                 <span className="text-muted-foreground">Nessun collaboratore</span>
+              )}
+            </div>
+          </div>
+
+          <div data-delegation-detail-field>
+            <span className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
+              Assegnato da
+            </span>
+            <div className="flex flex-wrap items-center gap-1.5 text-sm">
+              {delegation.assignedBy ? (
+                <>
+                  <PersonRefBadge person={delegation.assignedBy} onNavigate={close} />
+                  {isSelfAssignedDelegation(delegation) && (
+                    <span data-delegation-self-assigned>Preso in carico autonomamente</span>
+                  )}
+                </>
+              ) : (
+                <span className="text-muted-foreground">Non indicato</span>
               )}
             </div>
           </div>

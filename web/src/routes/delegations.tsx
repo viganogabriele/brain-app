@@ -3,16 +3,18 @@ import "../components/delegations/delegations.css";
 import {
   DELEGATION_STATUSES,
   DelegationStatusSchema,
+  buildPersonWorkloads,
   delegationInvolvesPerson,
   delegationUrgency,
   formatTeamLabel,
   isDelegationOpen,
   isDelegationUrgent,
+  isSelfAssignedDelegation,
   sortDelegations,
   type DelegationItem,
 } from "@brain/shared";
 import { createFileRoute } from "@tanstack/react-router";
-import { AlertTriangle, ClipboardList, Eye, RotateCcw, Search } from "lucide-react";
+import { AlertTriangle, ClipboardList, Eye, List, RotateCcw, Search, Users } from "lucide-react";
 import { useEffect, useMemo, useRef } from "react";
 import { z } from "zod";
 
@@ -22,8 +24,10 @@ import {
   DELEGATION_STATUS_META,
   buildPersonOptions,
   buildTeamOptions,
+  personRefLabel,
 } from "../components/delegations/delegation-meta.ts";
 import { DelegationRow } from "../components/delegations/delegation-row.tsx";
+import { PersonWorkloadView } from "../components/delegations/person-workload.tsx";
 import { typing } from "../components/shell/shortcuts.tsx";
 import { Button } from "../components/ui/button.tsx";
 import { Card, CardContent, CardHeader } from "../components/ui/card.tsx";
@@ -38,10 +42,14 @@ import { usePrivateMode } from "../lib/private-mode.tsx";
 import { useDelegations, useMeta } from "../lib/queries.ts";
 
 const ScopeSchema = z.enum(["open", "history", "all"]);
+const ViewModeSchema = z.enum(["list", "people"]);
 
 type ScopeFilter = z.infer<typeof ScopeSchema>;
 
+type ViewMode = z.infer<typeof ViewModeSchema>;
+
 const DelegationsSearchSchema = z.object({
+  view: ViewModeSchema.optional(),
   team: z.string().optional(),
   person: z.string().optional(),
   status: DelegationStatusSchema.optional(),
@@ -91,6 +99,7 @@ function DelegationsPage() {
     return () => window.removeEventListener("keydown", keydown);
   }, []);
 
+  const view: ViewMode = search.view ?? "list";
   const scope: ScopeFilter = search.scope ?? "open";
   const teamFilter = search.team ?? "";
   const personFilter = search.person ?? "";
@@ -113,6 +122,7 @@ function DelegationsPage() {
         const next = { ...prev, ...patch };
 
         return {
+          view: next.view && next.view !== "list" ? next.view : undefined,
           team: next.team || undefined,
           person: next.person || undefined,
           status: next.status || undefined,
@@ -126,6 +136,16 @@ function DelegationsPage() {
 
   const openAll = useMemo(() => all.filter((entry) => isDelegationOpen(entry.status)), [all]);
   const historyAll = useMemo(() => all.filter((entry) => !isDelegationOpen(entry.status)), [all]);
+
+  const inProgressAll = useMemo(
+    () => openAll.filter((entry) => entry.status === "in_progress"),
+    [openAll],
+  );
+
+  const plannedAll = useMemo(
+    () => openAll.filter((entry) => entry.status === "planned"),
+    [openAll],
+  );
 
   const overdueAll = useMemo(
     () => openAll.filter((entry) => delegationUrgency(entry, today).urgency === "overdue"),
@@ -142,11 +162,9 @@ function DelegationsPage() {
     [openAll, today],
   );
 
-  const byFacetFilters = useMemo(
+  const byNonTeamFilters = useMemo(
     () =>
       all.filter((entry) => {
-        if (teamFilter && entry.team !== teamFilter) return false;
-
         if (personFilter && !delegationInvolvesPerson(entry, personFilter)) return false;
 
         if (statusFilter && entry.status !== statusFilter) return false;
@@ -159,6 +177,12 @@ function DelegationsPage() {
             ...entry.contributors.map((person) =>
               person.kind === "self" ? "self tu" : person.label,
             ),
+            entry.assignedBy
+              ? entry.assignedBy.kind === "self"
+                ? "self tu"
+                : entry.assignedBy.label
+              : "",
+            isSelfAssignedDelegation(entry) ? "autonomo preso in carico autonomamente" : "",
           ].join(" ");
 
           const haystack = [
@@ -178,7 +202,64 @@ function DelegationsPage() {
 
         return true;
       }),
-    [all, teamFilter, personFilter, statusFilter, textQuery],
+    [all, personFilter, statusFilter, textQuery],
+  );
+
+  const byFacetFilters = useMemo(
+    () =>
+      teamFilter ? byNonTeamFilters.filter((entry) => entry.team === teamFilter) : byNonTeamFilters,
+    [byNonTeamFilters, teamFilter],
+  );
+
+  const teamQuickCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+
+    const source =
+      view === "people"
+        ? openAll
+        : byNonTeamFilters.filter((entry) => {
+            if (scope === "open") return isDelegationOpen(entry.status);
+
+            if (scope === "history") return !isDelegationOpen(entry.status);
+
+            return true;
+          });
+
+    for (const entry of source) {
+      counts.set(entry.team, (counts.get(entry.team) ?? 0) + 1);
+    }
+
+    return { total: source.length, byTeam: counts };
+  }, [byNonTeamFilters, openAll, scope, view]);
+
+  const allWorkloads = useMemo(
+    () => buildPersonWorkloads(all, today, { team: teamFilter || undefined }),
+    [all, today, teamFilter],
+  );
+
+  const visibleWorkloads = useMemo(
+    () =>
+      allWorkloads.filter((entry) => {
+        if (personFilter && entry.key !== personFilter) return false;
+
+        if (textQuery.trim()) {
+          const needle = textQuery.trim().toLowerCase();
+
+          const haystack = [
+            personRefLabel(entry.person),
+            entry.person.kind === "self" ? "self tu" : entry.person.slug,
+            ...entry.teams.flatMap((team) => [team, formatTeamLabel(team)]),
+            ...entry.openItems.flatMap((item) => [item.title, item.id, item.nextStep ?? ""]),
+          ]
+            .join(" ")
+            .toLowerCase();
+
+          if (!haystack.includes(needle)) return false;
+        }
+
+        return true;
+      }),
+    [allWorkloads, personFilter, textQuery],
   );
 
   const scopeCounts: Record<ScopeFilter, number> = useMemo(
@@ -288,6 +369,12 @@ function DelegationsPage() {
                 <span data-tone="open">
                   {openAll.length} {openAll.length === 1 ? "aperto" : "aperti"}
                 </span>
+                {inProgressAll.length > 0 && <span>{inProgressAll.length} in corso</span>}
+                {plannedAll.length > 0 && (
+                  <span>
+                    {plannedAll.length} {plannedAll.length === 1 ? "pianificato" : "pianificati"}
+                  </span>
+                )}
                 <span>{historyAll.length} in storico</span>
               </span>
             ) : (
@@ -304,10 +391,16 @@ function DelegationsPage() {
         <CardHeader>
           <div data-delegations-section-header>
             <div data-delegations-section-title>
-              <IconBadge icon={ClipboardList} tone="muted" />
+              <IconBadge icon={view === "people" ? Users : ClipboardList} tone="muted" />
               <div className="min-w-0">
                 <h2 className="text-lg font-medium">
-                  {teamFilter ? `Team ${formatTeamLabel(teamFilter)}` : "Tutti gli incarichi"}
+                  {view === "people"
+                    ? teamFilter
+                      ? `Carico per persona · Team ${formatTeamLabel(teamFilter)}`
+                      : "Carico per persona"
+                    : teamFilter
+                      ? `Team ${formatTeamLabel(teamFilter)}`
+                      : "Tutti gli incarichi"}
                 </h2>
                 {register?.sources.length ? (
                   <p className="truncate font-mono text-xs text-muted-foreground">
@@ -369,34 +462,108 @@ function DelegationsPage() {
             {!query.isPending && !query.isError && register?.found && (
               <>
                 <div className="space-y-3">
-                  <div
-                    data-delegations-scope-bar
-                    role="group"
-                    aria-label="Filtra incarichi per stato apertura"
-                  >
-                    {SCOPE_TABS.map((tab) => (
+                  <div data-delegations-toolbar>
+                    <div
+                      data-delegations-scope-bar
+                      role="group"
+                      aria-label="Modalità vista incarichi"
+                    >
                       <Button
-                        key={tab.value}
                         type="button"
-                        variant={scope === tab.value ? "secondary" : "ghost"}
+                        variant={view === "list" ? "secondary" : "ghost"}
                         size="sm"
-                        aria-pressed={scope === tab.value}
-                        onClick={() => handleScopeChange(tab.value)}
+                        aria-pressed={view === "list"}
+                        onClick={() => updateSearch({ view: undefined })}
                       >
-                        {tab.label}
+                        <List aria-hidden="true" className="size-3.5" />
+                        Elenco
+                      </Button>
+                      <Button
+                        type="button"
+                        variant={view === "people" ? "secondary" : "ghost"}
+                        size="sm"
+                        aria-pressed={view === "people"}
+                        onClick={() => updateSearch({ view: "people" })}
+                      >
+                        <Users aria-hidden="true" className="size-3.5" />
+                        Carico per persona
                         <span data-delegations-scope-count aria-hidden="true">
-                          {scopeCounts[tab.value]}
+                          {visibleWorkloads.length}
                         </span>
                       </Button>
-                    ))}
+                    </div>
+
+                    {view === "list" && (
+                      <div
+                        data-delegations-scope-bar
+                        role="group"
+                        aria-label="Filtra incarichi per stato apertura"
+                      >
+                        {SCOPE_TABS.map((tab) => (
+                          <Button
+                            key={tab.value}
+                            type="button"
+                            variant={scope === tab.value ? "secondary" : "ghost"}
+                            size="sm"
+                            aria-pressed={scope === tab.value}
+                            onClick={() => handleScopeChange(tab.value)}
+                          >
+                            {tab.label}
+                            <span data-delegations-scope-count aria-hidden="true">
+                              {scopeCounts[tab.value]}
+                            </span>
+                          </Button>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
-                  <div data-delegations-filters>
+                  {teamOptions.length > 0 && (
+                    <div data-delegations-team-bar role="group" aria-label="Filtri rapidi per team">
+                      <Button
+                        type="button"
+                        variant={teamFilter === "" ? "secondary" : "outline"}
+                        size="sm"
+                        aria-pressed={teamFilter === ""}
+                        onClick={() => updateSearch({ team: undefined })}
+                      >
+                        Tutti i team
+                        <span data-delegations-scope-count aria-hidden="true">
+                          {teamQuickCounts.total}
+                        </span>
+                      </Button>
+                      {teamOptions.map((option) => (
+                        <Button
+                          key={option.value}
+                          type="button"
+                          variant={teamFilter === option.value ? "secondary" : "outline"}
+                          size="sm"
+                          aria-pressed={teamFilter === option.value}
+                          onClick={() =>
+                            updateSearch({
+                              team: teamFilter === option.value ? undefined : option.value,
+                            })
+                          }
+                        >
+                          {option.label}
+                          <span data-delegations-scope-count aria-hidden="true">
+                            {teamQuickCounts.byTeam.get(option.value) ?? 0}
+                          </span>
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div data-delegations-filters data-view={view}>
                     <Input
                       ref={searchInputRef}
                       type="search"
                       aria-label="Cerca incarichi"
-                      placeholder="Cerca titolo, prossimo passo, esito o ID…"
+                      placeholder={
+                        view === "people"
+                          ? "Cerca persona, team o incarico aperto…"
+                          : "Cerca titolo, persona, prossimo passo, esito o ID…"
+                      }
                       value={textQuery}
                       onChange={(event) => updateSearch({ q: event.target.value })}
                     />
@@ -415,18 +582,20 @@ function DelegationsPage() {
                       onChange={(value) => updateSearch({ person: value || undefined })}
                     />
 
-                    <SelectField
-                      label="Filtra per stato"
-                      value={statusFilter}
-                      options={[
-                        { value: "", label: "Tutti gli stati" },
-                        ...DELEGATION_STATUSES.map((value) => ({
-                          value,
-                          label: DELEGATION_STATUS_META[value].label,
-                        })),
-                      ]}
-                      onChange={handleStatusChange}
-                    />
+                    {view === "list" && (
+                      <SelectField
+                        label="Filtra per stato"
+                        value={statusFilter}
+                        options={[
+                          { value: "", label: "Tutti gli stati" },
+                          ...DELEGATION_STATUSES.map((value) => ({
+                            value,
+                            label: DELEGATION_STATUS_META[value].label,
+                          })),
+                        ]}
+                        onChange={handleStatusChange}
+                      />
+                    )}
                   </div>
                 </div>
 
@@ -467,7 +636,31 @@ function DelegationsPage() {
                   </section>
                 )}
 
-                {visible.length === 0 ? (
+                {view === "people" ? (
+                  <PersonWorkloadView
+                    workloads={visibleWorkloads}
+                    today={today}
+                    activeTeam={teamFilter}
+                    hasFilters={Boolean(teamFilter || personFilter || textQuery.trim())}
+                    onSelectDelegation={(clicked) => updateSearch({ id: clicked.id })}
+                    onFilterPerson={(key) =>
+                      updateSearch({
+                        view: undefined,
+                        person: key,
+                        scope: undefined,
+                        status: undefined,
+                      })
+                    }
+                    onResetFilters={() =>
+                      updateSearch({
+                        team: undefined,
+                        person: undefined,
+                        status: undefined,
+                        q: undefined,
+                      })
+                    }
+                  />
+                ) : visible.length === 0 ? (
                   <EmptyState
                     icon={hasFilters ? Search : ClipboardList}
                     title={
@@ -476,7 +669,7 @@ function DelegationsPage() {
                         : scope === "history"
                           ? "Nessun incarico nello storico"
                           : scope === "open"
-                            ? "Nessun incarico aperto"
+                            ? "Nessun incarico aperto registrato"
                             : "Registro incarichi vuoto"
                     }
                     description={

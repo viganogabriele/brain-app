@@ -64,7 +64,15 @@
   gap: 10px;
 }
 
-/* ---- Scope bar & combinable filters -------------------------------------------------------------- */
+/* ---- Scope bar, quick team filters & combinable filters ------------------------------------------ */
+
+[data-delegations-toolbar] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
 
 [data-delegations-scope-bar] {
   display: inline-flex;
@@ -81,6 +89,18 @@
   gap: 6px;
 }
 
+[data-delegations-team-bar] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-delegations-team-bar] button {
+  gap: 6px;
+  border-radius: 999px;
+}
+
 [data-delegations-scope-count] {
   font-size: 11px;
   font-variant-numeric: tabular-nums;
@@ -92,6 +112,10 @@
   grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr));
   gap: 10px;
   align-items: center;
+}
+
+[data-delegations-filters][data-view="people"] {
+  grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
 }
 
 /* ---- Groups & rows ------------------------------------------------------------------------------- */
@@ -335,6 +359,18 @@
   font-weight: 500;
 }
 
+[data-delegation-self-assigned] {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--background);
+  color: var(--subtle-foreground);
+  font-size: 11px;
+  font-weight: 500;
+}
+
 [data-delegation-unresolved] {
   display: inline-flex;
   align-items: center;
@@ -461,10 +497,166 @@
   gap: 8px;
 }
 
+/* ---- Per-person workload view (informational, never a ranking) ----------------------------------- */
+
+[data-workload-note] {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--raised);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--subtle-foreground);
+}
+
+[data-workload-grid] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  align-items: start;
+}
+
+[data-workload-card] {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+  padding: 15px 16px;
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  background: var(--raised);
+}
+
+[data-workload-card-header] {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+[data-workload-status-summary] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-workload-empty] {
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: 12px;
+  background: var(--background);
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+
+[data-workload-deadlines] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+}
+
+[data-workload-deadline-btn] {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms var(--ease-out);
+}
+
+[data-workload-deadline-btn]:hover {
+  background: var(--raised);
+}
+
+[data-workload-deadline-btn]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+[data-workload-roles] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+[data-workload-role] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-workload-item-list] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-workload-item] {
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+  transition:
+    background-color 140ms var(--ease-out),
+    border-color 140ms var(--ease-out);
+}
+
+[data-workload-item]:hover {
+  border-color: var(--border-strong);
+  background: var(--raised-strong);
+}
+
+[data-workload-item][data-urgency="overdue"] {
+  border-color: color-mix(in oklab, var(--destructive) 40%, var(--border));
+}
+
+[data-workload-item][data-urgency="due_today"],
+[data-workload-item][data-urgency="due_soon"] {
+  border-color: color-mix(in oklab, var(--warning) 40%, var(--border));
+}
+
+[data-workload-item-btn] {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  align-items: flex-start;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+[data-workload-item-btn]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
 /* ---- Responsive ---------------------------------------------------------------------------------- */
 
+@container (width < 880px) {
+  [data-workload-grid] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @container (width < 760px) {
-  [data-delegations-filters] {
+  [data-delegations-filters],
+  [data-delegations-filters][data-view="people"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -474,7 +666,8 @@
 }
 
 @container (width < 480px) {
-  [data-delegations-filters] {
+  [data-delegations-filters],
+  [data-delegations-filters][data-view="people"] {
     grid-template-columns: minmax(0, 1fr);
   }
 }

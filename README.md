@@ -195,6 +195,7 @@ size: l
 
 - [`examples/vault/.brain/`](examples/vault/.brain): a complete example.
 - [`docs/cockpit.md`](docs/cockpit.md): every theme option and widget.
+- [`docs/delegations.md`](docs/delegations.md): read-only delegations register format, optional `Assigned by` extension and cross-team workload view.
 - [`docs/network-views.md`](docs/network-views.md): saved views, contact reminders and aliases.
 - [`SPEC.md`](SPEC.md) §2: the full vault contract.
 
