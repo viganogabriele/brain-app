@@ -40,6 +40,7 @@ export interface BrainSchema {
   private?: string[];
   readonly?: string[];
   check?: string;
+  delegations?: string | string[];
 }
 
 export const BrainSchemaSchema: z.ZodType<BrainSchema> = z.object({
@@ -49,6 +50,7 @@ export const BrainSchemaSchema: z.ZodType<BrainSchema> = z.object({
   private: z.array(z.string()).optional(),
   readonly: z.array(z.string()).optional(),
   check: z.string().optional(),
+  delegations: z.union([z.string(), z.array(z.string())]).optional(),
 });
 
 export interface BrainSchemaResult {

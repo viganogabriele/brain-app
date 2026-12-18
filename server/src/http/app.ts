@@ -245,6 +245,9 @@ export function createApp(deps: AppDeps): Hono {
   app.get("/api/notes", (c) =>
     c.json(index.notes({ includePrivate: c.req.query("private") === "1" })),
   );
+  app.get("/api/delegations", (c) =>
+    c.json(index.delegations({ includePrivate: c.req.query("private") === "1" })),
+  );
   app.get("/api/items/:path{.+}", async (c) => {
     const path = itemPath(new URL(c.req.url).pathname.slice("/api/items/".length));
     const includePrivate = c.req.query("private") === "1";

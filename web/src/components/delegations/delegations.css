@@ -1,0 +1,490 @@
+/* Layout and semantic styling for the read-only Incarichi (delegations) view and person sections. */
+
+[data-delegations-page] {
+  container-type: inline-size;
+}
+
+[data-delegations-intro] {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 12px;
+}
+
+[data-delegations-summary] {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+[data-delegations-summary] > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-delegations-summary] > [data-tone]::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+[data-delegations-summary] > [data-tone="overdue"] {
+  color: var(--destructive);
+}
+
+[data-delegations-summary] > [data-tone="soon"] {
+  color: var(--warning);
+}
+
+[data-delegations-summary] > [data-tone="open"] {
+  color: var(--primary);
+}
+
+[data-delegations-section] {
+  container-type: inline-size;
+}
+
+[data-delegations-section-header] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+[data-delegations-section-title] {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+/* ---- Scope bar & combinable filters -------------------------------------------------------------- */
+
+[data-delegations-scope-bar] {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  max-width: 100%;
+  border-radius: 999px;
+  background: var(--background);
+}
+
+[data-delegations-scope-bar] button {
+  gap: 6px;
+}
+
+[data-delegations-scope-count] {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+
+[data-delegations-filters] {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  align-items: center;
+}
+
+/* ---- Groups & rows ------------------------------------------------------------------------------- */
+
+[data-delegation-groups] {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+[data-delegation-group] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+[data-delegation-group-header] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+}
+
+[data-delegation-group-dot] {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--muted-foreground);
+}
+
+[data-delegation-group-dot][data-tone="urgent"] {
+  background: var(--destructive);
+}
+
+[data-delegation-group-dot][data-tone="open"] {
+  background: var(--primary);
+}
+
+[data-delegation-group-dot][data-tone="history"] {
+  background: var(--success);
+}
+
+[data-delegation-list] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-delegation-row] {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 13px 15px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--raised);
+  transition:
+    background-color 160ms var(--ease-out),
+    border-color 160ms var(--ease-out);
+}
+
+[data-delegation-row]:hover {
+  border-color: var(--border-strong);
+  background: var(--raised-strong);
+}
+
+[data-delegation-row][data-urgency="overdue"] {
+  border-color: color-mix(in oklab, var(--destructive) 42%, var(--border));
+  background: color-mix(in oklab, var(--destructive) 5%, var(--raised));
+}
+
+[data-delegation-row][data-urgency="overdue"]:hover {
+  border-color: color-mix(in oklab, var(--destructive) 58%, var(--border));
+}
+
+[data-delegation-row][data-urgency="due_today"],
+[data-delegation-row][data-urgency="due_soon"] {
+  border-color: color-mix(in oklab, var(--warning) 42%, var(--border));
+  background: color-mix(in oklab, var(--warning) 5%, var(--raised));
+}
+
+[data-delegation-row][data-closed="true"] {
+  opacity: 0.84;
+}
+
+[data-delegation-row-top] {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+[data-delegation-title-btn] {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--foreground);
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+[data-delegation-title-btn]:hover {
+  color: var(--primary);
+}
+
+[data-delegation-title-btn]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+[data-delegation-meta] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+[data-delegation-pill] {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--background);
+  color: var(--subtle-foreground);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+
+[data-delegation-pill] svg {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+
+[data-delegation-pill][data-status="planned"] {
+  border-style: dashed;
+  border-color: color-mix(in oklab, var(--muted-foreground) 45%, transparent);
+  color: var(--subtle-foreground);
+}
+
+[data-delegation-pill][data-status="in_progress"] {
+  border-color: color-mix(in oklab, var(--info) 38%, transparent);
+  background: color-mix(in oklab, var(--info) 10%, transparent);
+  color: var(--info);
+}
+
+[data-delegation-pill][data-status="waiting"] {
+  border-color: color-mix(in oklab, var(--warning) 38%, transparent);
+  background: color-mix(in oklab, var(--warning) 10%, transparent);
+  color: var(--warning);
+}
+
+[data-delegation-pill][data-status="done"] {
+  border-color: color-mix(in oklab, var(--success) 38%, transparent);
+  background: color-mix(in oklab, var(--success) 10%, transparent);
+  color: var(--success);
+}
+
+[data-delegation-pill][data-status="cancelled"] {
+  border-color: color-mix(in oklab, var(--muted-foreground) 32%, transparent);
+  color: var(--muted-foreground);
+}
+
+[data-delegation-pill][data-team] {
+  border-color: color-mix(in oklab, var(--accent-color) 32%, transparent);
+  background: color-mix(in oklab, var(--accent-color) 9%, transparent);
+  color: var(--primary);
+}
+
+[data-delegation-pill][data-urgency="overdue"] {
+  border-color: color-mix(in oklab, var(--destructive) 48%, transparent);
+  background: color-mix(in oklab, var(--destructive) 12%, transparent);
+  color: var(--destructive);
+}
+
+[data-delegation-pill][data-urgency="due_today"],
+[data-delegation-pill][data-urgency="due_soon"] {
+  border-color: color-mix(in oklab, var(--warning) 48%, transparent);
+  background: color-mix(in oklab, var(--warning) 12%, transparent);
+  color: var(--warning);
+}
+
+[data-delegation-people] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  font-size: 12px;
+  color: var(--subtle-foreground);
+}
+
+[data-delegation-person-group] {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+}
+
+[data-delegation-person-link] {
+  color: var(--foreground);
+  font-weight: 500;
+  text-decoration: none;
+  border-radius: 4px;
+}
+
+[data-delegation-person-link]:hover {
+  color: var(--primary);
+  text-decoration: underline;
+}
+
+[data-delegation-person-link]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+[data-delegation-self-badge] {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 7px;
+  border: 1px solid color-mix(in oklab, var(--accent-color) 35%, transparent);
+  border-radius: 999px;
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+[data-delegation-unresolved] {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--warning);
+  text-decoration: underline dotted;
+}
+
+[data-delegation-snippet] {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--subtle-foreground);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+[data-delegation-result-line] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  background: var(--background);
+  border: 1px solid var(--border);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--foreground);
+  overflow-wrap: anywhere;
+}
+
+[data-delegation-result-label] {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted-foreground);
+}
+
+/* ---- Detail dialog ------------------------------------------------------------------------------- */
+
+[data-delegation-detail-badges] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+[data-delegation-detail-grid] {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--raised);
+}
+
+[data-delegation-detail-field] {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+
+[data-delegation-detail-section] {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+[data-delegation-detail-note] {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--raised);
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--subtle-foreground);
+}
+
+[data-delegation-detail-note][data-tone="warning"] {
+  border-color: color-mix(in oklab, var(--warning) 40%, transparent);
+  background: color-mix(in oklab, var(--warning) 8%, var(--raised));
+  color: var(--foreground);
+}
+
+[data-delegation-detail-note][data-tone="destructive"] {
+  border-color: color-mix(in oklab, var(--destructive) 40%, transparent);
+  background: color-mix(in oklab, var(--destructive) 8%, var(--raised));
+  color: var(--foreground);
+}
+
+/* ---- Warnings banner ----------------------------------------------------------------------------- */
+
+[data-delegations-warnings] {
+  border: 1px solid color-mix(in oklab, var(--warning) 35%, var(--border));
+  border-radius: 16px;
+  background: color-mix(in oklab, var(--warning) 6%, var(--raised));
+  padding: 4px 10px;
+}
+
+[data-delegation-warning-item] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: 12px;
+  line-height: 1.45;
+  color: var(--subtle-foreground);
+}
+
+/* ---- Person card subsections --------------------------------------------------------------------- */
+
+[data-person-delegation-group] {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* ---- Responsive ---------------------------------------------------------------------------------- */
+
+@container (width < 760px) {
+  [data-delegations-filters] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  [data-delegations-filters] > :first-child {
+    grid-column: 1 / -1;
+  }
+}
+
+@container (width < 480px) {
+  [data-delegations-filters] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width < 768px) {
+  [data-delegation-title-btn] {
+    min-height: 40px;
+  }
+
+  [data-delegation-detail-grid] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

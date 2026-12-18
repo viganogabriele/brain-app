@@ -25,6 +25,7 @@ const GROUPS: Array<{ title: string; keys: Array<[string, string]> }> = [
       ["g h", "Home"],
       ["g t", "Tasks"],
       ["g i", "Issues"],
+      ["g l", "Incarichi"],
       ["g d", "Today"],
       ["g g", "Graph"],
       ["g n", "Notes"],
@@ -43,11 +44,12 @@ const GROUPS: Array<{ title: string; keys: Array<[string, string]> }> = [
 
 const GO_TO = new Map<
   string,
-  "/" | "/tasks" | "/issues" | "/today" | "/graph" | "/notes" | "/customize"
+  "/" | "/tasks" | "/issues" | "/delegations" | "/today" | "/graph" | "/notes" | "/customize"
 >([
   ["h", "/"],
   ["t", "/tasks"],
   ["i", "/issues"],
+  ["l", "/delegations"],
   ["d", "/today"],
   ["g", "/graph"],
   ["n", "/notes"],

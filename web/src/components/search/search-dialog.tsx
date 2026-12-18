@@ -2,7 +2,7 @@ import "./search-dialog.css";
 
 import { useNavigate } from "@tanstack/react-router";
 import { ACCENTS, AccentNameSchema, BACKGROUNDS } from "@brain/shared";
-import { CircleDot, ListPlus, Paintbrush, Palette, Wand2 } from "lucide-react";
+import { CircleDot, ClipboardList, ListPlus, Paintbrush, Palette, Wand2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { useCreateTask } from "../../lib/tasks.ts";
@@ -145,6 +145,19 @@ function SearchPalette() {
               >
                 <CircleDot />
                 Go to Issues
+              </CommandItem>
+            )}
+            {matches("go incarichi delegations deleghe team") && (
+              <CommandItem
+                forceMount
+                value="go:delegations"
+                onSelect={() => {
+                  close();
+                  void navigate({ to: "/delegations" });
+                }}
+              >
+                <ClipboardList />
+                Go to Incarichi
               </CommandItem>
             )}
             {meta.data?.collections

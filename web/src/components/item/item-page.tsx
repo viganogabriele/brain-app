@@ -55,6 +55,7 @@ import { SourceEditor } from "../edit/source-editor.tsx";
 import { UndoButton } from "../edit/undo-button.tsx";
 import { IssueDialog } from "../issues/issue-dialog.tsx";
 import { ProjectIssues } from "../issues/project-issues.tsx";
+import { PersonDelegations } from "../delegations/person-delegations.tsx";
 import { GithubActivity, LinkRepositoryDialog } from "../projects/github-activity.tsx";
 import { visibleFields } from "../collection/presentation.ts";
 import { PropertyRows } from "./property-rows.tsx";
@@ -436,6 +437,7 @@ export function ItemPage({ path }: { path: string }) {
               )}
             </SourceEditor>
           </section>
+          <PersonDelegations item={item} today={today} />
           <ProjectIssues item={item} collection={collection} today={today} />
           <GithubActivity item={item} />
           <section aria-label="History" data-item-page-history>

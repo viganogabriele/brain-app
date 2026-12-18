@@ -1,6 +1,7 @@
 import {
   AgendaEntrySchema,
   CommitSchema,
+  DelegationRegisterSchema,
   GraphSchema,
   ItemDetailSchema,
   ItemSummarySchema,
@@ -29,6 +30,7 @@ export const queryKeys = {
   collectionItems: (name: string, isPrivate = false) =>
     ["collectionItems", name, { private: isPrivate }] as const,
   notes: (isPrivate = false) => ["notes", { private: isPrivate }] as const,
+  delegations: (isPrivate = false) => ["delegations", { private: isPrivate }] as const,
   item: (path: string, isPrivate = false) => ["item", path, { private: isPrivate }] as const,
   today: (isPrivate = false) => ["today", { private: isPrivate }] as const,
   agenda: (from: string, to: string, isPrivate = false) =>
@@ -116,6 +118,12 @@ export function useNotes() {
   const { isPrivate } = usePrivateMode();
 
   return useRead(queryKeys.notes(isPrivate), "notes", ItemSummarySchema.array());
+}
+
+export function useDelegations() {
+  const { isPrivate } = usePrivateMode();
+
+  return useRead(queryKeys.delegations(isPrivate), "delegations", DelegationRegisterSchema);
 }
 
 export function useItem(path: string) {
@@ -213,6 +221,8 @@ export function usePrefetchPage() {
         warm(queryKeys.problems(isPrivate), "problems", ProblemSchema.array());
       else if (target.to === "/issues")
         warm(["issues", { private: isPrivate }], "issues", ProjectIssueSchema.array());
+      else if (target.to === "/delegations")
+        warm(queryKeys.delegations(isPrivate), "delegations", DelegationRegisterSchema);
     },
     [client, fetcher, isPrivate],
   );

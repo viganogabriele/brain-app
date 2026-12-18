@@ -29,6 +29,7 @@ export const readKeys = new Set([
   "problems",
   "changes",
   "issues",
+  "delegations",
   // Commits per day (the activity heatmap): every vault change is a commit.
   "activity",
 ]);

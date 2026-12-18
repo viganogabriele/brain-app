@@ -644,16 +644,20 @@
   grid-column: 2;
   grid-row: 3;
 }
-[data-browse-notes] {
+[data-browse-delegations] {
   grid-column: 1;
   grid-row: 4;
 }
-[data-browse-graph] {
+[data-browse-notes] {
   grid-column: 2;
   grid-row: 4;
 }
-[data-browse-problems] {
+[data-browse-graph] {
   grid-column: 1;
+  grid-row: 5;
+}
+[data-browse-problems] {
+  grid-column: 2;
   grid-row: 5;
 }
 [data-browse-collection-link] [data-slot="card-content"] {
@@ -675,17 +679,21 @@
     grid-column: 1;
     grid-row: 4;
   }
-  [data-browse-notes] {
+  [data-browse-delegations] {
     grid-column: 1;
     grid-row: 5;
   }
-  [data-browse-graph] {
+  [data-browse-notes] {
     grid-column: 1;
     grid-row: 6;
   }
-  [data-browse-problems] {
+  [data-browse-graph] {
     grid-column: 1;
     grid-row: 7;
+  }
+  [data-browse-problems] {
+    grid-column: 1;
+    grid-row: 8;
   }
 }
 
