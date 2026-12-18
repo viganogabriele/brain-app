@@ -2,6 +2,7 @@ import {
   delegationPersonKey,
   delegationUrgency,
   formatTeamLabel,
+  isRedactedPersonRef,
   linkKey,
   parseWikilinks,
   type DelegationItem,
@@ -107,6 +108,8 @@ export function buildPersonOptions(items: readonly DelegationItem[]): SelectOpti
   const map = new Map<string, { label: string; isSelf: boolean; resolved: boolean }>();
 
   const register = (ref: DelegationPersonRef) => {
+    if (isRedactedPersonRef(ref)) return;
+
     const key = delegationPersonKey(ref);
 
     if (map.has(key)) return;
@@ -126,6 +129,8 @@ export function buildPersonOptions(items: readonly DelegationItem[]): SelectOpti
     register(item.lead);
 
     for (const contributor of item.contributors) register(contributor);
+
+    if (item.assignedBy) register(item.assignedBy);
   }
 
   return [...map.entries()]

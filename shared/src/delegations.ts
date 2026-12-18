@@ -78,6 +78,7 @@ export const DelegationItemSchema = z.object({
   title: z.string().min(1),
   lead: DelegationPersonRefSchema,
   contributors: z.array(DelegationPersonRefSchema),
+  assignedBy: DelegationPersonRefSchema.nullable().default(null),
   status: DelegationStatusSchema,
   due: z.iso.date().nullable(),
   nextStep: z.string().nullable(),
@@ -96,6 +97,7 @@ export const DelegationWarningCodeSchema = z.enum([
   "invalid-status",
   "invalid-due",
   "invalid-lead",
+  "invalid-assigned-by",
   "duplicate-id",
   "unresolved-person",
   "missing-table",
@@ -175,6 +177,20 @@ export function delegationPersonKey(ref: DelegationPersonRef): string {
   return `unresolved:${linkKey(ref.target)}`;
 }
 
+export function isRedactedPersonRef(ref: DelegationPersonRef): boolean {
+  return ref.kind === "person" && !ref.resolved && ref.raw.trim() === "…";
+}
+
+/** True when the lead explicitly took on the assignment autonomously (`assignedBy` === `lead`). */
+export function isSelfAssignedDelegation(
+  item: Pick<DelegationItem, "lead" | "assignedBy">,
+): boolean {
+  return (
+    item.assignedBy !== null &&
+    delegationPersonKey(item.assignedBy) === delegationPersonKey(item.lead)
+  );
+}
+
 export function delegationInvolvesPerson(item: DelegationItem, personKey: string): boolean {
   if (delegationPersonKey(item.lead) === personKey) return true;
 
@@ -184,6 +200,7 @@ export function delegationInvolvesPerson(item: DelegationItem, personKey: string
 export interface PersonDelegationGroups {
   leading: DelegationItem[];
   contributing: DelegationItem[];
+  assigned: DelegationItem[];
 }
 
 export function delegationsForItemPath(
@@ -192,6 +209,7 @@ export function delegationsForItemPath(
 ): PersonDelegationGroups {
   const leading: DelegationItem[] = [];
   const contributing: DelegationItem[] = [];
+  const assigned: DelegationItem[] = [];
 
   for (const item of items) {
     if (item.lead.kind === "person" && item.lead.path === itemPath) leading.push(item);
@@ -199,9 +217,182 @@ export function delegationsForItemPath(
     if (item.contributors.some((entry) => entry.kind === "person" && entry.path === itemPath)) {
       contributing.push(item);
     }
+
+    if (
+      item.assignedBy?.kind === "person" &&
+      item.assignedBy.path === itemPath &&
+      !isSelfAssignedDelegation(item)
+    ) {
+      assigned.push(item);
+    }
   }
 
-  return { leading, contributing };
+  return { leading, contributing, assigned };
+}
+
+export interface PersonWorkload {
+  key: string;
+  person: DelegationPersonRef;
+  leadingOpen: DelegationItem[];
+  contributingOpen: DelegationItem[];
+  openItems: DelegationItem[];
+  teams: string[];
+  plannedCount: number;
+  inProgressCount: number;
+  waitingCount: number;
+  overdueCount: number;
+  soonCount: number;
+  upcomingDeadlines: DelegationItem[];
+  nextDue: DelegationItem | null;
+}
+
+export interface PersonWorkloadOptions {
+  /** When set, includes only members appearing in this team while still showing their open load across all teams. */
+  team?: string;
+}
+
+function personDisplaySortLabel(ref: DelegationPersonRef): string {
+  return ref.kind === "self" ? "self" : ref.label;
+}
+
+/**
+ * Aggregates open workload per person across all teams in alphabetical order (never ranked by load).
+ * People known from historical or assigner-only rows are preserved with empty open lists so the UI
+ * can show "Nessun incarico aperto registrato" rather than inferring availability.
+ */
+export function buildPersonWorkloads(
+  items: readonly DelegationItem[],
+  today: string,
+  options: PersonWorkloadOptions = {},
+): PersonWorkload[] {
+  const peopleByKey = new Map<string, DelegationPersonRef>();
+  const teamKeys = options.team ? new Set<string>() : null;
+
+  const register = (ref: DelegationPersonRef, inSelectedTeam: boolean) => {
+    if (isRedactedPersonRef(ref)) return;
+
+    const key = delegationPersonKey(ref);
+    const existing = peopleByKey.get(key);
+
+    if (
+      !existing ||
+      (existing.kind === "person" && !existing.resolved && ref.kind === "person" && ref.resolved)
+    ) {
+      peopleByKey.set(key, ref);
+    }
+
+    if (teamKeys && inSelectedTeam) teamKeys.add(key);
+  };
+
+  for (const item of items) {
+    const inSelectedTeam = options.team ? item.team === options.team : true;
+
+    register(item.lead, inSelectedTeam);
+
+    for (const contributor of item.contributors) register(contributor, inSelectedTeam);
+
+    if (item.assignedBy) register(item.assignedBy, inSelectedTeam);
+  }
+
+  const keys = teamKeys ? [...teamKeys] : [...peopleByKey.keys()];
+  const workloads: PersonWorkload[] = [];
+
+  for (const key of keys) {
+    const person = peopleByKey.get(key);
+
+    if (!person) continue;
+
+    const leadingRaw: DelegationItem[] = [];
+    const contributingRaw: DelegationItem[] = [];
+    const openById = new Map<string, DelegationItem>();
+
+    for (const item of items) {
+      if (!isDelegationOpen(item.status)) continue;
+
+      const leads = delegationPersonKey(item.lead) === key;
+
+      const contributes = item.contributors.some(
+        (contributor) => delegationPersonKey(contributor) === key,
+      );
+
+      if (leads) {
+        leadingRaw.push(item);
+        openById.set(item.id, item);
+      }
+
+      if (contributes) {
+        contributingRaw.push(item);
+        openById.set(item.id, item);
+      }
+    }
+
+    const leadingOpen = sortDelegations(leadingRaw, today);
+    const contributingOpen = sortDelegations(contributingRaw, today);
+    const openItems = sortDelegations([...openById.values()], today);
+
+    const teams = [...new Set(openItems.map((entry) => entry.team))].toSorted((left, right) =>
+      formatTeamLabel(left).localeCompare(formatTeamLabel(right), "it"),
+    );
+
+    let plannedCount = 0;
+    let inProgressCount = 0;
+    let waitingCount = 0;
+    let overdueCount = 0;
+    let soonCount = 0;
+
+    for (const entry of openItems) {
+      if (entry.status === "planned") plannedCount += 1;
+      else if (entry.status === "in_progress") inProgressCount += 1;
+      else if (entry.status === "waiting") waitingCount += 1;
+
+      const urgency = delegationUrgency(entry, today).urgency;
+
+      if (urgency === "overdue") overdueCount += 1;
+      else if (urgency === "due_today" || urgency === "due_soon") soonCount += 1;
+    }
+
+    const upcomingDeadlines = openItems
+      .filter((entry) => entry.due !== null)
+      .toSorted(
+        (left, right) =>
+          (left.due ?? "").localeCompare(right.due ?? "") ||
+          left.title.localeCompare(right.title, "it") ||
+          left.id.localeCompare(right.id),
+      );
+
+    workloads.push({
+      key,
+      person,
+      leadingOpen,
+      contributingOpen,
+      openItems,
+      teams,
+      plannedCount,
+      inProgressCount,
+      waitingCount,
+      overdueCount,
+      soonCount,
+      upcomingDeadlines,
+      nextDue: upcomingDeadlines[0] ?? null,
+    });
+  }
+
+  return workloads.toSorted((left, right) => {
+    const leftSelf = left.person.kind === "self";
+    const rightSelf = right.person.kind === "self";
+
+    if (leftSelf !== rightSelf) return leftSelf ? -1 : 1;
+
+    const leftResolved = left.person.kind === "self" || left.person.resolved;
+    const rightResolved = right.person.kind === "self" || right.person.resolved;
+
+    if (leftResolved !== rightResolved) return leftResolved ? -1 : 1;
+
+    return personDisplaySortLabel(left.person).localeCompare(
+      personDisplaySortLabel(right.person),
+      "it",
+    );
+  });
 }
 
 /** Formats any lowercase team slug cleanly without hardcoding a closed list of teams. */

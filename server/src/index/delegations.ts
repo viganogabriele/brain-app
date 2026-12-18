@@ -28,6 +28,7 @@ type ColumnKey =
   | "title"
   | "lead"
   | "contributors"
+  | "assignedBy"
   | "status"
   | "due"
   | "nextStep"
@@ -40,6 +41,12 @@ const HEADER_ALIASES = new Map<string, ColumnKey>([
   ["title", "title"],
   ["lead", "lead"],
   ["contributors", "contributors"],
+  ["assigned by", "assignedBy"],
+  ["assignedby", "assignedBy"],
+  ["assegnato da", "assignedBy"],
+  ["assegnatoda", "assignedBy"],
+  ["delegated by", "assignedBy"],
+  ["delegatedby", "assignedBy"],
   ["status", "status"],
   ["due", "due"],
   ["next step", "nextStep"],
@@ -578,6 +585,33 @@ function parseFileDelegations(
         }
       }
 
+      const rawAssignedBy = normalizeOptional(cell("assignedBy"));
+      let assignedBy: DelegationPersonRef | null = null;
+
+      if (rawAssignedBy && rawAssignedBy !== "…") {
+        const assignedByLinks = parseWikilinks(rawAssignedBy);
+
+        if (assignedByLinks.length > 1) {
+          warnings.push({
+            sourcePath: file.path,
+            line: lineNumber,
+            code: "invalid-assigned-by",
+            message: "Assigned by must be a single person link or self",
+            rowId: id,
+          });
+        } else {
+          assignedBy = parsePersonToken(rawAssignedBy, resolveTarget, itemsByPath, (target) => {
+            warnings.push({
+              sourcePath: file.path,
+              line: lineNumber,
+              code: "unresolved-person",
+              message: `Unresolved assigner reference "${target}"`,
+              rowId: id,
+            });
+          });
+        }
+      }
+
       const rawDue = normalizeOptional(cell("due"));
       let due: string | null = null;
 
@@ -613,6 +647,7 @@ function parseFileDelegations(
         title,
         lead,
         contributors,
+        assignedBy,
         status: parsedStatus.data,
         due,
         nextStep,

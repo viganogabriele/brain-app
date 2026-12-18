@@ -220,6 +220,7 @@ function setup(path: string, getRegister: () => DelegationRegister) {
   const contacts = new Map([
     ["contacts/marta-quiroga.md", makeContactDetail("marta-quiroga", "Marta Quiroga")],
     ["contacts/jonas-weber.md", makeContactDetail("jonas-weber", "Jonas Weber")],
+    ["contacts/priya-natarajan.md", makeContactDetail("priya-natarajan", "Priya Natarajan")],
   ]);
 
   const fetcher: typeof fetch = async (input) => {
@@ -399,5 +400,215 @@ describe("Incarichi view and person sections", () => {
 
     await screen.findByText("Nessun registro incarichi trovato");
     expect(screen.getByRole("button", { name: "Mostra file privati" })).toBeTruthy();
+  });
+
+  it("supports quick team filters, Assigned by variants (other, autonomous, legacy), and non-ranked cross-team person workload", async () => {
+    const priya = {
+      kind: "person" as const,
+      raw: "[[priya-natarajan]]",
+      target: "priya-natarajan",
+      slug: "priya-natarajan",
+      label: "Priya Natarajan",
+      path: "contacts/priya-natarajan.md",
+      resolved: true,
+    };
+
+    const marta = {
+      kind: "person" as const,
+      raw: "[[marta-quiroga]]",
+      target: "marta-quiroga",
+      slug: "marta-quiroga",
+      label: "Marta Quiroga",
+      path: "contacts/marta-quiroga.md",
+      resolved: true,
+    };
+
+    const jonas = {
+      kind: "person" as const,
+      raw: "[[jonas-weber]]",
+      target: "jonas-weber",
+      slug: "jonas-weber",
+      label: "Jonas Weber",
+      path: "contacts/jonas-weber.md",
+      resolved: true,
+    };
+
+    const register = makeRegister({
+      items: [
+        // Legacy record without assignedBy (origin unknown -> never attributed to self).
+        {
+          id: "ev-legacy",
+          team: "eventi",
+          title: "Prenotazione aula legacy",
+          lead: marta,
+          contributors: [jonas],
+          assignedBy: null,
+          status: "planned",
+          due: "2026-10-15",
+          nextStep: "Confermare sala",
+          result: null,
+          resultLink: null,
+          sourcePath: "work/org-ops/delegations.md",
+          line: 5,
+          private: false,
+          links: [],
+        },
+        // Autonomous IT assignment taken on by Marta -> engages Marta on two teams (Eventi + IT).
+        {
+          id: "it-auto",
+          team: "it",
+          title: "Monitoraggio certificati TLS",
+          lead: marta,
+          contributors: [],
+          assignedBy: marta,
+          status: "in_progress",
+          due: "2026-10-23",
+          nextStep: "Verificare rinnovo automatico",
+          result: null,
+          resultLink: null,
+          sourcePath: "work/org-ops/delegations.md",
+          line: 6,
+          private: false,
+          links: [],
+        },
+        // Design assignment assigned by Priya to Jonas (Priya has 0 open execution items).
+        {
+          id: "des-assigned",
+          team: "design",
+          title: "Template grafiche autunno",
+          lead: jonas,
+          contributors: [],
+          assignedBy: priya,
+          status: "in_progress",
+          due: "2026-10-27",
+          nextStep: "Consegnare file Figma",
+          result: null,
+          resultLink: null,
+          sourcePath: "work/org-ops/delegations.md",
+          line: 7,
+          private: false,
+          links: [],
+        },
+        // Transversal administrative assignment.
+        {
+          id: "adm-statuto",
+          team: "amministrativo",
+          title: "Verbale consiglio annuale",
+          lead: { kind: "self", raw: "self" },
+          contributors: [marta],
+          assignedBy: { kind: "self", raw: "self" },
+          status: "planned",
+          due: "2026-11-05",
+          nextStep: "Raccogliere firme",
+          result: null,
+          resultLink: null,
+          sourcePath: "work/org-ops/delegations.md",
+          line: 8,
+          private: false,
+          links: [],
+        },
+      ],
+      warnings: [],
+    });
+
+    const { router } = setup("/delegations", () => register);
+    await screen.findByRole("heading", { name: "Incarichi" });
+
+    // Quick team filters include "Tutti i team" and every dynamic team including transversal "Amministrativo".
+    const teamBar = screen.getByRole("group", { name: "Filtri rapidi per team" });
+    expect(within(teamBar).getByRole("button", { name: /Tutti i team/ })).toBeTruthy();
+    expect(within(teamBar).getByRole("button", { name: /Amministrativo/ })).toBeTruthy();
+    expect(within(teamBar).getByRole("button", { name: /Design/ })).toBeTruthy();
+    expect(within(teamBar).getByRole("button", { name: /Eventi/ })).toBeTruthy();
+    expect(within(teamBar).getByRole("button", { name: /IT/ })).toBeTruthy();
+
+    // Assigned-by variants in list rows:
+    const legacyRow = document.querySelector('[data-delegation-id="ev-legacy"]');
+    expect(legacyRow?.textContent).not.toContain("Assegnato da:");
+    expect(legacyRow?.textContent).not.toContain("Preso in carico autonomamente");
+
+    const autoRow = document.querySelector('[data-delegation-id="it-auto"]');
+    expect(autoRow?.textContent).toContain("Preso in carico autonomamente");
+
+    const assignedRow = document.querySelector('[data-delegation-id="des-assigned"]');
+    expect(assignedRow?.textContent).toContain("Assegnato da:");
+    expect(assignedRow?.textContent).toContain("Priya Natarajan");
+
+    // Detail dialog for legacy row explicitly shows "Non indicato" for Assegnato da (never self).
+    await userEvent.click(
+      screen.getByRole("button", { name: "Apri dettaglio incarico Prenotazione aula legacy" }),
+    );
+    const legacyDialog = await screen.findByRole("dialog");
+    expect(legacyDialog.textContent).toContain("Assegnato da");
+    expect(legacyDialog.textContent).toContain("Non indicato");
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    // Quick team filter works for transversal "Amministrativo" and toggles back to "Tutti i team".
+    await userEvent.click(within(teamBar).getByRole("button", { name: /Amministrativo/ }));
+    expect(document.querySelector('[data-delegation-id="adm-statuto"]')).not.toBeNull();
+    expect(document.querySelector('[data-delegation-id="it-auto"]')).toBeNull();
+    await userEvent.click(within(teamBar).getByRole("button", { name: /Tutti i team/ }));
+    expect(document.querySelector('[data-delegation-id="it-auto"]')).not.toBeNull();
+
+    // Switch to "Carico per persona" (informational alphabetical workload across all teams).
+    const viewBar = screen.getByRole("group", { name: "Modalità vista incarichi" });
+    await userEvent.click(within(viewBar).getByRole("button", { name: /Carico per persona/ }));
+
+    const workloadGrid = await screen.findByRole("list", { name: "Carico per persona" });
+    const cards = Array.from(workloadGrid.querySelectorAll("[data-workload-card]"));
+
+    // Alphabetical order (self, then Jonas, Marta, Priya) — not sorted by load count.
+    expect(cards.map((card) => card.getAttribute("data-person-key"))).toEqual([
+      "self",
+      "path:contacts/jonas-weber.md",
+      "path:contacts/marta-quiroga.md",
+      "path:contacts/priya-natarajan.md",
+    ]);
+
+    // Marta spans multiple teams (Amministrativo, Eventi, IT), distinguishes Guida vs Contribuisce,
+    // distinguishes Pianificato vs In corso, and highlights Prossime scadenze.
+    const martaCard = workloadGrid.querySelector(
+      '[data-person-key="path:contacts/marta-quiroga.md"]',
+    );
+
+    expect(martaCard).not.toBeNull();
+    expect(martaCard?.textContent).toContain("Eventi");
+    expect(martaCard?.textContent).toContain("IT");
+    expect(martaCard?.textContent).toContain("Amministrativo");
+    expect(martaCard?.textContent).toContain("1 in corso");
+    expect(martaCard?.textContent).toContain("2 pianificati");
+    expect(martaCard?.textContent).toContain("Prossime scadenze");
+    expect(martaCard?.querySelector('[data-workload-role="leading"]')?.textContent).toContain(
+      "Monitoraggio certificati TLS",
+    );
+    expect(martaCard?.querySelector('[data-workload-role="contributing"]')?.textContent).toContain(
+      "Verbale consiglio annuale",
+    );
+
+    // Priya only assigned a Design task to Jonas -> shows "Nessun incarico aperto registrato", never "Libero".
+    const priyaCard = workloadGrid.querySelector(
+      '[data-person-key="path:contacts/priya-natarajan.md"]',
+    );
+
+    expect(priyaCard).not.toBeNull();
+    expect(priyaCard?.textContent).toContain("Nessun incarico aperto registrato");
+    expect(priyaCard?.textContent).not.toContain("Libero");
+
+    // Opening Priya's person card also says "Nessun incarico aperto registrato" and shows "Assegnati ad altri".
+    await act(async () => {
+      await router.navigate({
+        to: "/items/$",
+        params: { _splat: "contacts/priya-natarajan.md" },
+      });
+    });
+
+    await screen.findByRole("heading", { name: "Priya Natarajan" });
+    const priyaSection = await screen.findByRole("region", { name: "Incarichi" });
+    expect(priyaSection.textContent).toContain("Nessun incarico aperto registrato");
+    expect(priyaSection.textContent).not.toContain("Libero");
+    expect(priyaSection.querySelector('[aria-label="Assegnati ad altri"]')?.textContent).toContain(
+      "Template grafiche autunno",
+    );
   });
 });

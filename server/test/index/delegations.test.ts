@@ -265,4 +265,109 @@ private: true
       resolved: true,
     });
   });
+
+  it("parses optional Assigned by across legacy 10-column and extended 11-column tables without attributing unknown origins", async () => {
+    const contactsBefore = index.items("contacts", { includePrivate: true })?.length ?? 0;
+
+    await writeRegister(`# Mixed register
+
+## Legacy 10-column table (no Assigned by column)
+
+| ID | Team | Title | Lead | Contributors | Status | Due | Next step | Result | Result link |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| leg-ev | eventi | Vecchio incarico senza campo | [[marta-quiroga]] | [[tomas-ekberg]] | planned | 2026-10-24 | Verificare sala | | |
+
+## Extended 11-column table
+
+| ID | Team | Title | Lead | Contributors | Assigned by | Status | Due | Next step | Result | Result link |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| des-assign | design | Locandina autunno | [[tomas-ekberg]] | [[lena-okafor]] | [[priya-natarajan]] | in_progress | 2026-10-22 | Mandare bozza | | |
+| it-auto | it | Audit server | [[marta-quiroga]] | | [[marta-quiroga]] | in_progress | 2026-10-25 | Controllare backup | | |
+| it-self-assign | it | Rinnovo dominio | [[lena-okafor]] | | self | planned | 2026-10-28 | Confermare registrar | | |
+| adm-blank | amministrativo | Revisione verbale | [[marta-quiroga]] | [[tomas-ekberg]] | | planned | 2026-11-01 | Rileggere bozza | | |
+| bad-assigner | social | Doppio assegnatore | [[lena-okafor]] | | [[priya-natarajan]], [[marta-quiroga]] | waiting | | | | |
+| ghost-assigner | it | Assegnatore non risolto | [[tomas-ekberg]] | | [[missing-lead]] | planned | | | | |
+`);
+
+    const register = DelegationRegisterSchema.parse(
+      await (await app.request("/api/delegations")).json(),
+    );
+
+    expect(register.found).toBe(true);
+    expect(register.items).toHaveLength(7);
+    expect(index.items("contacts", { includePrivate: true })?.length ?? 0).toBe(contactsBefore);
+
+    // Legacy 10-column row stays compatible with assignedBy: null (never attributed to self).
+    const legacy = register.items.find((entry) => entry.id === "leg-ev");
+    expect(legacy?.assignedBy).toBeNull();
+
+    // Assigned by another existing person (distinct from lead and contributors).
+    const assigned = register.items.find((entry) => entry.id === "des-assign");
+    expect(assigned?.assignedBy).toEqual({
+      kind: "person",
+      raw: "[[priya-natarajan]]",
+      target: "priya-natarajan",
+      slug: "priya-natarajan",
+      label: "Priya Natarajan",
+      path: "contacts/priya-natarajan.md",
+      resolved: true,
+    });
+
+    // Taken on autonomously: assignedBy matches lead.
+    const autonomous = register.items.find((entry) => entry.id === "it-auto");
+    expect(autonomous?.assignedBy).toEqual(autonomous?.lead);
+
+    // Assigned by self to another person.
+    const selfAssignedOther = register.items.find((entry) => entry.id === "it-self-assign");
+    expect(selfAssignedOther?.assignedBy).toEqual({ kind: "self", raw: "self" });
+
+    // Cross-cutting transversal team with empty Assigned by cell stays null.
+    const adminBlank = register.items.find((entry) => entry.id === "adm-blank");
+    expect(adminBlank?.team).toBe("amministrativo");
+    expect(adminBlank?.assignedBy).toBeNull();
+
+    // Multiple links in Assigned by emit a non-blocking warning and leave assignedBy null.
+    const badAssigner = register.items.find((entry) => entry.id === "bad-assigner");
+    expect(badAssigner?.assignedBy).toBeNull();
+    expect(
+      register.warnings.some((w) => w.code === "invalid-assigned-by" && w.rowId === "bad-assigner"),
+    ).toBe(true);
+
+    // Unresolved assigner emits warning without creating a card.
+    const ghostAssigner = register.items.find((entry) => entry.id === "ghost-assigner");
+    expect(ghostAssigner?.assignedBy).toMatchObject({
+      kind: "person",
+      target: "missing-lead",
+      resolved: false,
+      path: null,
+    });
+    expect(
+      register.warnings.some((w) => w.code === "unresolved-person" && w.rowId === "ghost-assigner"),
+    ).toBe(true);
+  });
+
+  it("supports Italian header alias Assegnato da and redacts private assigners publicly", async () => {
+    await writeRegister(`| ID | Team | Title | Lead | Contributors | Assegnato da | Status | Due | Next step | Result | Result link |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| priv-assign | design | Grafica riservata | [[marta-quiroga]] | | [[jonas-weber]] | in_progress | 2026-10-25 | | | |
+`);
+
+    const publicRes = await app.request("/api/delegations");
+    const publicText = await publicRes.text();
+    expect(publicText).not.toContain("jonas-weber");
+    expect(publicText).not.toContain("Jonas Weber");
+    const publicData = DelegationRegisterSchema.parse(JSON.parse(publicText));
+    expect(publicData.items[0]?.assignedBy).toBeNull();
+
+    const privateData = DelegationRegisterSchema.parse(
+      await (await app.request("/api/delegations?private=1")).json(),
+    );
+
+    expect(privateData.items[0]?.assignedBy).toMatchObject({
+      kind: "person",
+      path: "contacts/jonas-weber.md",
+      label: "Jonas Weber",
+      resolved: true,
+    });
+  });
 });
