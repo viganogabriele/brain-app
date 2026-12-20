@@ -8,7 +8,7 @@ Your notes stay plain files you can open in any editor. brain reads them and tur
 boards, calendars, a graph and a home page you can arrange as you like. Every change it makes is a git commit.
 
 [Try the demo](#try-it-in-a-minute) · [Bring your own vault](#your-vault) ·
-[Deploy](docs/deploy.md) · [Specification](SPEC.md)
+[Build a vault](docs/build-a-vault.md) · [Deploy](docs/deploy.md) · [Specification](SPEC.md)
 
 <img src="docs/images/home.png" alt="The brain home page: a greeting, open tasks, an agenda and progress rings for the day, week, month and year" width="900">
 
@@ -128,6 +128,10 @@ where to look (`index.md`), how to write (`conventions.md`), to run `tools/brain
 edit, and which files are read-only. Agents and people use the same write path, so about half of
 the vault's commits start with `agent:` and show up live in the app, with Undo, like any other edit.
 
+Want to build a vault like this from scratch? [`docs/build-a-vault.md`](docs/build-a-vault.md) walks
+through the architecture and provides ready-to-use AI prompts to scaffold the repository, run the
+100-question voice and facts interviews, and set up category workflows.
+
 ## Try it in a minute
 
 You need Node.js ≥ 22.18, pnpm, git and python3 (the example vault's check script uses it).
@@ -194,6 +198,7 @@ size: l
 ````
 
 - [`examples/vault/.brain/`](examples/vault/.brain): a complete example.
+- [`docs/build-a-vault.md`](docs/build-a-vault.md): architecture guide and AI interview prompts to build a vault from scratch.
 - [`docs/cockpit.md`](docs/cockpit.md): every theme option and widget.
 - [`docs/delegations.md`](docs/delegations.md): read-only delegations register format, optional `Assigned by` extension and cross-team workload view.
 - [`docs/network-views.md`](docs/network-views.md): saved views, contact reminders and aliases.
