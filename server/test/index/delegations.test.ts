@@ -335,15 +335,40 @@ private: true
 
     // Unresolved assigner emits warning without creating a card.
     const ghostAssigner = register.items.find((entry) => entry.id === "ghost-assigner");
-    expect(ghostAssigner?.assignedBy).toMatchObject({
-      kind: "person",
-      target: "missing-lead",
-      resolved: false,
-      path: null,
-    });
+    expect(ghostAssigner?.assignedBy).toBeNull();
     expect(
       register.warnings.some((w) => w.code === "unresolved-person" && w.rowId === "ghost-assigner"),
     ).toBe(true);
+  });
+
+  it("accepts unchanged rows when Assegnato da is appended to the same table", async () => {
+    await writeRegister(`
+| ID | Team | Title | Lead | Contributors | Status | Due | Next step | Result | Result link | Assegnato da |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| old | eventi | Sala | [[marta-quiroga]] | | planned | 2026-10-24 | Verifica | | https://example.org/ |
+| new | it | Server | [[tomas-ekberg]] | [[marta-quiroga]] | in_progress | | | | | [[tomas-ekberg]] |
+| amb | design | Poster | self | | planned | | | | | self, [[marta-quiroga]] |
+| short | social | Post | self | | planned | | | |
+`);
+
+    const register = DelegationRegisterSchema.parse(
+      await (await app.request("/api/delegations")).json(),
+    );
+
+    expect(register.items).toMatchObject([
+      {
+        id: "old",
+        assignedBy: null,
+        due: "2026-10-24",
+        resultLink: { url: "https://example.org/" },
+      },
+      { id: "new", assignedBy: { slug: "tomas-ekberg" } },
+      { id: "amb", assignedBy: null },
+    ]);
+    expect(register.warnings).toMatchObject([
+      { rowId: "amb", code: "invalid-assigned-by" },
+      { rowId: "short", code: "malformed-row" },
+    ]);
   });
 
   it("supports Italian header alias Assegnato da and redacts private assigners publicly", async () => {

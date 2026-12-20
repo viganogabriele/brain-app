@@ -61,6 +61,8 @@ Existing registers without an `Assigned by` column (such as current rows in `wor
 | ev-venue | eventi | Prenotazione aula evento | [[marta-quiroga]] | [[tomas-ekberg]] | planned | 2026-10-15 | Confermare aula |        |             |
 ```
 
+To extend a table in place, append `Assigned by` to the header and a matching separator cell. Existing rows may omit that final cell. If you insert the column between existing fields, add an empty cell at that position in every old row to keep fields aligned.
+
 When `Assigned by` is omitted—or when the column is present and a row leaves it empty (`| |`, `-`, `—`, `–`)—`assignedBy` is parsed as `null` (**unknown origin**). Brain App **never** attributes an empty `Assigned by` cell to `self` or to any default person.
 
 ### Extended 11-column example
@@ -73,6 +75,8 @@ When `Assigned by` is omitted—or when the column is present and a row leaves i
 | adm-statuto | amministrativo | Aggiornamento verbale | [[marta-quiroga]] | [[tomas-ekberg]] |                     | planned     | 2026-10-30 | Condividere bozza    |        |             |
 | it-self     | it             | Rotazione certificati | self              |                  | self                | planned     | 2026-11-02 | Pianificare finestra |        |             |
 ```
+
+An unresolved assigner or a cell mixing a link with other text produces a warning. The assignment remains visible with an unknown origin and no workload card for the invalid reference.
 
 Semantics of `Assigned by`:
 
