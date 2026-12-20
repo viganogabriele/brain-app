@@ -118,7 +118,6 @@ export function registerAppRoutes(routes: Hono, services: AppServices): void {
   if (services.mcpTokens) {
     registerMcpOwnerRoutes(routes, {
       tokens: services.mcpTokens,
-      authMode: auth.mode,
       trustProxy: config.trustProxy,
       actor,
       log: services.mcpLog,

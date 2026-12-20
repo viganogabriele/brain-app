@@ -3,11 +3,11 @@ import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
 import { RateLimiter } from "../auth/rate-limit.ts";
-import type { AuthConfig } from "../config.ts";
 import { clientAddress } from "../http/client-ip.ts";
 import { apiError } from "../http/errors.ts";
 import {
   DEFAULT_MCP_PROTOCOL_VERSION,
+  MAX_MCP_BATCH_SIZE,
   createMcpProtocolHandler,
   isSupportedProtocolVersion,
   type McpProtocolVersion,
@@ -46,7 +46,6 @@ export interface McpEndpointDeps {
 
 export interface McpOwnerRoutesDeps {
   tokens: McpTokenStore;
-  authMode: AuthConfig["mode"];
   trustProxy: boolean;
   actor?: (context: Context) => string | null;
   log?: (event: McpSecurityEvent) => void;
@@ -208,6 +207,18 @@ export function registerMcpEndpoint(app: Hono, deps: McpEndpointDeps): void {
         },
         400,
       );
+    }
+
+    // Weight valid JSON-RPC batches by item count so batching cannot multiply the per-token rate limit.
+    if (
+      Array.isArray(validJson.data) &&
+      validJson.data.length > 1 &&
+      validJson.data.length <= MAX_MCP_BATCH_SIZE &&
+      !requestLimiter.take(authenticated.id, validJson.data.length - 1)
+    ) {
+      log({ event: "mcp-rate-limited", ip, tokenId: authenticated.id, reason: "requests" });
+
+      return context.json(apiError("rate-limited", "Too many MCP requests"), 429);
     }
 
     const result = await protocol.dispatch(

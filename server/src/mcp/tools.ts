@@ -15,6 +15,7 @@ import type { VaultIndex, Visibility } from "../index/vault-index.ts";
 import type { IssuesService } from "../issues/service.ts";
 import type { OpsService } from "../ops/service.ts";
 import type { TaskStore } from "../tasks/store.ts";
+import { hasPrivateLines } from "../vault/privacy.ts";
 
 export type JsonScalar = string | number | boolean | null;
 
@@ -224,6 +225,12 @@ function defineTool<Schema extends z.ZodType>(config: {
   };
 }
 
+function isPrivateSourceTask(task: AppTask, index: VaultIndex, visibility: Visibility): boolean {
+  return (
+    !visibility.includePrivate && task.sourcePath !== null && index.isPrivatePath(task.sourcePath)
+  );
+}
+
 function sanitizeTask(task: AppTask, index: VaultIndex, visibility: Visibility): AppTask {
   if (visibility.includePrivate) return task;
 
@@ -354,6 +361,8 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
         const needle = input.query?.toLowerCase();
 
         const filtered = tasks.list().flatMap((raw) => {
+          if (isPrivateSourceTask(raw, index, context.visibility)) return [];
+
           const task = sanitizeTask(raw, index, context.visibility);
 
           if (input.listId !== undefined && task.listId !== input.listId) return [];
@@ -394,11 +403,12 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
           return fail("not-found", "Task list not found");
         }
 
-        if (
-          !context.visibility.includePrivate &&
-          (input.attachments ?? []).some((path) => index.isPrivatePath(path))
-        ) {
-          return fail("forbidden", "This token cannot attach private vault paths");
+        const missingAttachment = (input.attachments ?? []).find(
+          (path) => !index.item(path, context.visibility),
+        );
+
+        if (missingAttachment) {
+          return fail("not-found", `Attachment not found: ${missingAttachment}`);
         }
 
         const created = tasks.create(input);
@@ -439,40 +449,40 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
 
         const current = tasks.list().find((entry) => entry.id === id);
 
-        if (!current) return fail("not-found", "Task not found");
+        if (!current || isPrivateSourceTask(current, index, context.visibility)) {
+          return fail("not-found", "Task not found");
+        }
 
         if (current.version !== patch.version) {
           return fail("conflict", "Task changed elsewhere. Reread it before retrying.");
         }
 
-        const touchedPaths = [
-          ...(patch.attachments ?? []),
-          ...(addAttachments ?? []),
-          ...(removeAttachments ?? []),
-        ];
+        const addedPaths = [...(patch.attachments ?? []), ...(addAttachments ?? [])];
+        const missingAttachment = addedPaths.find((path) => !index.item(path, context.visibility));
 
-        if (
-          !context.visibility.includePrivate &&
-          touchedPaths.some((path) => index.isPrivatePath(path))
-        ) {
-          return fail("forbidden", "This token cannot modify private vault attachments");
+        if (missingAttachment) {
+          return fail("not-found", `Attachment not found: ${missingAttachment}`);
         }
 
         const hiddenPrivate = context.visibility.includePrivate
           ? []
           : (current.attachments ?? []).filter((path) => index.isPrivatePath(path));
 
-        if (patch.attachments !== undefined && hiddenPrivate.length > 0) {
-          return fail(
-            "forbidden",
-            "Task has private attachments hidden from this token; use addAttachments or removeAttachments instead",
-          );
-        }
-
         let nextAttachments = patch.attachments;
 
-        if (addAttachments !== undefined || removeAttachments !== undefined) {
-          const removeSet = new Set(removeAttachments ?? []);
+        if (patch.attachments !== undefined) {
+          nextAttachments = [...new Set([...hiddenPrivate, ...patch.attachments])];
+
+          if (nextAttachments.length > 100) {
+            return fail("invalid-arguments", "A task can have at most 100 attachments");
+          }
+        } else if (addAttachments !== undefined || removeAttachments !== undefined) {
+          const hiddenSet = new Set(hiddenPrivate);
+
+          const removeSet = new Set(
+            (removeAttachments ?? []).filter((path) => !hiddenSet.has(path)),
+          );
+
           const kept = (current.attachments ?? []).filter((path) => !removeSet.has(path));
           nextAttachments = [...new Set([...kept, ...(addAttachments ?? [])])];
 
@@ -510,7 +520,26 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
         idempotentHint: false,
         openWorldHint: false,
       },
-      async run(input) {
+      async run(input, context) {
+        const current = tasks.list().find((entry) => entry.id === input.id);
+
+        if (!current || isPrivateSourceTask(current, index, context.visibility)) {
+          return fail(
+            "conflict",
+            "Task changed or was already deleted. Reread before trying again.",
+          );
+        }
+
+        if (
+          !context.visibility.includePrivate &&
+          (current.attachments ?? []).some((path) => index.isPrivatePath(path))
+        ) {
+          return fail(
+            "forbidden",
+            "This task has private attachments hidden from this token and cannot be deleted without private access",
+          );
+        }
+
         if (!tasks.remove(input.id, input.version)) {
           return fail(
             "conflict",
@@ -715,7 +744,29 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
           return fail("not-found", "Document not found");
         }
 
-        const rawField = item.fields.brain_documents;
+        // Read the unredacted frontmatter internally so hidden private entries in `brain_documents`
+        // are preserved verbatim instead of being overwritten with redacted placeholders (`…`).
+        const fullItem = index.item(input.itemPath, { includePrivate: true });
+        const fullFile = index.file(input.itemPath);
+
+        if (!fullItem || !fullFile) return fail("not-found", "Target item not found");
+
+        const fmEntry = fullFile.frontmatter.entries.find(
+          (entry) => entry.key === "brain_documents",
+        );
+
+        if (
+          !context.visibility.includePrivate &&
+          fmEntry &&
+          hasPrivateLines(fullFile.content.slice(fmEntry.range.start, fmEntry.range.end))
+        ) {
+          return fail(
+            "invalid",
+            "brain_documents contains private lines that cannot be edited with this token",
+          );
+        }
+
+        const rawField = fullItem.fields.brain_documents;
         const parsedLinks = z.array(z.string()).safeParse(rawField ?? []);
 
         if (!parsedLinks.success) {
@@ -723,34 +774,58 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
         }
 
         const resolvedByRaw = new Map(
-          item.links.flatMap((ref) =>
+          fullItem.links.flatMap((ref) =>
             ref.field === "brain_documents" && ref.resolved
               ? [[ref.raw, ref.resolved] as const]
               : [],
           ),
         );
 
-        const currentPaths = [
-          ...new Set(parsedLinks.data.map((raw) => extractDocumentPath(raw, resolvedByRaw))),
-        ];
+        const seen = new Set<string>();
+        const currentEntries: Array<{ raw: string; path: string; isPrivate: boolean }> = [];
 
-        const nextPaths =
+        for (const raw of parsedLinks.data) {
+          const docPath = extractDocumentPath(raw, resolvedByRaw);
+
+          if (seen.has(docPath)) continue;
+          seen.add(docPath);
+          currentEntries.push({
+            raw,
+            path: docPath,
+            isPrivate: !context.visibility.includePrivate && index.isPrivatePath(docPath),
+          });
+        }
+
+        const nextEntries =
           input.action === "attach"
-            ? currentPaths.includes(input.documentPath)
-              ? currentPaths
-              : [...currentPaths, input.documentPath]
-            : currentPaths.filter((path) => path !== input.documentPath);
+            ? currentEntries.some((entry) => entry.path === input.documentPath)
+              ? currentEntries
+              : [
+                  ...currentEntries,
+                  {
+                    raw: `[[${input.documentPath}]]`,
+                    path: input.documentPath,
+                    isPrivate: false,
+                  },
+                ]
+            : currentEntries.filter(
+                (entry) => entry.isPrivate || entry.path !== input.documentPath,
+              );
+
+        const visibleDocuments = nextEntries
+          .filter((entry) => !entry.isPrivate)
+          .map((entry) => entry.path);
 
         if (
-          nextPaths.length === currentPaths.length &&
-          nextPaths.every((path, idx) => path === currentPaths[idx])
+          nextEntries.length === currentEntries.length &&
+          nextEntries.every((entry, idx) => entry.path === currentEntries[idx]?.path)
         ) {
           return okJson(
             JSON.stringify({
               path: item.path,
               commit: null,
               hash: item.hash,
-              documents: nextPaths,
+              documents: visibleDocuments,
               unchanged: true,
             }),
           );
@@ -761,7 +836,7 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
             path: item.path,
             key: "brain_documents",
             baseHash: input.baseHash,
-            value: nextPaths.map((path) => `[[${path}]]`),
+            value: nextEntries.map((entry) => (entry.isPrivate ? entry.raw : `[[${entry.path}]]`)),
           },
           context.visibility,
         );
@@ -773,7 +848,7 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
             path: outcome.result.path,
             commit: outcome.result.commit,
             hash: outcome.result.hash,
-            documents: nextPaths,
+            documents: visibleDocuments,
             unchanged: false,
           }),
         );

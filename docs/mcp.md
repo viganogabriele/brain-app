@@ -27,9 +27,11 @@ Replace `https://brain.example.com/mcp` with your instance URL and `<your-token>
 
 ### Claude Code
 
+Export your token (without logging it to shell history) or store it in your environment as `BRAIN_MCP_TOKEN`, then run:
+
 ```sh
 claude mcp add --transport http brain https://brain.example.com/mcp \
-  --header "Authorization: Bearer <your-token>"
+  --header "Authorization: Bearer ${BRAIN_MCP_TOKEN}"
 ```
 
 ### Codex CLI

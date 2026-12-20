@@ -79,7 +79,7 @@ const MCP_INSTRUCTIONS =
   "Check existing documents with list_documents before creating duplicates. " +
   "Vault writes commit with the agent: prefix and respect read-only and privacy rules.";
 
-const MAX_BATCH_SIZE = 32;
+export const MAX_MCP_BATCH_SIZE = 32;
 
 export function isSupportedProtocolVersion(value: string): value is McpProtocolVersion {
   return SUPPORTED_MCP_PROTOCOL_VERSIONS.some((version) => version === value);
@@ -284,7 +284,7 @@ export function createMcpProtocolHandler(options: McpServerOptions) {
     headerVersion: McpProtocolVersion,
   ): Promise<McpDispatchResult> {
     if (Array.isArray(payload)) {
-      if (payload.length === 0 || payload.length > MAX_BATCH_SIZE) {
+      if (payload.length === 0 || payload.length > MAX_MCP_BATCH_SIZE) {
         return {
           body: errorResponse(null, -32600, "Invalid JSON-RPC batch"),
           protocolVersion: headerVersion,

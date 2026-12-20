@@ -84,6 +84,7 @@ describe("MCP access page", () => {
 
     expect(await screen.findByText("Copy your new token now")).toBeTruthy();
     expect(screen.getByText(secret)).toBeTruthy();
+    expect(screen.getByText(/\$\{BRAIN_MCP_TOKEN\}/)).toBeTruthy();
     expect(await screen.findByText("Private allowed")).toBeTruthy();
 
     // Dismissing removes the one-time secret banner.

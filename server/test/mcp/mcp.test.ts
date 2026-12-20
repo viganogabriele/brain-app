@@ -436,6 +436,18 @@ describe("MCP Streamable HTTP protocol and security", () => {
     const limited = await mcpPost(h.app, token, { jsonrpc: "2.0", id: 2, method: "ping" });
     expect(limited.status).toBe(429);
 
+    // JSON-RPC batches are weighted by item count so batching cannot multiply the per-token limit.
+    const { token: batchToken } = h.tokens.create({ name: "Batch client", allowPrivate: false });
+
+    const oversizedBatch = await mcpPost(h.app, batchToken, [
+      { jsonrpc: "2.0", id: 1, method: "ping" },
+      { jsonrpc: "2.0", id: 2, method: "ping" },
+      { jsonrpc: "2.0", id: 3, method: "ping" },
+      { jsonrpc: "2.0", id: 4, method: "ping" },
+    ]);
+
+    expect(oversizedBatch.status).toBe(429);
+
     // Security log never leaks raw tokens.
     expect(JSON.stringify(h.events)).not.toContain(token);
   });
@@ -973,6 +985,87 @@ describe("MCP tools end-to-end", () => {
 
     expect(pubPrivateDoc.isError).toBe(true);
 
+    // Public token cannot mark an existing public document as private: true.
+    const pubDoc = await callTool(h.app, publicToken, "create_document", {
+      name: "Public Runbook.md",
+      category: "ops",
+      content: "# Public Runbook\n\nInitial.\n",
+    });
+
+    expect(pubDoc.isError).toBe(false);
+    const pubDocData = z.object({ path: z.string(), hash: z.string() }).parse(pubDoc.data);
+
+    const markPrivate = await callTool(h.app, publicToken, "update_document", {
+      path: pubDocData.path,
+      baseHash: pubDocData.hash,
+      content: "---\nprivate: true\n---\n\n# Public Runbook\n",
+    });
+
+    expect(markPrivate.isError).toBe(true);
+    expect(markPrivate.text).toContain("Show private");
+
+    // Public token calling attach_document_to_item on a public item that already links a private
+    // document must preserve the private link verbatim instead of overwriting it with `[[…]]`.
+    const targetPrivBefore = await callTool(h.app, privateToken, "read_vault_item", {
+      path: "reading/books/the-quiet-garden.md",
+    });
+
+    const targetPrivHash = z.object({ hash: z.string() }).parse(targetPrivBefore.data).hash;
+
+    const attachedPrivate = await callTool(h.app, privateToken, "attach_document_to_item", {
+      itemPath: "reading/books/the-quiet-garden.md",
+      documentPath: "journal/diary.md",
+      baseHash: targetPrivHash,
+    });
+
+    expect(attachedPrivate.isError).toBe(false);
+
+    const targetPubView = await callTool(h.app, publicToken, "read_vault_item", {
+      path: "reading/books/the-quiet-garden.md",
+    });
+
+    const targetPubHash = z.object({ hash: z.string() }).parse(targetPubView.data).hash;
+
+    const pubAttachOnItem = await callTool(h.app, publicToken, "attach_document_to_item", {
+      itemPath: "reading/books/the-quiet-garden.md",
+      documentPath: pubDocData.path,
+      baseHash: targetPubHash,
+    });
+
+    expect(pubAttachOnItem.isError).toBe(false);
+
+    const pubAttachResult = z
+      .object({ hash: z.string(), documents: z.array(z.string()), unchanged: z.boolean() })
+      .parse(pubAttachOnItem.data);
+
+    // Public token only sees the public document in the response.
+    expect(pubAttachResult.documents).toEqual([pubDocData.path]);
+    expect(pubAttachResult.unchanged).toBe(false);
+
+    // Public token cannot detach the hidden private document by its real path or redacted placeholder.
+    for (const attemptPath of ["journal/diary.md", "…"]) {
+      const detachAttempt = await callTool(h.app, publicToken, "attach_document_to_item", {
+        itemPath: "reading/books/the-quiet-garden.md",
+        documentPath: attemptPath,
+        baseHash: pubAttachResult.hash,
+        action: "detach",
+      });
+
+      expect(detachAttempt.isError).toBe(false);
+      expect(z.object({ unchanged: z.boolean() }).parse(detachAttempt.data).unchanged).toBe(true);
+    }
+
+    // Private token verifies the real private link was preserved intact alongside the new public doc.
+    const targetPrivAfter = await callTool(h.app, privateToken, "read_vault_item", {
+      path: "reading/books/the-quiet-garden.md",
+    });
+
+    const brainDocsAfter = z
+      .object({ fields: z.object({ brain_documents: z.array(z.string()) }) })
+      .parse(targetPrivAfter.data).fields.brain_documents;
+
+    expect(brainDocsAfter).toEqual(["[[journal/diary.md]]", `[[${pubDocData.path}]]`]);
+
     // Private token creates a task with both a public and a private attachment.
     const createdTask = await callTool(h.app, privateToken, "create_task", {
       title: "Review diary and notes",
@@ -996,37 +1089,61 @@ describe("MCP tools end-to-end", () => {
 
     expect(pubTask?.attachments).toEqual(["notes/about.md"]);
 
-    // Public token cannot replace full attachments array when hidden private attachments exist,
-    // and cannot attach a private path directly.
-    const blockedReplace = await callTool(h.app, publicToken, "update_task", {
-      id: taskId,
-      version: 1,
-      attachments: ["notes/about.md"],
-    });
-
-    expect(blockedReplace.isError).toBe(true);
-    expect(blockedReplace.text).toContain("forbidden");
-
+    // Attaching a private path and attaching a nonexistent path produce the exact same `not-found`
+    // error (no existence oracle).
     const blockedPrivateAttach = await callTool(h.app, publicToken, "create_task", {
       title: "Sneaky private attach",
       attachments: ["journal/diary.md"],
     });
 
-    expect(blockedPrivateAttach.isError).toBe(true);
-    expect(blockedPrivateAttach.text).toContain("forbidden");
-
-    // Public token CAN safely use addAttachments without wiping out the hidden private attachment.
-    const safeAdd = await callTool(h.app, publicToken, "update_task", {
-      id: taskId,
-      version: 1,
-      addAttachments: ["notes/garden-plan.md"],
+    const missingAttach = await callTool(h.app, publicToken, "create_task", {
+      title: "Missing attach",
+      attachments: ["journal/does-not-exist.md"],
     });
 
-    expect(safeAdd.isError).toBe(false);
+    expect(blockedPrivateAttach.isError).toBe(true);
+    expect(blockedPrivateAttach.text).toContain("not-found");
+    expect(missingAttach.isError).toBe(true);
+    expect(missingAttach.text).toContain("not-found");
+
+    // Replacing `attachments` from a public token preserves hidden private attachments silently
+    // without dropping them or revealing their existence.
+    const safeReplace = await callTool(h.app, publicToken, "update_task", {
+      id: taskId,
+      version: 1,
+      attachments: ["notes/garden-plan.md"],
+    });
+
+    expect(safeReplace.isError).toBe(false);
     expect(
-      z.object({ task: z.object({ attachments: z.array(z.string()) }) }).parse(safeAdd.data).task
-        .attachments,
-    ).toEqual(["notes/about.md", "notes/garden-plan.md"]);
+      z
+        .object({ task: z.object({ version: z.number(), attachments: z.array(z.string()) }) })
+        .parse(safeReplace.data).task,
+    ).toEqual({ version: 2, attachments: ["notes/garden-plan.md"] });
+
+    // Calling removeAttachments with a hidden private path is a silent no-op and addAttachments works.
+    const safeAddAndRemove = await callTool(h.app, publicToken, "update_task", {
+      id: taskId,
+      version: 2,
+      addAttachments: ["notes/about.md"],
+      removeAttachments: ["journal/diary.md"],
+    });
+
+    expect(safeAddAndRemove.isError).toBe(false);
+    expect(
+      z
+        .object({ task: z.object({ attachments: z.array(z.string()) }) })
+        .parse(safeAddAndRemove.data).task.attachments,
+    ).toEqual(["notes/garden-plan.md", "notes/about.md"]);
+
+    // Public token cannot delete a task that carries hidden private attachments.
+    const blockedDelete = await callTool(h.app, publicToken, "delete_task", {
+      id: taskId,
+      version: 3,
+    });
+
+    expect(blockedDelete.isError).toBe(true);
+    expect(blockedDelete.text).toContain("forbidden");
 
     // Private token confirms the hidden private attachment was preserved intact.
     const privTasks = await callTool(h.app, privateToken, "list_tasks");
@@ -1037,9 +1154,56 @@ describe("MCP tools end-to-end", () => {
       .tasks.find((entry) => entry.id === taskId);
 
     expect(privTask?.attachments).toEqual([
-      "notes/about.md",
       "journal/diary.md",
       "notes/garden-plan.md",
+      "notes/about.md",
     ]);
+
+    // Tasks imported from a private sourcePath are hidden completely from public tokens.
+    const privateSourceTask = h.tasks.create(
+      {
+        title: "Private diary follow-up",
+        notes: "Secret note",
+        due: null,
+        priority: "normal",
+        listId: null,
+      },
+      "journal/diary.md",
+    );
+
+    const pubListWithPrivateSource = await callTool(h.app, publicToken, "list_tasks");
+
+    expect(
+      z
+        .object({ tasks: z.array(z.object({ id: z.string() })) })
+        .parse(pubListWithPrivateSource.data)
+        .tasks.some((entry) => entry.id === privateSourceTask.id),
+    ).toBe(false);
+
+    const pubUpdatePrivateSource = await callTool(h.app, publicToken, "update_task", {
+      id: privateSourceTask.id,
+      version: 1,
+      done: true,
+    });
+
+    expect(pubUpdatePrivateSource.isError).toBe(true);
+    expect(pubUpdatePrivateSource.text).toContain("not-found");
+
+    const pubDeletePrivateSource = await callTool(h.app, publicToken, "delete_task", {
+      id: privateSourceTask.id,
+      version: 1,
+    });
+
+    expect(pubDeletePrivateSource.isError).toBe(true);
+    expect(pubDeletePrivateSource.text).toContain("conflict");
+
+    const privListWithPrivateSource = await callTool(h.app, privateToken, "list_tasks");
+
+    expect(
+      z
+        .object({ tasks: z.array(z.object({ id: z.string() })) })
+        .parse(privListWithPrivateSource.data)
+        .tasks.some((entry) => entry.id === privateSourceTask.id),
+    ).toBe(true);
   });
 });

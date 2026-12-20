@@ -363,6 +363,18 @@ export function createOpsService(deps: OpsDeps): OpsService {
             throw new Refused(422, "This file has private lines: turn on Show private to edit it");
           }
 
+          if (
+            !visibility.includePrivate &&
+            toVaultFile(
+              request.path,
+              Buffer.from(request.content),
+              0,
+              compileRules(index.model.rules),
+            ).isPrivate
+          ) {
+            throw new Refused(403, "Turn on Show private to mark a file private");
+          }
+
           return request.content;
         }),
       ),

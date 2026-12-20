@@ -76,8 +76,8 @@ function copyText(value: string, label: string, onCopied?: () => void) {
   );
 }
 
-function claudeCodeSnippet(endpoint: string, tokenPlaceholder: string): string {
-  return `claude mcp add --transport http brain ${endpoint} --header "Authorization: Bearer ${tokenPlaceholder}"`;
+function claudeCodeSnippet(endpoint: string): string {
+  return `claude mcp add --transport http brain ${endpoint} --header "Authorization: Bearer \${BRAIN_MCP_TOKEN}"`;
 }
 
 function codexSnippet(endpoint: string): string {
@@ -357,10 +357,14 @@ export function McpAccessPage() {
                 <TabsContent value="claude">
                   <div className="space-y-2 pt-2">
                     <pre className="overflow-x-auto rounded-2xl border bg-raised p-3 font-mono text-xs">
-                      {claudeCodeSnippet(endpoint, snippetToken)}
+                      {claudeCodeSnippet(endpoint)}
                     </pre>
+                    <p className="text-xs text-muted-foreground">
+                      Set <code>BRAIN_MCP_TOKEN</code> in your environment first so the token stays
+                      out of shell history.
+                    </p>
                     <CopyButton
-                      value={claudeCodeSnippet(endpoint, snippetToken)}
+                      value={claudeCodeSnippet(endpoint)}
                       label="Claude Code command copied"
                       text="Copy command"
                     />
