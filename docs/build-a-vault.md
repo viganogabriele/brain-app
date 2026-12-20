@@ -134,7 +134,7 @@ second-brain/
 - **Tasks stay out of the vault.** Tasks and task lists live in `brain`'s SQLite database (`DATA_PATH/app.db`), never as Markdown files. Keeping day-to-day checkboxes out of git keeps commit history and AI context clean.
 - **Git workflow.**
   - Edits made in `brain` create surgical commits automatically (`app:` prefix) and push if `GIT_REMOTE` is configured.
-  - External agents (Claude Code, Codex, etc.) follow a simple loop: `git pull --rebase` → edit → run `python3 tools/brain.py check` → commit under your git identity (e.g. `agent: ...`, no bot Co-Authored-By) → push. `brain` picks up pushed changes within seconds.
+  - External agents should sync before editing when an upstream exists, edit, then run `python3 tools/brain.py check`. Review the diff before committing and push only to an approved private remote.
 - **Problems view.** Wire `"check": "python3 tools/brain.py check"` into `.brain/schema.json` (and enable `BRAIN_CHECK_COMMAND` or `ALLOW_VAULT_CHECK=true` in `brain`'s environment) so vault validation issues appear right inside the app's Problems page.
 
 ### Validation and context export (`tools/brain.py`)
@@ -175,7 +175,7 @@ Once I answer, scaffold the full repository following this exact architecture:
      3. Link with `[[slug]]` (globally unique filenames; YAML lists use `  - "[[slug]]"`).
      4. Run `python3 tools/brain.py check` after editing and fix what you broke.
      5. `work/cv.md` (if present) is read-only.
-     6. From a terminal, run `git pull --rebase` before starting and commit/push when done under the user's git identity (no AI attribution).
+     6. If an upstream exists, sync before editing. Commit and push only with my permission, after checking the diff and confirming the remote is private.
      7. Tasks do not live in this vault (they live in `brain`'s SQLite database). Never create task files.
      8. Keep only what helps the user reason: facts, decisions and reasons, current state, next steps, contacts. Extract, never transcribe; prefer updating a line over adding one.
 
@@ -202,7 +202,7 @@ Once I answer, scaffold the full repository following this exact architecture:
 6. `tools/brain.py`
    - Python 3 standard-library-only CLI with:
      - `check`: reads `.brain/schema.json`, validates flat YAML, required fields, enums, bans placeholders (`[verify]`, `TODO`, `TBD`) in frontmatter, enforces globally unique filenames (ignoring `_template` and `template`), reports broken `[[slug]]` links (stripping inline backticks first), validates writing calendar/ideas/posts consistency if enabled, and flags if `Last verified: YYYY-MM-DD` in `memories.md` is older than 90 days.
-     - `export <preset> [--list] [--idea <slug>] [--add <path>] [--no-private] [-o <file>]`: bundles curated presets (`voice`, `advice`, `cv`, `writing`, `all`) wrapped in `<file path="...">...</file>` tags, stripping lines with `[private]` when `--no-private` is passed.
+     - `export <preset> [--list] [--idea <slug>] [--add <path>] [--no-private] [-o <file>]`: bundles curated presets (`voice`, `advice`, `cv`, `writing`, `all`) wrapped in `<file path="...">...</file>` tags. With `--no-private`, exclude files matching schema `private` globs, files with `private: true`, and lines containing `[private]` (case-insensitive). Apply these rules to every input, including `--idea` and `--add`. Reject paths outside the vault and stop if privacy settings cannot be parsed. Test each exclusion with synthetic data before using real notes.
 
 7. `.gitignore`
    - Ignore `.obsidian/workspace*.json`.
@@ -501,7 +501,7 @@ Interview and filing rules:
 - "Don't know" or "skip": leave empty and move on. Never guess or round numbers.
 - Save after each person, event, or project and tell me in 1-2 lines what you wrote so nothing is lost if we stop early.
 - Run `python3 tools/brain.py check` after editing.
-- At the end of each area (and at the end of the session), commit under my git identity (`agent: interview, <area>`, no AI attribution) and push to `main`.
+- At the end of each area, show me the diff and ask before committing or pushing to a private remote.
 - If you do not have repo access, output one file-by-file Markdown block at the end that I can paste into a local agent.
 ```
 
@@ -529,7 +529,7 @@ List findings worst first.
 
 - **Start with 5 files, not 50.** Build the scaffold, `about_me.md`, `memories.md`, and your 3 main projects. Add people, events, and ideas organically as they happen.
 - **Talk instead of typing.** The 100-question and gap-filling interviews go 3x faster with voice dictation; let the agent do the distilling.
-- **Use `tools/brain.py export` for web chats.** When you want to use a browser LLM without repo access, run `python3 tools/brain.py export voice --no-private -o /tmp/ctx.md` and paste the bundle.
+- **Review exports before sharing.** Run `python3 tools/brain.py export voice --no-private -o /tmp/ctx.md` and inspect the entire bundle before pasting it into a web chat. Unmarked personal details can still appear. The app’s privacy settings do not restrict agents with direct filesystem access.
 - **Refresh `current_state` every 60-90 days.** The 90-day check in `brain.py check` exists so your agents never reason from last quarter's priorities.
 
 ### Common mistakes
