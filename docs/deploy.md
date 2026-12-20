@@ -274,6 +274,157 @@ docker compose up -d --build
 and restore the `app.db` copied before the update if the newer version had migrated it. Old images:
 `docker image prune`.
 
+### Host updater handshake (opt-in)
+
+When a separate host process checks for and installs updates (for example on a 30-minute timer plus
+an on-demand path trigger), `brain-app` can display deployment status and expose an **Update now**
+button to the signed-in owner via an opt-in, two-directory filesystem handshake.
+
+`brain-app` **never** runs shell commands, accepts branch/commit/command parameters, or talks to
+Docker, `systemd`, or any host service manager. Its HTTP handlers only read a bounded, validated
+status file and write one parameterless request marker.
+
+#### Environment variables
+
+All three variables are optional and disabled by default:
+
+| Variable              | Description                                                                                                                                                                  |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `UPDATER_STATUS_DIR`  | Normalized absolute path to the directory where the host writes `status.json` (mount `:ro` inside the container).                                                            |
+| `UPDATER_REQUEST_DIR` | Normalized absolute path to the separate directory where `brain-app` writes one coalesced `request.json` marker (mount `:rw` inside the container).                          |
+| `BRAIN_REVISION`      | Optional running build/commit identifier (`^[0-9A-Za-z._-]{1,64}$`, also supported as a Docker build arg). Takes precedence over `status.json`'s `runningRevision` when set. |
+
+Startup validation rules:
+
+- Leave both `UPDATER_STATUS_DIR` and `UPDATER_REQUEST_DIR` unset to disable updater integration
+  (safe default: the dashboard control stays hidden and `POST /api/update/request` is refused).
+- Setting only one of the two directories fails startup.
+- Both must be normalized absolute paths (no `..` segments, no NUL bytes, not `/`) pointing to
+  **separate, non-overlapping** directories (neither identical nor nested inside the other).
+- Requesting updates (`POST /api/update/request`) is only enabled when owner authentication is
+  configured (`AUTH_MODE=oidc` or `AUTH_MODE=tailscale`). Under `AUTH_MODE=none`, `canRequest` is
+  `false` and `POST /api/update/request` always returns `403`.
+- Update endpoints (`/api/update` and `/api/update/request`) sit behind owner authentication, Host
+  validation, `Cache-Control: no-store`, and same-origin CSRF checks, and are never exposed on
+  shared-task `/share` guest routes.
+
+#### Ownership and mount assumptions
+
+Keep the two directories strictly separated on the host and in container mounts:
+
+- **`UPDATER_STATUS_DIR`** (host-owned, container read-only):
+  - Mount into the container with `:ro` so `brain-app` cannot modify or forge updater status.
+  - Owned by the host updater account with group `BRAIN_GID` (for example `root:${BRAIN_GID}`,
+    directory mode `0750`, `status.json` mode `0640`).
+- **`UPDATER_REQUEST_DIR`** (app-writable, host-consumed):
+  - Mount into the container with `:rw`.
+  - Owned by `${BRAIN_UID}` so `brain-app` can create temporary files, hard-link `request.json`, and
+    clean up temp files (for example `${BRAIN_UID}:<updater-group>` mode `2770`, or
+    `${BRAIN_UID}:${BRAIN_GID}` mode `0750` when the host updater runs as a privileged account that
+    can read and unlink files in the directory).
+  - `brain-app` creates `.request.<uuid>.tmp` and publishes `request.json` with mode `0640` (no
+    world access).
+- Keep the host updater's lock file, backup directory, and git checkout **outside** both mounted
+  directories.
+
+#### Filesystem contract (`schemaVersion: 1`)
+
+**1. Host-written status: `<UPDATER_STATUS_DIR>/status.json`**
+
+- Must be a regular file (never a symlink — `brain-app` opens with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`
+  and verifies `fstat().isFile()`).
+- Maximum size: **16 KiB** (`16384` bytes). Oversized, symlinked, or malformed files are rejected
+  with a sanitized error without leaking host paths.
+- Before the host's first check, `status.json` may be absent (`ENOENT`), which `brain-app` treats
+  as idle with no checks yet.
+- Exact JSON shape (unknown keys are stripped):
+
+```json
+{
+  "schemaVersion": 1,
+  "state": "idle",
+  "runningRevision": "cffce9e1234567890abcdef1234567890abcdef1",
+  "targetRevision": null,
+  "releaseBranch": "main",
+  "lastCheckedAt": "2026-12-20T21:30:00.000Z",
+  "lastOutcome": "up-to-date",
+  "lastOutcomeAt": "2026-12-20T21:30:04.000Z",
+  "lastMessage": "Already on latest CI-passing commit.",
+  "lastRequestId": "550e8400-e29b-41d4-a716-446655440000",
+  "updatedAt": "2026-12-20T21:30:04.000Z"
+}
+```
+
+- `schemaVersion`: required literal `1`.
+- `state`: required `"idle" | "checking" | "updating"`.
+- `runningRevision`, `targetRevision`: optional/nullable strings matching `^[0-9A-Za-z._-]{1,64}$`.
+- `releaseBranch`: optional/nullable string matching `^[0-9A-Za-z._/-]{1,64}$` (no `..`, no leading/trailing `/`).
+- `lastCheckedAt`, `lastOutcomeAt`, `updatedAt`: optional/nullable ISO-8601 UTC datetimes.
+- `lastOutcome`: optional/nullable `"up-to-date" | "updated" | "skipped" | "failed" | "rolled-back"`.
+- `lastMessage`: optional/nullable single-line summary, max 240 chars, no control characters (`< 0x20` or `0x7f`).
+- `lastRequestId`: optional/nullable UUID of the last consumed request marker.
+
+**2. App-written coalesced request marker: `<UPDATER_REQUEST_DIR>/request.json`**
+
+- Maximum size: **4 KiB** (`4096` bytes). Always a regular file, never a symlink.
+- Strictly parameterless — `POST /api/update/request` rejects any query parameters (other than the
+  app's standard `private`) and any body other than empty or `{}` with `400`.
+- Exact JSON shape:
+
+```json
+{
+  "schemaVersion": 1,
+  "requestId": "550e8400-e29b-41d4-a716-446655440000",
+  "requestedAt": "2026-12-20T21:45:00.000Z"
+}
+```
+
+- Atomic publish and coalescing by `brain-app`:
+  1. Concurrent in-process HTTP calls share one single-flight operation (`coalesced: true` for
+     secondary callers).
+  2. If `status.json` already reports `state: "checking"` or `"updating"`, `brain-app` returns
+     `202` (`outcome: "in-progress"`, `coalesced: true`) without creating a marker file.
+  3. If `request.json` already exists, `brain-app` returns `202` (`outcome: "coalesced"`,
+     `coalesced: true`) with the existing `requestId` and `requestedAt`.
+  4. Otherwise, `brain-app` writes `.request.<uuid>.tmp` (`O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW`,
+     mode `0640`), calls `datasync()`, publishes via `link(tmp, request.json)`, and always unlinks
+     `.request.<uuid>.tmp`. If `link()` hits `EEXIST`, it coalesces with the winning marker without
+     overwriting it.
+
+#### Host consumption and avoiding races
+
+To ensure scheduled 30-minute runs and on-demand **Update now** triggers execute the same workflow
+safely without races or duplicate runs:
+
+1. **Serialize all runs with a host-private lock**: acquire a non-blocking exclusive lock
+   (`flock -n`) on a lock file outside the container mounts (for example `/run/brain-updater/updater.lock`).
+   If another run already holds the lock, exit `0` cleanly — the active run will handle updates.
+2. **Ignore temporary files**: only watch or inspect the exact file `<UPDATER_REQUEST_DIR>/request.json`
+   (never `.request.*.tmp` dot-files). Verify it is a regular file (`!isSymlink`), <= 4 KiB, and
+   valid JSON before reading `requestId`.
+3. **Consume before fetching/building**: after acquiring the lock, atomically record `state: "checking"`
+   in `status.json` (write a temp file in `UPDATER_STATUS_DIR`, fsync, `rename()` over `status.json`),
+   then immediately consume `request.json` by atomically `rename()`ing it to a host-private scratch
+   path on the same filesystem or `unlink()`ing it **before** fetching or building.
+   - Consuming up front prevents `systemd.path` / file watchers from re-triggering in a tight loop
+     if a build or verification fails.
+   - Because `status.json` is already `"checking"` or `"updating"`, any **Update now** clicks during
+     the run coalesce into `"in-progress"` in `brain-app` instead of queuing duplicate work.
+4. **Update status atomically at every transition**: write `<UPDATER_STATUS_DIR>/.status.<pid>.tmp`,
+   `fsync`, and `rename()` over `<UPDATER_STATUS_DIR>/status.json` when entering `"checking"`,
+   entering `"updating"`, and finishing back to `"idle"` with `lastCheckedAt`, `lastOutcome`,
+   `lastOutcomeAt`, `lastMessage`, `lastRequestId`, and `runningRevision`.
+5. **Handle late arrival cleanly**: if `request.json` was written in the brief window between the
+   previous run finishing and the lock releasing, either run one extra pass if `request.json` still
+   exists before releasing the lock or let the path watcher start the next run once the lock is free.
+
+#### HTTP API summary
+
+| Method & Path              | Auth & Guards                                                                                                               | Responses                                                                                                                                                                                                       |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/update`          | Owner auth (`oidc` or `tailscale`), Host check, `Cache-Control: no-store`                                                   | `200` `UpdateStatus` (`configured: false` when unset); `400` unexpected query; `401` unauthenticated                                                                                                            |
+| `POST /api/update/request` | Owner auth (`oidc` or `tailscale`), Host check, same-origin CSRF, rate limit (20/min/IP), parameterless body (`""` or `{}`) | `202` `UpdateRequestResult` (`queued`, `coalesced`, or `in-progress`); `400` unexpected params/body; `401` unauthenticated; `403` CSRF or `AUTH_MODE=none`; `429` rate-limited; `503` unconfigured or I/O error |
+
 ## GitHub for project pages (optional)
 
 Project pages list a repository's open pull requests and issues. For private repositories, create a

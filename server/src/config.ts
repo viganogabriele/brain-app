@@ -1,5 +1,6 @@
-import { resolve } from "node:path";
+import { isAbsolute, relative, resolve } from "node:path";
 
+import { RevisionSchema } from "@brain/shared";
 import { z } from "zod";
 
 /** Environment configuration (SPEC §7). */
@@ -40,9 +41,20 @@ const EnvSchema = z.object({
   /** Optional GitHub personal access token for the GitHub activity widget. */
   GH_TOKEN: z.string().optional(),
   GITHUB_TOKEN: z.string().optional(),
+  /** Opt-in host updater: read-only absolute directory containing host-written `status.json`. */
+  UPDATER_STATUS_DIR: z.string().optional(),
+  /** Opt-in host updater: writable absolute directory for one coalesced `request.json` marker. */
+  UPDATER_REQUEST_DIR: z.string().optional(),
+  /** Optional running build/commit revision (e.g. git SHA) shown in deployment status. */
+  BRAIN_REVISION: z.string().optional(),
   /** Tests only: a fixed "now" (ISO date-time) for Today and the agenda. Refused unless AUTH_MODE=none. */
   BRAIN_FIXED_NOW: z.iso.datetime().optional(),
 });
+
+export interface UpdaterConfig {
+  statusDir: string;
+  requestDir: string;
+}
 
 export interface OidcConfig {
   publicUrl: URL;
@@ -81,6 +93,8 @@ export interface Config {
   checkCommand: string | null;
   allowVaultCheck: boolean;
   githubToken: string | null;
+  updater: UpdaterConfig | null;
+  revision: string | null;
   fixedNow: Date | null;
 }
 
@@ -198,6 +212,82 @@ function emptyToNull(value: string | undefined): string | null {
   return value === undefined || value.trim() === "" ? null : value.trim();
 }
 
+function absoluteDirectory(name: string, value: string, problems: string[]): string | null {
+  if (value.includes("\0") || !isAbsolute(value) || value.split("/").includes("..")) {
+    problems.push(`${name} must be a normalized absolute directory path`);
+
+    return null;
+  }
+
+  const normalized = resolve(value);
+
+  if (normalized === "/") {
+    problems.push(`${name} must not be the root directory`);
+
+    return null;
+  }
+
+  return normalized;
+}
+
+function isSeparateDirectories(a: string, b: string): boolean {
+  const ab = relative(a, b);
+  const ba = relative(b, a);
+
+  return (
+    ab !== "" &&
+    ba !== "" &&
+    (ab === ".." || ab.startsWith("../")) &&
+    (ba === ".." || ba.startsWith("../"))
+  );
+}
+
+function updaterConfig(parsed: ParsedEnv, problems: string[]): UpdaterConfig | null {
+  const rawStatus = emptyToNull(parsed.UPDATER_STATUS_DIR);
+  const rawRequest = emptyToNull(parsed.UPDATER_REQUEST_DIR);
+
+  if (!rawStatus && !rawRequest) return null;
+
+  if (!rawStatus || !rawRequest) {
+    problems.push(
+      "Set both UPDATER_STATUS_DIR and UPDATER_REQUEST_DIR to enable updater integration",
+    );
+
+    return null;
+  }
+
+  const statusDir = absoluteDirectory("UPDATER_STATUS_DIR", rawStatus, problems);
+  const requestDir = absoluteDirectory("UPDATER_REQUEST_DIR", rawRequest, problems);
+
+  if (!statusDir || !requestDir) return null;
+
+  if (!isSeparateDirectories(statusDir, requestDir)) {
+    problems.push(
+      "UPDATER_STATUS_DIR and UPDATER_REQUEST_DIR must be separate, non-overlapping directories",
+    );
+
+    return null;
+  }
+
+  return { statusDir, requestDir };
+}
+
+function parseRevision(parsed: ParsedEnv, problems: string[]): string | null {
+  const raw = emptyToNull(parsed.BRAIN_REVISION);
+
+  if (!raw) return null;
+
+  const validated = RevisionSchema.safeParse(raw);
+
+  if (!validated.success) {
+    problems.push("BRAIN_REVISION must contain 1-64 characters from [0-9A-Za-z._-]");
+
+    return null;
+  }
+
+  return validated.data;
+}
+
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const result = EnvSchema.safeParse(env);
 
@@ -213,20 +303,22 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const email = emptyToNull(parsed.GIT_AUTHOR_EMAIL);
 
   const auth = authConfig(parsed);
+  const extraProblems: string[] = [];
+  const updater = updaterConfig(parsed, extraProblems);
+  const revision = parseRevision(parsed, extraProblems);
 
   let publicUrl: URL | null = null;
 
   if (auth.mode === "oidc") {
     publicUrl = auth.publicUrl;
   } else if (emptyToNull(parsed.PUBLIC_URL)) {
-    const problems: string[] = [];
-    const parsedUrl = httpsUrl("PUBLIC_URL", parsed.PUBLIC_URL, problems);
+    const parsedUrl = httpsUrl("PUBLIC_URL", parsed.PUBLIC_URL, extraProblems);
 
-    if (problems.length > 0 || !parsedUrl)
-      throw new Error(`Invalid configuration:\n- ${problems.join("\n- ")}`);
-
-    publicUrl = new URL(parsedUrl.origin);
+    if (parsedUrl) publicUrl = new URL(parsedUrl.origin);
   }
+
+  if (extraProblems.length > 0)
+    throw new Error(`Invalid configuration:\n- ${extraProblems.join("\n- ")}`);
 
   return {
     vaultPath: resolve(parsed.VAULT_PATH),
@@ -246,6 +338,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     checkCommand: emptyToNull(parsed.BRAIN_CHECK_COMMAND),
     allowVaultCheck: parsed.ALLOW_VAULT_CHECK === "true" || parsed.ALLOW_VAULT_CHECK === "1",
     githubToken: emptyToNull(parsed.GH_TOKEN) ?? emptyToNull(parsed.GITHUB_TOKEN),
+    updater,
+    revision,
     fixedNow:
       parsed.BRAIN_FIXED_NOW && auth.mode === "none" ? new Date(parsed.BRAIN_FIXED_NOW) : null,
   };

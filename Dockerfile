@@ -39,6 +39,7 @@ FROM ${NODE_IMAGE} AS runtime
 
 ARG BRAIN_UID=1000
 ARG BRAIN_GID=1000
+ARG BRAIN_REVISION=""
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends git python3 ca-certificates openssh-client tini \
@@ -73,6 +74,7 @@ ENV NODE_ENV=production \
     PORT=3000 \
     VAULT_PATH=/data/vault \
     DATA_PATH=/data/app \
+    BRAIN_REVISION=${BRAIN_REVISION} \
     GIT_SSH_COMMAND="ssh -i /home/brain/.ssh/deploy_key -o BatchMode=yes -o ConnectTimeout=15 -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/etc/brain/known_hosts"
 
 USER brain
