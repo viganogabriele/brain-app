@@ -91,3 +91,50 @@ export async function githubActivity(
     updatedAt: new Date().toISOString(),
   });
 }
+
+export async function myPulls(credential?: string | null, fetcher: typeof fetch = fetch) {
+  const auth = credential ?? (await token());
+
+  if (!auth)
+    throw new GithubActivityError("Connect GitHub using GH_TOKEN or gh auth login on the server.");
+  const headers = { Authorization: "Bearer " + auth, "User-Agent": "Brain-app" };
+  const signal = AbortSignal.timeout(20000);
+
+  async function get(path: string) {
+    const response = await fetcher("https://api.github.com/" + path, { headers, signal });
+
+    if (!response.ok)
+      throw new GithubActivityError("GitHub unavailable. Check token permissions and rate limits.");
+
+    return response.json();
+  }
+
+  const { login } = z.object({ login: z.string().regex(/^[\w-]+$/) }).parse(await get("user"));
+  const pulls = new Map<string, ReturnType<typeof entries>[number]>();
+
+  for (let page = 1; page <= 10; page++) {
+    const params = new URLSearchParams({
+      q: "author:" + login + " is:pr is:open",
+      sort: "updated",
+      order: "desc",
+      per_page: "100",
+      page: String(page),
+    });
+
+    const result = SearchResult.extend({ incomplete_results: z.boolean().optional() }).parse(
+      await get("search/issues?" + params),
+    );
+
+    if (result.incomplete_results)
+      throw new GithubActivityError("GitHub search incomplete. Please retry.");
+
+    for (const entry of entries(result)) pulls.set(entry.url, entry);
+
+    if (pulls.size >= result.total_count)
+      return { login, pulls: [...pulls.values()], partial: false };
+
+    if (result.items.length < 100) break;
+  }
+
+  return { login, pulls: [...pulls.values()], partial: true };
+}

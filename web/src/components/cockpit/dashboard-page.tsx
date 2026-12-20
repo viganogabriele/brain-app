@@ -1,3 +1,4 @@
+import { WorkPanel } from "../projects/work-panel.tsx";
 import {
   DndContext,
   KeyboardSensor,
@@ -814,6 +815,7 @@ function DashboardView({
           {actions}
         </header>
       )}
+      {isHome && !editing && !overlay && <WorkPanel />}
 
       {unreadable && (
         <div

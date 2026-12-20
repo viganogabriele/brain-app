@@ -1,3 +1,4 @@
+import { assignments } from "../../src/http/assignments.ts";
 import { expect, it } from "vite-plus/test";
 import { loadConfig } from "../../src/config.ts";
 import { EventHub } from "../../src/events/hub.ts";
@@ -137,6 +138,46 @@ it("accepts same-origin writes behind Tailscale Serve, which forwards HTTPS as p
     expect(same.status).toBe(200);
     expect(other.status).toBe(403);
   } finally {
+    index.close();
+    await vault.cleanup();
+  }
+});
+
+it("serves the isolated guest page without granting access to the owner API", async () => {
+  const vault = await copyExampleVault();
+  const store = assignments(":memory:");
+
+  const index = await VaultIndex.open(vault.root, {
+    timezone: "UTC",
+    checkRunner: { run: async () => [] },
+  });
+
+  try {
+    const app = createApp({
+      config: loadConfig({ VAULT_PATH: vault.root, ALLOWED_USER: "owner@example.com" }),
+      index,
+      hub: new EventHub(),
+      sync: localSyncStatus(false),
+      readLog,
+      guestRoutes: (routes) => store.publicRoutes(routes),
+      register: (routes) => store.owner(routes),
+    });
+
+    const page = await app.request("/share");
+    expect(page.status).toBe(200);
+    expect(await page.text()).not.toContain('nonce="undefined"');
+    expect((await app.request("/share/app.js")).status).toBe(200);
+    expect((await app.request("/api/assignments?private=1")).status).toBe(401);
+    expect(
+      (
+        await app.request("/share/task", {
+          method: "POST",
+          headers: { Origin: "https://other.example" },
+        })
+      ).status,
+    ).toBe(403);
+  } finally {
+    store.close();
     index.close();
     await vault.cleanup();
   }

@@ -33,6 +33,7 @@ export interface AppDeps {
   now?: () => Date;
   /** Registers further `/api` routes (operations) before the catch-all. */
   register?: (app: Hono) => void;
+  guestRoutes?: (app: Hono) => void;
   /** Required with AUTH_MODE=oidc: the session store and the provider client. */
   oidc?: Omit<OidcAuthDeps, "config" | "trustProxy">;
 }
@@ -174,6 +175,8 @@ export function createApp(deps: AppDeps): Hono {
 
     return c.res;
   });
+
+  deps.guestRoutes?.(app);
 
   if (auth.mode === "tailscale") app.use("*", access(auth.allowedUser));
 

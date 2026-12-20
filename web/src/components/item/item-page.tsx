@@ -1,3 +1,5 @@
+import { WorkPanel } from "../projects/work-panel.tsx";
+import { isProjectCollection } from "../issues/issue-meta.ts";
 import { fieldText } from "../fields/field-value-view.tsx";
 import { Email, emailAddress } from "../fields/email.tsx";
 import { isPhoneShell } from "../../lib/viewport.ts";
@@ -439,6 +441,7 @@ export function ItemPage({ path }: { path: string }) {
           </section>
           <PersonDelegations item={item} today={today} />
           <ProjectIssues item={item} collection={collection} today={today} />
+          {isProjectCollection(collection) && <WorkPanel project={item.path} />}
           <GithubActivity item={item} />
           <section aria-label="History" data-item-page-history>
             <Disclosure title={<span className="text-sm font-medium">History</span>}>

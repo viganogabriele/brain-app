@@ -1,3 +1,4 @@
+import { myPulls } from "../../github/activity.ts";
 import type { Hono } from "hono";
 import { GithubActivitySchema, githubRepository } from "@brain/shared";
 import { z } from "zod";
@@ -6,6 +7,25 @@ import { githubActivity, GithubActivityError } from "../../github/activity.ts";
 import { apiError } from "../errors.ts";
 
 export function registerGithubRoutes(app: Hono, index: VaultIndex, githubToken?: string | null) {
+  let personal: { expires: number; data: Awaited<ReturnType<typeof myPulls>> } | undefined;
+  app.get("/api/github/mine", async (c) => {
+    if (c.req.query("private") !== "1") return c.body(null, 403);
+
+    try {
+      if (!personal || personal.expires < Date.now())
+        personal = { data: await myPulls(githubToken), expires: Date.now() + 60000 };
+
+      return c.json(personal.data);
+    } catch (error) {
+      return c.json(
+        {
+          message:
+            error instanceof GithubActivityError ? error.message : "Unable to load pull requests.",
+        },
+        502,
+      );
+    }
+  });
   const cache = new Map<string, { expires: number; data: z.infer<typeof GithubActivitySchema> }>();
   app.get("/api/github/activity", async (context) => {
     const path = context.req.query("path");
