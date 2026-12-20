@@ -13,6 +13,7 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as BrowseRouteImport } from './routes/browse'
 import { Route as CustomizeRouteImport } from './routes/customize'
 import { Route as DelegationsRouteImport } from './routes/delegations'
+import { Route as DocumentsRouteImport } from './routes/documents'
 import { Route as GraphRouteImport } from './routes/graph'
 import { Route as IssuesRouteImport } from './routes/issues'
 import { Route as NotesRouteImport } from './routes/notes'
@@ -41,6 +42,11 @@ const CustomizeRoute = CustomizeRouteImport.update({
 const DelegationsRoute = DelegationsRouteImport.update({
   id: '/delegations',
   path: '/delegations',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DocumentsRoute = DocumentsRouteImport.update({
+  id: '/documents',
+  path: '/documents',
   getParentRoute: () => rootRouteImport,
 } as any)
 const GraphRoute = GraphRouteImport.update({
@@ -94,6 +100,7 @@ export interface FileRoutesByFullPath {
   '/browse': typeof BrowseRoute
   '/customize': typeof CustomizeRoute
   '/delegations': typeof DelegationsRoute
+  '/documents': typeof DocumentsRoute
   '/graph': typeof GraphRoute
   '/issues': typeof IssuesRoute
   '/notes': typeof NotesRoute
@@ -109,6 +116,7 @@ export interface FileRoutesByTo {
   '/browse': typeof BrowseRoute
   '/customize': typeof CustomizeRoute
   '/delegations': typeof DelegationsRoute
+  '/documents': typeof DocumentsRoute
   '/graph': typeof GraphRoute
   '/issues': typeof IssuesRoute
   '/notes': typeof NotesRoute
@@ -125,6 +133,7 @@ export interface FileRoutesById {
   '/browse': typeof BrowseRoute
   '/customize': typeof CustomizeRoute
   '/delegations': typeof DelegationsRoute
+  '/documents': typeof DocumentsRoute
   '/graph': typeof GraphRoute
   '/issues': typeof IssuesRoute
   '/notes': typeof NotesRoute
@@ -142,6 +151,7 @@ export interface FileRouteTypes {
     | '/browse'
     | '/customize'
     | '/delegations'
+    | '/documents'
     | '/graph'
     | '/issues'
     | '/notes'
@@ -157,6 +167,7 @@ export interface FileRouteTypes {
     | '/browse'
     | '/customize'
     | '/delegations'
+    | '/documents'
     | '/graph'
     | '/issues'
     | '/notes'
@@ -172,6 +183,7 @@ export interface FileRouteTypes {
     | '/browse'
     | '/customize'
     | '/delegations'
+    | '/documents'
     | '/graph'
     | '/issues'
     | '/notes'
@@ -188,6 +200,7 @@ export interface RootRouteChildren {
   BrowseRoute: typeof BrowseRoute
   CustomizeRoute: typeof CustomizeRoute
   DelegationsRoute: typeof DelegationsRoute
+  DocumentsRoute: typeof DocumentsRoute
   GraphRoute: typeof GraphRoute
   IssuesRoute: typeof IssuesRoute
   NotesRoute: typeof NotesRoute
@@ -227,6 +240,13 @@ declare module '@tanstack/react-router' {
       path: '/delegations'
       fullPath: '/delegations'
       preLoaderRoute: typeof DelegationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/documents': {
+      id: '/documents'
+      path: '/documents'
+      fullPath: '/documents'
+      preLoaderRoute: typeof DocumentsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/graph': {
@@ -300,6 +320,7 @@ const rootRouteChildren: RootRouteChildren = {
   BrowseRoute: BrowseRoute,
   CustomizeRoute: CustomizeRoute,
   DelegationsRoute: DelegationsRoute,
+  DocumentsRoute: DocumentsRoute,
   GraphRoute: GraphRoute,
   IssuesRoute: IssuesRoute,
   NotesRoute: NotesRoute,

@@ -46,6 +46,21 @@ beforeEach(async () => {
 
 afterEach(async () => fixture.cleanup());
 
+it("stores Markdown verbatim and refuses duplicate names", async () => {
+  const input = {
+    name: "Uptime Kuma.md",
+    category: "PC",
+    content: "# Uptime Kuma\r\n\r\n- [ ] Configure\r\n",
+  };
+
+  const response = await post("create-document", input);
+  expect(response.status).toBe(200);
+  const path = "documents/pc/uptime-kuma.md";
+  expect(WriteResultSchema.parse(await response.json()).path).toBe(path);
+  expect((await post("create-document", { ...input, content: "replacement" })).status).toBe(422);
+  expect(fixture.index.file(path)?.content).toBe(input.content);
+});
+
 const TASK = "tasks/send-meetup-questions.md";
 
 function post(route: string, body: RequestBody, query = "") {

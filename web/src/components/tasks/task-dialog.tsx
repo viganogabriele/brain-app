@@ -1,4 +1,5 @@
 import "./tasks.css";
+import { Attachments } from "../documents.tsx";
 import { ListChecks } from "lucide-react";
 import { IconBadge } from "../ui/icon-badge.tsx";
 import { SectionLabel } from "../ui/section-label.tsx";
@@ -35,6 +36,7 @@ function TaskForm({
   const [listId, setListId] = useState(task?.listId ?? defaultListId ?? null);
   const [baseVersion] = useState(task?.version ?? 0);
   const [title, setTitle] = useState(task?.title ?? "");
+  const [attachments, setAttachments] = useState(task?.attachments);
   const [notes, setNotes] = useState(task?.notes ?? "");
   const [due, setDue] = useState(task?.due ?? "");
   const [priority, setPriority] = useState<TaskPriority>(task?.priority ?? "normal");
@@ -60,7 +62,14 @@ function TaskForm({
       return;
     }
 
-    const input = { title: title.trim(), notes, due: due || null, priority, listId };
+    const input = {
+      title: title.trim(),
+      ...(attachments && { attachments }),
+      notes,
+      due: due || null,
+      priority,
+      listId,
+    };
 
     // Saves are optimistic: the list shows the change at once and a failure comes back as a toast.
     if (task) update.mutate({ ...input, id: task.id, version: baseVersion });
@@ -132,6 +141,9 @@ function TaskForm({
           placeholder="Optional context or a next step"
           maxLength={20_000}
         />
+      </div>
+      <div>
+        <Attachments paths={attachments} onChange={setAttachments} />
       </div>
       {(error || create.error || update.error) && (
         <p role="alert" className="text-sm text-destructive">

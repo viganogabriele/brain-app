@@ -303,6 +303,7 @@ export class VaultIndex {
 
     return [...view.items.values()].map((item) => ({
       id: item.path,
+      modified: item.path.startsWith("documents/") ? view.files.get(item.path)?.mtimeMs : undefined,
       slug: item.slug,
       title: item.title,
       collection: item.collection,

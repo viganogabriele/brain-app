@@ -40,6 +40,7 @@ it("persists tasks across restarts in app.db alongside preferences", async () =>
     TaskInputSchema.parse({
       title: "Call the organiser",
       notes: "Ask about access",
+      attachments: ["documents/pc/uptime-kuma.md"],
       due: "2026-11-01",
       priority: "high",
     }),
@@ -49,6 +50,10 @@ it("persists tasks across restarts in app.db alongside preferences", async () =>
   const reopened = openTaskStore(file);
   opened.push(reopened);
   expect(reopened.list()).toEqual([task]);
+  reopened.update(task.id, { version: task.version, done: true });
+  expect(reopened.list()[0]?.attachments).toEqual(task.attachments);
+  reopened.update(task.id, { version: task.version + 1, attachments: [] });
+  expect(reopened.list()[0]?.attachments).toEqual([]);
   expect(preferences.getPreference("existing", z.boolean())).toBe(true);
   preferences.close();
 });

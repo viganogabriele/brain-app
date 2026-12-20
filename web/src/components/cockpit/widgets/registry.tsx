@@ -24,6 +24,7 @@ import {
 } from "lucide-react";
 
 import { CaptureWidget, LinksWidget, TasksAside, TasksWidget, TextWidget } from "./capture.tsx";
+import { RecentDocuments } from "../../documents.tsx";
 import { ChangesWidget } from "./changes.tsx";
 import {
   BreakdownWidget,
@@ -103,6 +104,19 @@ export const WIDGETS: WidgetDefinition[] = [
       { key: "clock", label: "Show the clock", kind: "boolean" },
       { key: "progress", label: "Show day, week, month and year rings", kind: "boolean" },
     ],
+  },
+  {
+    type: "documents",
+    label: "Recent documents",
+    description: "Open or upload Markdown files",
+    group: "Vault",
+    icon: Clock3,
+    defaults: {},
+    size: "l",
+    height: 2,
+    fields: [],
+    component: RecentDocuments,
+    link: () => ({ to: "/documents" }),
   },
   {
     type: "tasks",

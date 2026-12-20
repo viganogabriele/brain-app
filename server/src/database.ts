@@ -56,6 +56,9 @@ const MIGRATIONS: Array<(db: Database.Database) => void> = [
     created_at INTEGER NOT NULL
   );`);
   },
+  (db) => {
+    db.exec("ALTER TABLE app_tasks ADD COLUMN attachments TEXT");
+  },
 ];
 
 function migrate(db: Database.Database): void {

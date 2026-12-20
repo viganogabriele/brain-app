@@ -21,6 +21,7 @@ import { Markdown } from "../../markdown/markdown.tsx";
 import { NewItemFormDialog } from "../../edit/new-item-dialog.tsx";
 import { SmartTaskField, TaskChips, useTaskDraft } from "../../tasks/smart-input.tsx";
 import { TaskCheck } from "../../tasks/task-check.tsx";
+import { Attachments } from "../../documents.tsx";
 import { TaskDialog } from "../../tasks/task-dialog.tsx";
 import { dueText } from "../../tasks/task-format.ts";
 import { VaultIcon } from "../vault-icon.tsx";
@@ -57,18 +58,21 @@ function TaskRow({
         label={`Complete ${task.title}`}
         onChange={(done) => actions.toggle(task, done)}
       />
-      <button
-        type="button"
-        onClick={() => onOpen(task)}
-        aria-label={`Open task: ${task.title}`}
-        className={cn(
-          "min-w-0 flex-1 truncate rounded-md text-left text-sm transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
-          task.done && "text-muted-foreground line-through",
-        )}
-        title={task.notes ? `${task.title}\n\n${task.notes}` : task.title}
-      >
-        {task.title}
-      </button>
+      <div className="grid min-w-0 flex-1">
+        <button
+          type="button"
+          onClick={() => onOpen(task)}
+          aria-label={`Open task: ${task.title}`}
+          className={cn(
+            "min-w-0 flex-1 truncate rounded-md text-left text-sm transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
+            task.done && "text-muted-foreground line-through",
+          )}
+          title={task.notes ? `${task.title}\n\n${task.notes}` : task.title}
+        >
+          {task.title}
+        </button>
+        <Attachments paths={task.attachments} />
+      </div>
       {task.priority === "high" && (
         <Flag aria-label="High priority" className="size-3.5 shrink-0 text-destructive" />
       )}

@@ -2,7 +2,18 @@ import { z } from "zod";
 
 export const TaskPrioritySchema = z.enum(["normal", "high", "low"]);
 
+const attachments = z
+  .array(
+    z
+      .string()
+      .max(512)
+      .regex(/^(?!.*(?:^|\/)\.{1,2}\/)[^\\\0]+\.md$/),
+  )
+  .max(100)
+  .optional();
+
 export const TaskInputSchema = z.object({
+  attachments,
   title: z.string().trim().min(1).max(500),
   notes: z.string().max(20_000).default(""),
   due: z.iso.date().nullable().default(null),
@@ -22,6 +33,7 @@ export const AppTaskSchema = TaskInputSchema.extend({
 // Zod applies defaults inside optional fields, so the update schema must not
 // inherit them: a done-only patch would otherwise clear notes, due and priority.
 export const TaskUpdateSchema = z.object({
+  attachments,
   title: z.string().trim().min(1).max(500).optional(),
   notes: z.string().max(20_000).optional(),
   due: z.iso.date().nullable().optional(),

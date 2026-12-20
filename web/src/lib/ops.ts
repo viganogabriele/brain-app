@@ -1,6 +1,7 @@
 import {
   WriteResultSchema,
   type CreateItemRequest,
+  type DocumentRequest,
   type SetFieldRequest,
   type SetFieldsRequest,
   type UndoRequest,
@@ -65,6 +66,10 @@ function useOperation<Request>(operation: string, conflictMessage: string) {
 
 export function useSetField() {
   return useOperation<SetFieldRequest>("set-field", CHANGED_ELSEWHERE);
+}
+
+export function useCreateDocument() {
+  return useOperation<DocumentRequest>("create-document", CHANGED_ELSEWHERE);
 }
 
 export function useCreateItem() {

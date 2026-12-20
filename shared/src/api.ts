@@ -87,6 +87,14 @@ export const CreateItemRequestSchema = z.object({
 
 export type CreateItemRequest = z.infer<typeof CreateItemRequestSchema>;
 
+export const DocumentRequestSchema = z.object({
+  name: z.string().trim().min(1).max(255),
+  category: z.string().trim().min(1).max(80).default("inbox"),
+  content: z.string().refine((value) => !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value)),
+});
+
+export type DocumentRequest = z.infer<typeof DocumentRequestSchema>;
+
 export const WriteSourceRequestSchema = z.object({
   path: z.string().min(1),
   content: z.string(),
