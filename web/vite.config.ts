@@ -27,7 +27,10 @@ export default defineConfig(({ mode }) => ({
   resolve: { alias: { "@": `${import.meta.dirname}/src` } },
   server: {
     port: 5173,
-    proxy: { "/api": { target: apiTarget, changeOrigin: false } },
+    proxy: {
+      "/share": { target: apiTarget, changeOrigin: false },
+      "/api": { target: apiTarget, changeOrigin: false },
+    },
   },
   build: {
     outDir: "dist",

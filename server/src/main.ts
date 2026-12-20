@@ -1,3 +1,4 @@
+import { assignments } from "./http/assignments.ts";
 import { z } from "zod";
 import { Server } from "node:http";
 import { mkdir } from "node:fs/promises";
@@ -111,7 +112,10 @@ if (!store.getPreference("legacyTasksImported", z.boolean())) {
   store.setPreference("legacyTasksImported", z.boolean(), true);
 }
 
+const sharedTasks = assignments(join(config.dataPath, "app.db"));
+
 const app = createApp({
+  guestRoutes: (routes) => sharedTasks.publicRoutes(routes),
   config,
   index,
   hub,
@@ -121,6 +125,7 @@ const app = createApp({
   oidc:
     auth.mode === "oidc" && sessions ? { sessions, provider: createOidcProvider(auth) } : undefined,
   register(routes) {
+    sharedTasks.owner(routes);
     registerAppRoutes(routes, { config, index, hub, queue, tasks, isRepository });
   },
 });
@@ -151,6 +156,7 @@ async function close() {
   await queue.run("shutdown", async () => {});
   await watcher.close();
   tasks.close();
+  sharedTasks.close();
 
   if (purgeSessions) clearInterval(purgeSessions);
   sessions?.close();

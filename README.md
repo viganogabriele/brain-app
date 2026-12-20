@@ -275,3 +275,13 @@ deploy/     Caddyfile and the Tailscale compose override
 
 More background: [`SPEC.md`](SPEC.md) (what the app is and why) and [`docs/design.md`](docs/design.md)
 (visual rules).
+
+### Private dashboard and shared tasks
+
+Enable **Show private** on Home to see open pull requests authored by the GitHub account authenticated on the server (`GH_TOKEN`, `GITHUB_TOKEN` or `gh auth login`). The feed searches across accessible repositories, refreshes every two minutes and flags partial results at GitHub's 1,000-result search limit.
+
+In a project, enable **Show private**, enter an assignee label and a description under **Shared tasks**, then copy the link and send it privately. The guest sees the description, status and latest update. The assignee label and project path stay with the owner. Home refreshes shared tasks every 15 seconds. Assignments live in the server's `app.db` and are associated with the project's file path.
+
+Anyone holding the link can read and update that one task for 30 days. The assignee label does not verify identity. **New link** invalidates the previous link, **Revoke** keeps the record and **Delete** removes it. Only a hash of the link secret is stored. Copy it before leaving the project page.
+
+Guests need network access to the Brain origin over HTTPS. The guest page, script and task endpoint (`/share`, `/share/app.js`, `/share/task`) run before owner sign-in. Keep the owner routes protected. A localhost or tailnet-only address remains unreachable outside that network. Never expose an unauthenticated Brain server to share a task.
