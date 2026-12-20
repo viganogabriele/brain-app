@@ -46,6 +46,8 @@ export interface OpsDeps {
   root: string;
   index: VaultIndex;
   queue: OpsQueue;
+  /** Commit subject prefix for vault writes (`app` for the dashboard, `agent` for MCP clients). */
+  origin?: "app" | "agent";
 }
 
 export type OpsStatus = 403 | 404 | 409 | 422 | 423 | 500;
@@ -152,6 +154,7 @@ async function slugsOnDisk(root: string, directory = ""): Promise<Set<string>> {
 
 export function createOpsService(deps: OpsDeps): OpsService {
   const { root, index, queue } = deps;
+  const origin = deps.origin ?? "app";
 
   async function attempt(
     paths: string[],
@@ -284,7 +287,7 @@ export function createOpsService(deps: OpsDeps): OpsService {
     let commit: string | null;
 
     try {
-      commit = await transaction.commitPaths([path], `app: ${operation} ${path}`);
+      commit = await transaction.commitPaths([path], `${origin}: ${operation} ${path}`);
     } catch (error) {
       await restore(transaction, path, previous);
 
@@ -358,6 +361,18 @@ export function createOpsService(deps: OpsDeps): OpsService {
         edit(transaction, request.path, request.baseHash, visibility, "writeSource", (content) => {
           if (!visibility.includePrivate && /\[private\]/i.test(content)) {
             throw new Refused(422, "This file has private lines: turn on Show private to edit it");
+          }
+
+          if (
+            !visibility.includePrivate &&
+            toVaultFile(
+              request.path,
+              Buffer.from(request.content),
+              0,
+              compileRules(index.model.rules),
+            ).isPrivate
+          ) {
+            throw new Refused(403, "Turn on Show private to mark a file private");
           }
 
           return request.content;

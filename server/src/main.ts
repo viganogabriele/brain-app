@@ -14,8 +14,9 @@ import { SessionStore } from "./auth/sessions.ts";
 import { EventHub, publishIndexChanges } from "./events/hub.ts";
 import { readLog } from "./git/log.ts";
 import { createApp } from "./http/app.ts";
-import { registerAppRoutes } from "./http/routes/all.ts";
+import { registerAppRoutes, registerMcpAppEndpoint } from "./http/routes/all.ts";
 import { VaultIndex } from "./index/vault-index.ts";
+import { openMcpTokenStore } from "./mcp/tokens.ts";
 import { watchVault } from "./index/watcher.ts";
 import { GitQueue } from "./git/queue.ts";
 import { startSyncLoop, syncTick } from "./sync/loop.ts";
@@ -81,6 +82,7 @@ await mkdir(config.dataPath, { recursive: true });
 
 const store = openPreferences(join(config.dataPath, "app.db"));
 const tasks = openTaskStore(join(config.dataPath, "app.db"));
+const mcpTokens = openMcpTokenStore(join(config.dataPath, "app.db"));
 const auth = config.auth;
 
 const sessions =
@@ -115,8 +117,24 @@ if (!store.getPreference("legacyTasksImported", z.boolean())) {
 
 const sharedTasks = assignments(join(config.dataPath, "app.db"));
 
+const appServices = {
+  config,
+  index,
+  hub,
+  queue,
+  tasks,
+  mcpTokens,
+  isRepository,
+  actor:
+    auth.mode === "oidc" && sessions
+      ? (context: Parameters<typeof sessionFor>[0]) =>
+          sessionFor(context, sessions)?.user.sub ?? null
+      : undefined,
+};
+
 const app = createApp({
   guestRoutes: (routes) => sharedTasks.publicRoutes(routes),
+  mcpRoutes: (routes) => registerMcpAppEndpoint(routes, appServices),
   config,
   index,
   hub,
@@ -127,18 +145,7 @@ const app = createApp({
     auth.mode === "oidc" && sessions ? { sessions, provider: createOidcProvider(auth) } : undefined,
   register(routes) {
     sharedTasks.owner(routes);
-    registerAppRoutes(routes, {
-      config,
-      index,
-      hub,
-      queue,
-      tasks,
-      isRepository,
-      actor:
-        auth.mode === "oidc" && sessions
-          ? (context) => sessionFor(context, sessions)?.user.sub ?? null
-          : undefined,
-    });
+    registerAppRoutes(routes, appServices);
   },
 });
 
@@ -168,6 +175,7 @@ async function close() {
   await queue.run("shutdown", async () => {});
   await watcher.close();
   tasks.close();
+  mcpTokens.close();
   sharedTasks.close();
 
   if (purgeSessions) clearInterval(purgeSessions);

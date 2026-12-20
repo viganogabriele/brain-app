@@ -11,8 +11,9 @@ export class RateLimiter {
     this.#now = now;
   }
 
-  /** Counts one request; false when the key is over its limit for the current window. */
-  take(key: string): boolean {
+  /** Counts `cost` requests; false when the key is over its limit for the current window. */
+  take(key: string, cost = 1): boolean {
+    const units = Math.max(1, cost);
     const now = this.#now();
     const entry = this.#hits.get(key);
 
@@ -21,12 +22,12 @@ export class RateLimiter {
       if (this.#hits.size > 10_000)
         for (const [other, hit] of this.#hits)
           if (now - hit.start >= this.#windowMs) this.#hits.delete(other);
-      this.#hits.set(key, { start: now, count: 1 });
+      this.#hits.set(key, { start: now, count: units });
 
-      return true;
+      return units <= this.#limit;
     }
 
-    entry.count += 1;
+    entry.count += units;
 
     return entry.count <= this.#limit;
   }

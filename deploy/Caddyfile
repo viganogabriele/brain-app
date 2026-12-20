@@ -7,8 +7,9 @@
 		format filter {
 			wrap json
 			fields {
-				# OIDC codes, state, return paths and logout hints can occur here.
+				# OIDC codes, state, return paths, logout hints and MCP bearer tokens can occur here.
 				request>uri delete
+				request>headers>Authorization delete
 				request>headers>Referer delete
 				resp_headers>Location delete
 			}

@@ -39,6 +39,10 @@ import { ScalarSchema } from "./vault.ts";
  *   GET /api/github/activity?path=         → GitHub activity (visibility-filtered)
  *   GET /api/update                        → UpdateStatus (host updater status, owner-only)
  *   POST /api/update/request               → UpdateRequestResult (202, parameterless, auth-only)
+ *   GET/POST /api/mcp-tokens               → McpTokenSummary[] / McpTokenCreateResult (owner-only)
+ *   POST /api/mcp-tokens/:id/revoke        → McpTokenActionResult (owner-only)
+ *   POST /api/mcp-tokens/:id/delete        → McpTokenActionResult (owner-only)
+ *   POST /mcp                              → Streamable HTTP MCP endpoint (Bearer token auth)
  */
 
 export const PrivateQuerySchema = z.object({ private: z.enum(["0", "1"]).optional() });

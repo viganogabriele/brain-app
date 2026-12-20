@@ -10,6 +10,7 @@ import {
   FileText,
   Folder,
   GitFork,
+  KeyRound,
   ListChecks,
   Paintbrush,
   TriangleAlert,
@@ -154,6 +155,11 @@ function BrowsePage() {
             <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
           </Link>
         )}
+        <Link to="/access" data-browse-workspace-link>
+          <IconBadge icon={KeyRound} tone="muted" />
+          <span className="flex-1">MCP access</span>
+          <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
+        </Link>
         <Link to="/customize" data-browse-workspace-link>
           <IconBadge icon={Paintbrush} tone="muted" />
           <span className="flex-1">Customize</span>

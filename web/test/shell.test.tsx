@@ -205,6 +205,7 @@ describe("application shell", () => {
       "Notes, 6",
       "Graph",
       "Problems, 2",
+      "MCP access",
       "Customize",
     ]);
     expect(screen.queryByRole("navigation", { name: "Main navigation" })).toBeNull();

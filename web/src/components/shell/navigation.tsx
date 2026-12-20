@@ -9,6 +9,7 @@ import {
   ClipboardList,
   FileText,
   GitFork,
+  KeyRound,
   LayoutGrid,
   ListChecks,
   Paintbrush,
@@ -68,6 +69,7 @@ type NavTarget =
         | "/documents"
         | "/notes"
         | "/problems"
+        | "/access"
         | "/customize";
     }
   | { to: "/c/$name"; params: { name: string } };
@@ -384,6 +386,11 @@ export function LeftNav({ meta, loading = false }: { meta?: Meta; loading?: bool
       </div>
       <div className="mt-2 flex flex-col gap-0.5 border-t pt-2">
         {meta && <ProblemsLink count={meta.problemCount} />}
+        <NavLink
+          target={{ to: "/access" }}
+          icon={<KeyRound aria-hidden="true" className="size-4" />}
+          label="MCP access"
+        />
         <NavLink
           target={{ to: "/customize" }}
           icon={<Paintbrush aria-hidden="true" className="size-4" />}

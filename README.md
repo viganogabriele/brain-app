@@ -41,6 +41,7 @@ boards, calendars, a graph and a home page you can arrange as you like. Every ch
 | **Privacy**                 | `private: true`, private globs or a `[private]` tag hide content until you turn on "Show private". The server does the filtering. Note: "Show private" (`?private=1`) is a UI visibility toggle for screen-sharing and everyday browsing, not an access-control boundary—any authenticated session can view private items. |
 | **GitHub projects**         | Project pages show the open PRs and issues of the repository they mention.                                                                                                                                                                                                                                                 |
 | **Internal issues**         | Private per-project ideas, proposals, improvements, features and bugs stored as Markdown in `.brain/issues/` inside the vault (accessible to AI agents), with a global filtered view, clear separation between ideas to evaluate and actionable work, and conversion into tasks.                                           |
+| **MCP server**              | Authenticated Streamable HTTP MCP endpoint (`/mcp`) with revocable per-client bearer tokens and per-token privacy scoping so coding agents (Claude Code, Codex, T3 Code) can manage tasks, vault documents, search, and internal issues remotely.                                                                          |
 | **Phone ready**             | Installable as a PWA, built for small screens first.                                                                                                                                                                                                                                                                       |
 
 <div align="center">
@@ -202,6 +203,7 @@ size: l
 - [`docs/cockpit.md`](docs/cockpit.md): every theme option and widget.
 - [`docs/delegations.md`](docs/delegations.md): read-only delegations register format, optional `Assigned by` extension and cross-team workload view.
 - [`docs/network-views.md`](docs/network-views.md): saved views, contact reminders and aliases.
+- [`docs/mcp.md`](docs/mcp.md): connecting remote coding agents over Streamable HTTP MCP (`/mcp`) with revocable bearer tokens.
 - [`SPEC.md`](SPEC.md) §2: the full vault contract.
 
 ## Where data lives
@@ -209,7 +211,7 @@ size: l
 | What                                                   | Where                       | Back it up by                                                           |
 | ------------------------------------------------------ | --------------------------- | ----------------------------------------------------------------------- |
 | Notes, collections, dashboards, theme, internal issues | the vault, as Markdown      | it is a git repository; set `GIT_REMOTE` to push                        |
-| Tasks, lists, preferences, sessions                    | `DATA_PATH/app.db` (SQLite) | copying `app.db` and `app.db-wal`, or SQLite's backup API while running |
+| Tasks, lists, preferences, sessions, MCP tokens        | `DATA_PATH/app.db` (SQLite) | copying `app.db` and `app.db-wal`, or SQLite's backup API while running |
 
 Task collections already in the vault are imported into the database once at startup. The original files
 are left untouched, and creating or editing a task never writes to the vault.
