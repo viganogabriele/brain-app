@@ -64,7 +64,7 @@ import { visibleFields } from "../collection/presentation.ts";
 import { PropertyRows } from "./property-rows.tsx";
 import { PropertyValue } from "./property-value.tsx";
 
-const hiddenFields = new Set(["private", "language", "lang", "slug"]);
+const hiddenFields = new Set(["private", "language", "lang", "slug", "brain_documents"]);
 
 function isEmpty(value: FieldValue | undefined): boolean {
   return (

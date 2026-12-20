@@ -201,6 +201,7 @@ describe("application shell", () => {
       "Today",
       "Books, 4",
       "Recipes, 3",
+      "Documents",
       "Notes, 6",
       "Graph",
       "Problems, 2",

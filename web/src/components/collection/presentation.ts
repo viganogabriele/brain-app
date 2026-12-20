@@ -41,7 +41,7 @@ export function followUpField(collection: Collection): FieldDef | undefined {
 
 export function visibleFields(collection: Collection): FieldDef[] {
   return collection.fields.filter(
-    (field) => !["private", "language", "lang", "slug"].includes(field.name),
+    (field) => !["private", "language", "lang", "slug", "brain_documents"].includes(field.name),
   );
 }
 

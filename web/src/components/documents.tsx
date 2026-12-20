@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { useState } from "react";
-import { Download, FileText, X } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import { ArrowUpRight, Copy, Download, FileText, X } from "lucide-react";
 import { toast } from "sonner";
 import { ItemDetailSchema, type ItemDetail, type GraphNode } from "@brain/shared";
 import { useApiClient, useItem, useLinkTargets } from "../lib/queries.ts";
@@ -9,43 +10,92 @@ import { useCreateDocument, useSetField } from "../lib/ops.ts";
 import { itemLinkResolver } from "../lib/item-links.ts";
 import { SourceEditor } from "./edit/source-editor.tsx";
 import { Markdown, displayBody } from "./markdown/markdown.tsx";
+import { WidgetEmpty, queryState } from "./cockpit/widgets/parts.tsx";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "./ui/sheet.tsx";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "./ui/dialog.tsx";
 import { Button } from "./ui/button.tsx";
 import { Input } from "./ui/input.tsx";
 import { Textarea } from "./ui/textarea.tsx";
 
+function triggerMarkdownDownload(filename: string, source: string) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([source], { type: "text/markdown;charset=utf-8" }));
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function copyMarkdown(source: string) {
+  const clipboard = navigator.clipboard;
+
+  if (!clipboard?.writeText) {
+    toast.error("Copy unavailable");
+
+    return;
+  }
+
+  void clipboard.writeText(source).then(
+    () => toast.success("Markdown copied"),
+    () => toast.error("Copy unavailable"),
+  );
+}
+
 function Reader({ path }: { path: string }) {
   const query = useItem(path);
   const item = query.data;
+  const name = path.split("/").at(-1) ?? "document.md";
 
   return (
-    <SheetContent>
-      <div className="overflow-y-auto break-words">
+    <SheetContent data-wide>
+      <div className="min-h-0 flex-1 overflow-y-auto break-words">
         <SheetHeader>
           <SheetTitle>{item?.title ?? "Document"}</SheetTitle>
-          <SheetDescription>{path}</SheetDescription>
+          <SheetDescription>
+            <span className="break-all">{path}</span>
+          </SheetDescription>
         </SheetHeader>
         <div className="min-w-0 space-y-4 px-6 pb-8">
-          {query.error?.message}
-          {query.isLoading && "Loading…"}
+          {query.error && (
+            <p role="alert" className="text-sm text-destructive">
+              {query.error.message}
+            </p>
+          )}
+          {query.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
           {item && (
             <>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={item.source === null}
-                onClick={() => {
-                  if (item.source !== null)
-                    void navigator.clipboard.writeText(item.source).then(
-                      () => toast.success("Markdown copied"),
-                      () => toast.error("Copy unavailable"),
-                    );
-                }}
-              >
-                Copy Markdown
-              </Button>
-              <SourceEditor item={item} resolve={itemLinkResolver(item)}>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={item.source === null}
+                  onClick={() => {
+                    if (item.source !== null) copyMarkdown(item.source);
+                  }}
+                >
+                  <Copy aria-hidden="true" className="size-3.5" />
+                  Copy Markdown
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={item.source === null}
+                  onClick={() => {
+                    if (item.source !== null) triggerMarkdownDownload(name, item.source);
+                  }}
+                >
+                  <Download aria-hidden="true" className="size-3.5" />
+                  Download
+                </Button>
+                <Button asChild size="sm" variant="ghost">
+                  <Link to="/items/$" params={{ _splat: item.path }}>
+                    Open page
+                    <ArrowUpRight aria-hidden="true" className="size-3.5" />
+                  </Link>
+                </Button>
+              </div>
+              <SourceEditor key={item.path} item={item} resolve={itemLinkResolver(item)}>
                 <Markdown
                   text={displayBody(item.body, item.title)}
                   resolve={itemLinkResolver(item)}
@@ -70,20 +120,14 @@ export function DocumentRow({
 }) {
   const [open, setOpen] = useState(false);
   const api = useApiClient();
-  const name = path.split("/").at(-1);
+  const name = path.split("/").at(-1) ?? path;
 
   async function download() {
     try {
       const item = await api.get(itemApiPath(path), ItemDetailSchema);
 
       if (item.source === null) throw new Error("Turn on Show private to download the original.");
-      const link = document.createElement("a");
-      link.href = URL.createObjectURL(
-        new Blob([item.source], { type: "text/markdown;charset=utf-8" }),
-      );
-      link.download = name ?? "document.md";
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      triggerMarkdownDownload(name || "document.md", item.source);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Download failed");
     }
@@ -100,7 +144,7 @@ export function DocumentRow({
         className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left text-primary hover:underline"
         onClick={() => setOpen(true)}
       >
-        <FileText className="size-4 shrink-0" />
+        <FileText aria-hidden="true" className="size-4 shrink-0" />
         <span className="truncate">{title ?? name}</span>
       </button>
       <Button
@@ -110,7 +154,7 @@ export function DocumentRow({
         aria-label={"Download " + name}
         onClick={download}
       >
-        <Download />
+        <Download aria-hidden="true" />
       </Button>
       {remove && (
         <Button
@@ -120,7 +164,7 @@ export function DocumentRow({
           aria-label={"Unlink " + name}
           onClick={remove}
         >
-          <X />
+          <X aria-hidden="true" />
         </Button>
       )}
       <Sheet open={open} onOpenChange={setOpen}>
@@ -137,21 +181,36 @@ export function Attachments({
   paths?: string[];
   onChange?: (paths: string[]) => void;
 }) {
+  const unique = [...new Set(paths)];
+
   return (
     <>
-      {paths.map((path) => (
+      {unique.map((path) => (
         <DocumentRow
           key={path}
           path={path}
-          remove={onChange ? () => onChange(paths.filter((p) => p !== path)) : undefined}
+          remove={onChange ? () => onChange(unique.filter((p) => p !== path)) : undefined}
         />
       ))}
-      {onChange && <DocumentPicker attach={(path) => onChange([...new Set([...paths, path])])} />}
+      {onChange && (
+        <DocumentPicker
+          attached={unique}
+          attach={(path) => {
+            if (!unique.includes(path)) onChange([...unique, path]);
+          }}
+        />
+      )}
     </>
   );
 }
 
-export function DocumentPicker({ attach }: { attach?: (path: string) => void }) {
+export function DocumentPicker({
+  attach,
+  attached = [],
+}: {
+  attach?: (path: string) => void;
+  attached?: string[];
+}) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -163,6 +222,7 @@ export function DocumentPicker({ attach }: { attach?: (path: string) => void }) 
         {open && (
           <DocumentForm
             existing={!!attach}
+            attached={attached}
             finish={(path) => {
               attach?.(path);
               setOpen(false);
@@ -174,14 +234,22 @@ export function DocumentPicker({ attach }: { attach?: (path: string) => void }) 
   );
 }
 
-function DocumentForm({ existing, finish }: { existing: boolean; finish: (path: string) => void }) {
+function DocumentForm({
+  existing,
+  attached,
+  finish,
+}: {
+  existing: boolean;
+  attached: string[];
+  finish: (path: string) => void;
+}) {
   const create = useCreateDocument();
   const targets = useLinkTargets();
   const [category, setCategory] = useState("inbox");
   const [name, setName] = useState("");
   const [content, setContent] = useState("");
   const [search, setSearch] = useState("");
-  const [upload, setUpload] = useState(false);
+  const [uploadedFile, setUploadedFile] = useState<string | null>(null);
   const [reading, setReading] = useState(false);
 
   async function load(file?: File) {
@@ -203,7 +271,7 @@ function DocumentForm({ existing, finish }: { existing: boolean; finish: (path: 
       if (raw.includes("\0")) throw new Error();
       setName(file.name);
       setContent(raw);
-      setUpload(true);
+      setUploadedFile(file.name);
     } catch {
       toast.error("Choose a UTF-8 Markdown file");
     } finally {
@@ -211,11 +279,29 @@ function DocumentForm({ existing, finish }: { existing: boolean; finish: (path: 
     }
   }
 
+  const attachedSet = new Set(attached);
+  const needle = search.trim().toLowerCase();
+
+  const existingTargets = (targets.data ?? [])
+    .filter(
+      (item) =>
+        !attachedSet.has(item.id) &&
+        (!needle || `${item.title} ${item.id}`.toLowerCase().includes(needle)),
+    )
+    .toSorted((a, b) => {
+      const aDoc = a.id.startsWith("documents/") ? 0 : 1;
+      const bDoc = b.id.startsWith("documents/") ? 0 : 1;
+
+      return aDoc - bDoc || (b.modified ?? 0) - (a.modified ?? 0) || a.id.localeCompare(b.id);
+    });
+
   return (
-    <div className="grid min-w-0 gap-3" onKeyDown={(event) => event.stopPropagation()}>
+    <div className="grid min-w-0 gap-3">
       <DialogTitle>{existing ? "Attach document" : "Add document"}</DialogTitle>
       <DialogDescription>
-        New files are saved in documents/ even if you cancel the task.
+        {existing
+          ? "Pick an existing file, upload a .md file, or write Markdown. New files are saved in documents/."
+          : "Upload a .md file or write Markdown to save it in documents/."}
       </DialogDescription>
       {existing && (
         <>
@@ -225,21 +311,24 @@ function DocumentForm({ existing, finish }: { existing: boolean; finish: (path: 
             value={search}
             onChange={(event) => setSearch(event.target.value)}
           />
-          <div className="max-h-32 overflow-auto">
-            {targets.data
-              ?.filter((item) =>
-                (item.title + " " + item.id).toLowerCase().includes(search.toLowerCase()),
-              )
-              .map((item) => (
+          <div className="max-h-36 overflow-auto rounded-xl border p-1">
+            {existingTargets.length > 0 ? (
+              existingTargets.map((item) => (
                 <button
                   type="button"
                   key={item.id}
-                  className="block w-full truncate rounded px-2 py-1 text-left text-sm hover:bg-muted"
+                  className="block w-full rounded-lg px-2 py-1.5 text-left text-sm hover:bg-muted"
                   onClick={() => finish(item.id)}
                 >
-                  {item.id}
+                  <span className="block truncate font-medium">{item.title}</span>
+                  <span className="block truncate text-xs text-muted-foreground">{item.id}</span>
                 </button>
-              ))}
+              ))
+            ) : (
+              <p className="px-2 py-1.5 text-xs text-muted-foreground">
+                {targets.isLoading ? "Loading…" : "No matching files."}
+              </p>
+            )}
           </div>
         </>
       )}
@@ -251,15 +340,38 @@ function DocumentForm({ existing, finish }: { existing: boolean; finish: (path: 
           void load(e.dataTransfer.files[0]);
         }}
       >
-        {reading ? "Reading…" : "Drop a .md file here or choose a file"}
+        {reading
+          ? "Reading…"
+          : uploadedFile
+            ? `Loaded ${uploadedFile} — drop or choose another .md file`
+            : "Drop a .md file here or choose a file"}
         <input
           type="file"
           accept=".md"
           className="sr-only"
-          onChange={(e) => void load(e.target.files?.[0])}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            e.target.value = "";
+            void load(file);
+          }}
         />
       </label>
-      <label>
+      {uploadedFile && (
+        <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
+          <span className="truncate">File ready to upload verbatim.</span>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setUploadedFile(null);
+            }}
+          >
+            Edit Markdown
+          </Button>
+        </div>
+      )}
+      <label className="grid gap-1 text-xs font-medium text-muted-foreground">
         Category
         <Input value={category} onChange={(e) => setCategory(e.target.value)} />
       </label>
@@ -269,7 +381,7 @@ function DocumentForm({ existing, finish }: { existing: boolean; finish: (path: 
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
-      {!upload && (
+      {!uploadedFile && (
         <Textarea
           aria-label="Markdown"
           placeholder="Write Markdown…"
@@ -291,16 +403,22 @@ function DocumentForm({ existing, finish }: { existing: boolean; finish: (path: 
           )
         }
       >
-        {upload ? "Upload" : "Create document"}
+        {uploadedFile ? "Upload" : "Create document"}
       </Button>
     </div>
   );
 }
 
+export function documentCategory(path: string): string | null {
+  const parts = path.split("/");
+
+  return parts.length > 2 ? (parts[1] ?? null) : null;
+}
+
 export function documents(nodes: GraphNode[] = []) {
   return nodes
     .filter((node) => node.id.startsWith("documents/"))
-    .toSorted((a, b) => (b.modified ?? 0) - (a.modified ?? 0));
+    .toSorted((a, b) => (b.modified ?? 0) - (a.modified ?? 0) || a.id.localeCompare(b.id));
 }
 
 export function ProjectDocuments({ item }: { item: ItemDetail }) {
@@ -311,14 +429,31 @@ export function ProjectDocuments({ item }: { item: ItemDetail }) {
     .safeParse(item.fields.brain_documents ?? []);
 
   if (!links.success) return null;
-  const paths = links.data.map((link) => link.slice(2, -2));
+
+  const resolvedByRaw = new Map(
+    item.links.flatMap((ref) =>
+      ref.field === "brain_documents" && ref.resolved ? [[ref.raw, ref.resolved] as const] : [],
+    ),
+  );
+
+  const paths = [
+    ...new Set(links.data.map((link) => resolvedByRaw.get(link) ?? link.slice(2, -2))),
+  ];
 
   function update(next: string[]) {
+    const deduplicated = [...new Set(next)];
+
+    if (
+      deduplicated.length === paths.length &&
+      deduplicated.every((path, index) => path === paths[index])
+    )
+      return;
+
     write.mutate({
       path: item.path,
       key: "brain_documents",
       baseHash: item.hash,
-      value: next.map((path) => "[[" + path + "]]"),
+      value: deduplicated.map((path) => "[[" + path + "]]"),
     });
   }
 
@@ -334,13 +469,27 @@ export function ProjectDocuments({ item }: { item: ItemDetail }) {
 
 export function RecentDocuments() {
   const query = useLinkTargets();
+  const state = queryState(query);
+
+  if (state) return state;
+
   const recent = documents(query.data).slice(0, 5);
 
+  if (!recent.length) {
+    return (
+      <WidgetEmpty icon={<FileText className="size-5" />} action={<DocumentPicker />}>
+        No documents yet. Upload or write a Markdown guide.
+      </WidgetEmpty>
+    );
+  }
+
   return (
-    <div>
-      {recent.map((node) => (
-        <DocumentRow key={node.id} path={node.id} title={node.title} />
-      ))}
+    <div className="space-y-2">
+      <div>
+        {recent.map((node) => (
+          <DocumentRow key={node.id} path={node.id} title={node.title} />
+        ))}
+      </div>
       <DocumentPicker />
     </div>
   );

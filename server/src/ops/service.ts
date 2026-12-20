@@ -393,7 +393,13 @@ export function createOpsService(deps: OpsDeps): OpsService {
           if (info && !info.isDirectory()) throw new Refused(422, "Invalid document folder");
         }
 
-        if ((await slugsOnDisk(root)).has(slug))
+        const existingTarget = await lstat(join(root, path)).catch((error) => {
+          if (error.code !== "ENOENT") throw error;
+
+          return null;
+        });
+
+        if (existingTarget || (await slugsOnDisk(root)).has(slug))
           throw new Refused(
             422,
             "This name is in use. Choose another name or attach the existing file.",

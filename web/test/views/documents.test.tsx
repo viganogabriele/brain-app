@@ -61,3 +61,61 @@ it("opens the attached guide from a task and downloads the unchanged Markdown", 
 
   if (blob instanceof Blob) expect(await blob.text()).toBe(source);
 });
+
+it("filters documents by category without treating root files as categories", async () => {
+  vi.stubGlobal("matchMedia", mediaAt(1280));
+  vi.stubGlobal("ResizeObserver", TestResizeObserver);
+  vi.stubGlobal("EventSource", FakeEventSource);
+
+  setup("/documents", async (input) => {
+    if (input === "/api/link-targets")
+      return Response.json([
+        {
+          id: "documents/pc/uptime-kuma.md",
+          slug: "uptime-kuma",
+          title: "Uptime Kuma",
+          collection: null,
+          linkCount: 0,
+          tags: [],
+          modified: 200,
+        },
+        {
+          id: "documents/readme.md",
+          slug: "readme",
+          title: "Root readme",
+          collection: null,
+          linkCount: 0,
+          tags: [],
+          modified: 100,
+        },
+      ]);
+
+    if (input === "/api/tasks")
+      return Response.json([
+        {
+          id: "1",
+          title: "Install monitor",
+          attachments: ["documents/pc/uptime-kuma.md"],
+          done: false,
+          version: 1,
+          createdAt: "2026-10-19",
+          updatedAt: "2026-10-19",
+          sourcePath: null,
+        },
+      ]);
+
+    return fetchFixture(input);
+  });
+
+  expect(await screen.findByText("Uptime Kuma")).toBeTruthy();
+  expect(screen.getByText("Root readme")).toBeTruthy();
+  expect(screen.getByText("Tasks · Install monitor")).toBeTruthy();
+
+  const select = screen.getByRole("combobox", { name: "Category" });
+  const options = Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
+  expect(options).toEqual(["All categories", "pc"]);
+
+  fireEvent.change(select, { target: { value: "pc" } });
+  expect(screen.getByText("Uptime Kuma")).toBeTruthy();
+  expect(screen.queryByText("Root readme")).toBeNull();
+});

@@ -16,7 +16,7 @@ const storedTask = AppTaskSchema.extend({
   attachments: z
     .string()
     .nullable()
-    .transform((value) => (value ? JSON.parse(value) : undefined))
+    .transform((value) => (value ? JSON.parse(value) : []))
     .pipe(AppTaskSchema.shape.attachments),
 });
 
@@ -79,6 +79,7 @@ export function openTaskStore(path: string) {
 
     const task: AppTask = {
       ...input,
+      attachments: [...new Set(input.attachments ?? [])],
       id: randomUUID(),
       done: completed,
       version: 1,
@@ -91,7 +92,7 @@ export function openTaskStore(path: string) {
       "INSERT INTO app_tasks (id,title,notes,due,priority,done,version,createdAt,updatedAt,sourcePath,listId,attachments) VALUES (@id,@title,@notes,@due,@priority,@done,@version,@createdAt,@updatedAt,@sourcePath,@listId,@attachments)",
     ).run({
       ...task,
-      attachments: JSON.stringify(task.attachments ?? []),
+      attachments: JSON.stringify(task.attachments),
       done: Number(task.done),
     });
 
@@ -107,9 +108,13 @@ export function openTaskStore(path: string) {
 
     if (current.version !== patch.version) return "conflict";
 
-    const next = {
+    const next: AppTask = {
       ...current,
       ...patch,
+      attachments:
+        patch.attachments !== undefined
+          ? [...new Set(patch.attachments)]
+          : (current.attachments ?? []),
       version: current.version + 1,
       updatedAt: new Date().toISOString(),
     };
@@ -120,7 +125,7 @@ export function openTaskStore(path: string) {
       )
       .run({
         ...next,
-        attachments: JSON.stringify(next.attachments ?? []),
+        attachments: JSON.stringify(next.attachments),
         done: Number(next.done),
         previous: current.version,
       });

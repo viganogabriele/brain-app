@@ -114,6 +114,11 @@ function BrowsePage() {
         <SectionLabel index="02" data-browse-workspace-label>
           Workspace
         </SectionLabel>
+        <Link to="/documents" data-browse-workspace-link data-browse-documents>
+          <IconBadge icon={FileText} tone="muted" />
+          <span className="flex-1">Documents</span>
+          <ArrowUpRight aria-hidden="true" className="size-4 text-muted-foreground" />
+        </Link>
         {meta.data && (
           <Link to="/notes" data-browse-workspace-link data-browse-notes>
             <IconBadge icon={FileText} tone="muted" />

@@ -23,6 +23,7 @@ import { ScalarSchema } from "./vault.ts";
  *
  * Write (Phase 2 undo, Phase 4 the rest). Success → WriteResult. Errors → ApiError.
  *   POST /api/ops/set-field                SetFieldRequest
+ *   POST /api/ops/create-document          DocumentRequest
  *   POST /api/ops/create-item              CreateItemRequest
  *   POST /api/ops/write-source             WriteSourceRequest
  *   POST /api/ops/undo                     UndoRequest

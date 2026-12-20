@@ -1,6 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
-import { DocumentRow, DocumentPicker, documents } from "../components/documents.tsx";
+import {
+  DocumentRow,
+  DocumentPicker,
+  documentCategory,
+  documents,
+} from "../components/documents.tsx";
 import { useLinkTargets } from "../lib/queries.ts";
 import { useTasks } from "../lib/tasks.ts";
 import { PageHeader } from "../components/ui/page-header.tsx";
@@ -15,10 +20,22 @@ function Documents() {
   const [category, setCategory] = useState("");
   const items = documents(targets.data);
 
+  const categories = [
+    ...new Set(
+      items.flatMap((item) => {
+        const folder = documentCategory(item.id);
+
+        return folder ? [folder] : [];
+      }),
+    ),
+  ].toSorted((a, b) => a.localeCompare(b));
+
+  const activeCategory = categories.includes(category) ? category : "";
+
   const visible = items.filter(
     (item) =>
-      (!category || item.id.split("/")[1] === category) &&
-      (item.title + " " + item.id).toLowerCase().includes(search.toLowerCase()),
+      (!activeCategory || documentCategory(item.id) === activeCategory) &&
+      `${item.title} ${item.id}`.toLowerCase().includes(search.trim().toLowerCase()),
   );
 
   return (
@@ -36,12 +53,14 @@ function Documents() {
         <select
           aria-label="Category"
           className="max-w-1/2 rounded-xl border bg-card px-3 text-sm"
-          value={category}
+          value={activeCategory}
           onChange={(e) => setCategory(e.target.value)}
         >
           <option value="">All categories</option>
-          {[...new Set(items.map((item) => item.id.split("/")[1]))].map((folder) => (
-            <option key={folder}>{folder}</option>
+          {categories.map((folder) => (
+            <option key={folder} value={folder}>
+              {folder}
+            </option>
           ))}
         </select>
       </div>
