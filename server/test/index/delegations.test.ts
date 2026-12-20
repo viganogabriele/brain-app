@@ -350,9 +350,11 @@ private: true
 | amb | design | Poster | self | | planned | | | | | self, [[marta-quiroga]] |
 | short | social | Post | self | | planned | | | |
 `);
+
     const register = DelegationRegisterSchema.parse(
       await (await app.request("/api/delegations")).json(),
     );
+
     expect(register.items).toMatchObject([
       {
         id: "old",

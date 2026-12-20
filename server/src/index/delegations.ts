@@ -461,6 +461,7 @@ function parseFileDelegations(
       // Appending the optional column must not require rewriting historical rows.
       const legacyRow =
         columns.assignedBy === expectedColumns - 1 && cells.length === expectedColumns - 1;
+
       if (!legacyRow && cells.length !== expectedColumns) {
         const candidateId =
           columns.id !== undefined ? normalizeOptional(cells[columns.id] ?? "") : null;
@@ -612,6 +613,7 @@ function parseFileDelegations(
               rowId: id,
             });
           });
+
           if (assignedBy.kind === "person" && !assignedBy.resolved) assignedBy = null;
         }
       }
