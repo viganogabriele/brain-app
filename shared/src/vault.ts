@@ -232,6 +232,7 @@ export const ItemDetailSchema = ItemSummarySchema.extend({
 export type ItemDetail = z.infer<typeof ItemDetailSchema>;
 
 export const GraphNodeSchema = z.object({
+  modified: z.number().optional(),
   /** The item path. */
   id: z.string(),
   slug: z.string(),

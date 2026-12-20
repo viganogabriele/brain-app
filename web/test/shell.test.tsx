@@ -78,6 +78,7 @@ describe("application shell", () => {
       "Graph",
       "Books, 4",
       "Recipes, 3",
+      "Documents",
       "Notes, 6",
     ]);
     expect(links[0]?.getAttribute("aria-current")).toBe("page");
@@ -200,6 +201,7 @@ describe("application shell", () => {
       "Today",
       "Books, 4",
       "Recipes, 3",
+      "Documents",
       "Notes, 6",
       "Graph",
       "Problems, 2",

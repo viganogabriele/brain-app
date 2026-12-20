@@ -11,6 +11,15 @@ import {
   type TaskUpdate,
 } from "@brain/shared";
 
+const storedTask = AppTaskSchema.extend({
+  done: z.union([z.literal(0), z.literal(1)]).transform((value) => value === 1),
+  attachments: z
+    .string()
+    .nullable()
+    .transform((value) => (value ? JSON.parse(value) : []))
+    .pipe(AppTaskSchema.shape.attachments),
+});
+
 export function openTaskStore(path: string) {
   const db = openAppDatabase(path);
 
@@ -61,9 +70,7 @@ export function openTaskStore(path: string) {
       .prepare("SELECT * FROM app_tasks ORDER BY done, due IS NULL, due, createdAt DESC")
       .all()
       .map((row) => {
-        return AppTaskSchema.extend({
-          done: z.union([z.literal(0), z.literal(1)]).transform((value) => value === 1),
-        }).parse(row);
+        return storedTask.parse(row);
       });
   }
 
@@ -72,6 +79,7 @@ export function openTaskStore(path: string) {
 
     const task: AppTask = {
       ...input,
+      attachments: [...new Set(input.attachments ?? [])],
       id: randomUUID(),
       done: completed,
       version: 1,
@@ -81,8 +89,12 @@ export function openTaskStore(path: string) {
     };
 
     db.prepare(
-      "INSERT INTO app_tasks (id,title,notes,due,priority,done,version,createdAt,updatedAt,sourcePath,listId) VALUES (@id,@title,@notes,@due,@priority,@done,@version,@createdAt,@updatedAt,@sourcePath,@listId)",
-    ).run({ ...task, done: Number(task.done) });
+      "INSERT INTO app_tasks (id,title,notes,due,priority,done,version,createdAt,updatedAt,sourcePath,listId,attachments) VALUES (@id,@title,@notes,@due,@priority,@done,@version,@createdAt,@updatedAt,@sourcePath,@listId,@attachments)",
+    ).run({
+      ...task,
+      attachments: JSON.stringify(task.attachments),
+      done: Number(task.done),
+    });
 
     return task;
   }
@@ -90,28 +102,33 @@ export function openTaskStore(path: string) {
   function update(id: string, patch: TaskUpdate): AppTask | "conflict" | null {
     const row = db.prepare("SELECT * FROM app_tasks WHERE id = ?").get(id);
 
-    const current = row
-      ? AppTaskSchema.extend({
-          done: z.union([z.literal(0), z.literal(1)]).transform((value) => value === 1),
-        }).parse(row)
-      : null;
+    const current = row ? storedTask.parse(row) : null;
 
     if (!current) return null;
 
     if (current.version !== patch.version) return "conflict";
 
-    const next = {
+    const next: AppTask = {
       ...current,
       ...patch,
+      attachments:
+        patch.attachments !== undefined
+          ? [...new Set(patch.attachments)]
+          : (current.attachments ?? []),
       version: current.version + 1,
       updatedAt: new Date().toISOString(),
     };
 
     const result = db
       .prepare(
-        "UPDATE app_tasks SET title=@title,notes=@notes,due=@due,priority=@priority,listId=@listId,done=@done,version=@version,updatedAt=@updatedAt WHERE id=@id AND version=@previous",
+        "UPDATE app_tasks SET attachments=@attachments,title=@title,notes=@notes,due=@due,priority=@priority,listId=@listId,done=@done,version=@version,updatedAt=@updatedAt WHERE id=@id AND version=@previous",
       )
-      .run({ ...next, done: Number(next.done), previous: current.version });
+      .run({
+        ...next,
+        attachments: JSON.stringify(next.attachments),
+        done: Number(next.done),
+        previous: current.version,
+      });
 
     return result.changes ? next : "conflict";
   }

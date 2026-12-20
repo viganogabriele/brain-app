@@ -40,6 +40,7 @@ it("persists tasks across restarts in app.db alongside preferences", async () =>
     TaskInputSchema.parse({
       title: "Call the organiser",
       notes: "Ask about access",
+      attachments: ["documents/pc/uptime-kuma.md"],
       due: "2026-11-01",
       priority: "high",
     }),
@@ -49,8 +50,38 @@ it("persists tasks across restarts in app.db alongside preferences", async () =>
   const reopened = openTaskStore(file);
   opened.push(reopened);
   expect(reopened.list()).toEqual([task]);
+  reopened.update(task.id, { version: task.version, done: true, attachments: undefined });
+  expect(reopened.list()[0]?.attachments).toEqual(task.attachments);
+  reopened.update(task.id, {
+    version: task.version + 1,
+    attachments: ["documents/pc/uptime-kuma.md", "documents/pc/uptime-kuma.md"],
+  });
+  expect(reopened.list()[0]?.attachments).toEqual(["documents/pc/uptime-kuma.md"]);
+  reopened.update(task.id, { version: task.version + 2, attachments: [] });
+  expect(reopened.list()[0]?.attachments).toEqual([]);
+  const plain = reopened.create(TaskInputSchema.parse({ title: "No attachments" }));
+  expect(plain.attachments).toEqual([]);
+  expect(reopened.list().find((entry) => entry.id === plain.id)).toEqual(plain);
   expect(preferences.getPreference("existing", z.boolean())).toBe(true);
   preferences.close();
+});
+
+it("rejects absolute, empty-segment, and traversal attachment paths", () => {
+  for (const bad of [
+    "/etc/passwd.md",
+    "../secret.md",
+    "documents/../secret.md",
+    "documents//guide.md",
+    "documents/./guide.md",
+    "documents/pc/guide.txt",
+  ]) {
+    expect(TaskInputSchema.safeParse({ title: "Task", attachments: [bad] }).success).toBe(false);
+  }
+
+  expect(
+    TaskInputSchema.safeParse({ title: "Task", attachments: ["documents/pc/uptime-kuma.md"] })
+      .success,
+  ).toBe(true);
 });
 
 it("imports each legacy item once and keeps native changes after a subsequent import", () => {

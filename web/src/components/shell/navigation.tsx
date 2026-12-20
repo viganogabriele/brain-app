@@ -65,6 +65,7 @@ type NavTarget =
         | "/delegations"
         | "/today"
         | "/graph"
+        | "/documents"
         | "/notes"
         | "/problems"
         | "/customize";
@@ -324,6 +325,11 @@ function CollectionsSection({ meta, loading }: { meta?: Meta; loading: boolean }
       {meta ? (
         <>
           <CollectionLinks meta={meta} />
+          <NavLink
+            target={{ to: "/documents" }}
+            icon={<FileText aria-hidden="true" className="size-4" />}
+            label="Documents"
+          />
           <NotesLink count={meta.notesCount} />
         </>
       ) : (

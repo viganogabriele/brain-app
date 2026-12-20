@@ -217,6 +217,8 @@ export function usePrefetchPage() {
       else if (target.to === "/graph") warm(queryKeys.graph(isPrivate), "graph", GraphSchema);
       else if (target.to === "/notes")
         warm(queryKeys.notes(isPrivate), "notes", ItemSummarySchema.array());
+      else if (target.to === "/documents")
+        warm(queryKeys.linkTargets(isPrivate), "link-targets", GraphSchema.shape.nodes);
       else if (target.to === "/problems")
         warm(queryKeys.problems(isPrivate), "problems", ProblemSchema.array());
       else if (target.to === "/issues")

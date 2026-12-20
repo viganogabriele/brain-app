@@ -45,6 +45,7 @@ import {
 import { TaskCheck } from "./task-check.tsx";
 import { TaskDialog } from "./task-dialog.tsx";
 import { dueText, PRIORITY_LABEL, rescheduleChoices, shortDay } from "./task-format.ts";
+import { Attachments } from "../documents.tsx";
 import { TaskNotes } from "./task-notes.tsx";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -248,6 +249,7 @@ function TaskRow({
             )}
             {task.notes.trim() && <TaskNotes text={task.notes} />}
           </div>
+          <Attachments paths={task.attachments} />
         </div>
         {!pending && (
           <div data-task-row-actions>

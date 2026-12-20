@@ -1,5 +1,6 @@
 import {
   CreateItemRequestSchema,
+  DocumentRequestSchema,
   SetFieldRequestSchema,
   SetFieldsRequestSchema,
   WriteSourceRequestSchema,
@@ -50,6 +51,13 @@ export function registerOpsRoutes(app: Hono, deps: OpsDeps): void {
 
     return request
       ? respond(context, await ops.setFields(request, visibility(context)))
+      : malformed(context);
+  });
+  app.post("/api/ops/create-document", async (context) => {
+    const request = await body(context, DocumentRequestSchema);
+
+    return request
+      ? respond(context, await ops.createDocument(request, visibility(context)))
       : malformed(context);
   });
   app.post("/api/ops/create-item", async (context) => {

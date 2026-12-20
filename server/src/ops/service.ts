@@ -1,5 +1,15 @@
 import { createHash, randomBytes } from "node:crypto";
-import { chmod, mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  chmod,
+  mkdir,
+  readdir,
+  readFile,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import { slugOf } from "@brain/shared";
@@ -8,6 +18,7 @@ import { z } from "zod";
 import type {
   ApiError,
   CreateItemRequest,
+  DocumentRequest,
   ProblemKind,
   SetFieldRequest,
   SetFieldsRequest,
@@ -46,6 +57,7 @@ export type OpsResult =
 export interface OpsService {
   setField(request: SetFieldRequest, visibility: Visibility): Promise<OpsResult>;
   setFields(request: SetFieldsRequest, visibility: Visibility): Promise<OpsResult>;
+  createDocument(request: DocumentRequest, visibility: Visibility): Promise<OpsResult>;
   createItem(request: CreateItemRequest, visibility: Visibility): Promise<OpsResult>;
   writeSource(request: WriteSourceRequest, visibility: Visibility): Promise<OpsResult>;
 }
@@ -352,6 +364,50 @@ export function createOpsService(deps: OpsDeps): OpsService {
         }),
       ),
 
+    createDocument: (request, visibility) =>
+      attempt([], async (transaction) => {
+        const category = slugify(request.category);
+        const slug = slugify(request.name.replace(/\.md$/i, ""));
+
+        if (!category || !slug || slug === "template")
+          throw new Refused(422, "Choose a usable category and file name");
+        const path = `documents/${category}/${slug}.md`;
+        const rules = compileRules(index.model.rules);
+
+        if (!isCandidatePath(path, rules) || rules.isReadonly(path))
+          throw new Refused(403, "This document location is unavailable");
+
+        if (
+          !visibility.includePrivate &&
+          toVaultFile(path, Buffer.from(request.content), 0, rules).isPrivate
+        )
+          throw new Refused(403, "Turn on Show private to create this document");
+
+        for (const part of ["documents", `documents/${category}`]) {
+          const info = await lstat(join(root, part)).catch((error) => {
+            if (error.code !== "ENOENT") throw error;
+
+            return null;
+          });
+
+          if (info && !info.isDirectory()) throw new Refused(422, "Invalid document folder");
+        }
+
+        const existingTarget = await lstat(join(root, path)).catch((error) => {
+          if (error.code !== "ENOENT") throw error;
+
+          return null;
+        });
+
+        if (existingTarget || (await slugsOnDisk(root)).has(slug))
+          throw new Refused(
+            422,
+            "This name is in use. Choose another name or attach the existing file.",
+          );
+        await validate(null, path, request.content);
+
+        return land(transaction, path, request.content, null, "createDocument");
+      }),
     createItem: (request) =>
       attempt([], async (transaction) => {
         const collection = index.model.collections.find((item) => item.name === request.collection);

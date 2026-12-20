@@ -1,3 +1,5 @@
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
 import {
   ApiErrorSchema,
   CreateItemRequestSchema,
@@ -45,6 +47,41 @@ beforeEach(async () => {
 });
 
 afterEach(async () => fixture.cleanup());
+
+it("stores Markdown verbatim and refuses duplicate names", async () => {
+  const input = {
+    name: "Uptime Kuma.md",
+    category: "PC",
+    content: "# Uptime Kuma\r\n\r\n- [ ] Configure\r\n",
+  };
+
+  const response = await post("create-document", input);
+  expect(response.status).toBe(200);
+  const path = "documents/pc/uptime-kuma.md";
+  expect(WriteResultSchema.parse(await response.json()).path).toBe(path);
+  expect((await post("create-document", { ...input, content: "replacement" })).status).toBe(422);
+  expect(fixture.index.file(path)?.content).toBe(input.content);
+});
+
+it("refuses private documents without private mode and existing target directories", async () => {
+  const privateResponse = await post("create-document", {
+    name: "Secret.md",
+    category: "pc",
+    content: "---\nprivate: true\n---\n\nHidden\n",
+  });
+
+  await expectError(privateResponse, 403, "readonly");
+
+  await mkdir(join(fixture.root, "documents/pc/occupied.md"), { recursive: true });
+
+  const dirResponse = await post("create-document", {
+    name: "occupied.md",
+    category: "pc",
+    content: "# Occupied\n",
+  });
+
+  await expectError(dirResponse, 422, "invalid");
+});
 
 const TASK = "tasks/send-meetup-questions.md";
 
