@@ -1,4 +1,5 @@
 import { SyncIndicator } from "../components/shell/sync-status.tsx";
+import { UpdateControl } from "../components/shell/update-control.tsx";
 import { UserMenu } from "../components/shell/user-menu.tsx";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import {
@@ -39,6 +40,7 @@ function BrowsePage() {
         description={meta.data?.vaultName}
         icon={<IconBadge icon={Folder} tone="muted" size="lg" />}
       >
+        {meta.data && <UpdateControl />}
         {meta.data && <SyncIndicator sync={meta.data.sync} />}
         <UserMenu compact />
       </PageHeader>

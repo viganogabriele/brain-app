@@ -26,3 +26,5 @@ export * from "./cockpit-defaults.ts";
 export * from "./task-parse.ts";
 
 export * from "./task-rank.ts";
+
+export * from "./update.ts";

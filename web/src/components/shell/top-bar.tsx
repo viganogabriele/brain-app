@@ -7,6 +7,7 @@ import { Brand } from "./brand.tsx";
 import { Breadcrumb } from "./breadcrumb.tsx";
 import { PrivateSwitch } from "./private-switch.tsx";
 import { SyncIndicator } from "./sync-status.tsx";
+import { UpdateControl } from "./update-control.tsx";
 
 export function TopBar({ meta }: { meta?: Meta }) {
   const search = useSearchDialog();
@@ -52,7 +53,10 @@ export function TopBar({ meta }: { meta?: Meta }) {
           ⌘K
         </span>
       </button>
-      <div className="hidden desk:block">{meta && <SyncIndicator sync={meta.sync} />}</div>
+      <div className="hidden items-center gap-2 desk:flex">
+        {meta && <UpdateControl />}
+        {meta && <SyncIndicator sync={meta.sync} />}
+      </div>
       <PrivateSwitch />
     </header>
   );

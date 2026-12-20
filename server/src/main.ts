@@ -9,6 +9,7 @@ import { openTaskStore } from "./tasks/store.ts";
 import { isLoopbackHost, loadConfig } from "./config.ts";
 import { ensureVaultClone, vaultHasRepository } from "./sync/bootstrap.ts";
 import { createOidcProvider } from "./auth/oidc.ts";
+import { sessionFor } from "./auth/routes.ts";
 import { SessionStore } from "./auth/sessions.ts";
 import { EventHub, publishIndexChanges } from "./events/hub.ts";
 import { readLog } from "./git/log.ts";
@@ -126,7 +127,18 @@ const app = createApp({
     auth.mode === "oidc" && sessions ? { sessions, provider: createOidcProvider(auth) } : undefined,
   register(routes) {
     sharedTasks.owner(routes);
-    registerAppRoutes(routes, { config, index, hub, queue, tasks, isRepository });
+    registerAppRoutes(routes, {
+      config,
+      index,
+      hub,
+      queue,
+      tasks,
+      isRepository,
+      actor:
+        auth.mode === "oidc" && sessions
+          ? (context) => sessionFor(context, sessions)?.user.sub ?? null
+          : undefined,
+    });
   },
 });
 

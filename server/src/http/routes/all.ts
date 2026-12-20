@@ -1,4 +1,4 @@
-import type { Hono } from "hono";
+import type { Context, Hono } from "hono";
 
 import { createCockpitService } from "../../cockpit/service.ts";
 import type { Config } from "../../config.ts";
@@ -9,12 +9,14 @@ import { createIssuesService } from "../../issues/service.ts";
 import { syncTick } from "../../sync/loop.ts";
 import { visibleSyncStatus } from "../../sync/status.ts";
 import type { TaskStore } from "../../tasks/store.ts";
+import { createUpdateService } from "../../update/service.ts";
 import { registerCockpitRoutes } from "./cockpit.ts";
 import { registerGithubRoutes } from "./github.ts";
 import { registerIssueRoutes } from "./issues.ts";
 import { registerOpsRoutes } from "./ops.ts";
 import { registerTaskRoutes } from "./tasks.ts";
 import { registerUndoRoute } from "./undo.ts";
+import { registerUpdateRoutes } from "./update.ts";
 
 export interface AppServices {
   config: Config;
@@ -23,6 +25,7 @@ export interface AppServices {
   queue: GitQueue;
   tasks: TaskStore;
   isRepository: boolean;
+  actor?: (context: Context) => string | null;
 }
 
 /** Every `/api` route beyond the read API, as the server registers them (also used by the auth tests). */
@@ -68,4 +71,17 @@ export function registerAppRoutes(routes: Hono, services: AppServices): void {
       changed: () => hub.publish({ type: "cockpit" }),
     }),
   );
+  const auth = config.auth;
+
+  registerUpdateRoutes(routes, {
+    service: createUpdateService({
+      updater: config.updater,
+      revision: config.revision,
+      canRequest: auth.mode !== "none",
+      now: fixedNow ? () => fixedNow : undefined,
+    }),
+    authMode: auth.mode,
+    trustProxy: config.trustProxy,
+    actor: services.actor ?? (auth.mode === "tailscale" ? () => auth.allowedUser : undefined),
+  });
 }

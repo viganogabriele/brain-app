@@ -37,6 +37,8 @@ import { ScalarSchema } from "./vault.ts";
  *   POST /api/task-lists/:id/remove        → deletion result
  *   GET /api/link-targets                  → GraphNode[] (without edges)
  *   GET /api/github/activity?path=         → GitHub activity (visibility-filtered)
+ *   GET /api/update                        → UpdateStatus (host updater status, owner-only)
+ *   POST /api/update/request               → UpdateRequestResult (202, parameterless, auth-only)
  */
 
 export const PrivateQuerySchema = z.object({ private: z.enum(["0", "1"]).optional() });
@@ -124,6 +126,8 @@ export const ApiErrorCodeSchema = z.enum([
   "bad-request",
   /** 403: readonly file, or a nested value. */
   "readonly",
+  /** 403: action forbidden in the current configuration (e.g. update request without auth). */
+  "forbidden",
   /** 404: unknown path, collection, thread or run (or hidden by privacy). */
   "not-found",
   /** 409: the file changed since `baseHash`; or a revert that conflicts. */
@@ -140,6 +144,8 @@ export const ApiErrorCodeSchema = z.enum([
   "session-expired",
   /** 429: too many requests from one address. */
   "rate-limited",
+  /** 503: opt-in integration unavailable or not configured. */
+  "unavailable",
   "internal",
 ]);
 
