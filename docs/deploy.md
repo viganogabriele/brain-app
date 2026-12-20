@@ -180,6 +180,7 @@ curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' -H 'Accept: text/html' 
   https://brain.example.com/tasks                                                     # 302 …/auth/login?returnTo=%2Ftasks
 curl -s -o /dev/null -w '%{http_code}\n' https://brain.example.com/assets/x.js        # 401
 curl -s -o /dev/null -w '%{http_code}\n' https://brain.example.com/api/health         # 401 (health is loopback-only)
+curl -s -o /dev/null -w '%{http_code}\n' -X POST https://brain.example.com/mcp        # 401 (Bearer token required)
 
 # Forged headers change nothing.
 curl -s -o /dev/null -w '%{http_code}\n' -H 'Tailscale-User-Login: you@example.com' \

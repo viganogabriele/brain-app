@@ -53,6 +53,8 @@ export function Breadcrumb() {
     label = segments.slice(1).join("/");
   } else if (segments[0] === "delegations") {
     label = "Incarichi";
+  } else if (segments[0] === "access") {
+    label = "MCP access";
   }
 
   return (

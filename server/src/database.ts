@@ -59,6 +59,21 @@ const MIGRATIONS: Array<(db: Database.Database) => void> = [
   (db) => {
     db.exec("ALTER TABLE app_tasks ADD COLUMN attachments TEXT");
   },
+  (db) => {
+    // Per-client bearer tokens for the authenticated /mcp endpoint: stored by SHA-256 hash only,
+    // never in plaintext, with explicit opt-in for private vault visibility.
+    db.exec(`CREATE TABLE mcp_tokens (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    prefix TEXT NOT NULL,
+    token_hash TEXT NOT NULL UNIQUE,
+    allow_private INTEGER NOT NULL DEFAULT 0,
+    created_at INTEGER NOT NULL,
+    last_used_at INTEGER,
+    expires_at INTEGER,
+    revoked_at INTEGER
+  );`);
+  },
 ];
 
 function migrate(db: Database.Database): void {

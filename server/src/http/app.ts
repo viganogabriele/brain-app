@@ -34,6 +34,8 @@ export interface AppDeps {
   /** Registers further `/api` routes (operations) before the catch-all. */
   register?: (app: Hono) => void;
   guestRoutes?: (app: Hono) => void;
+  /** Registers the Bearer-token authenticated `/mcp` endpoint before browser session gates. */
+  mcpRoutes?: (app: Hono) => void;
   /** Required with AUTH_MODE=oidc: the session store and the provider client. */
   oidc?: Omit<OidcAuthDeps, "config" | "trustProxy">;
 }
@@ -120,7 +122,7 @@ export function createApp(deps: AppDeps): Hono {
   );
 
   // Vault data and authentication responses must stay out of HTTP caches, including errors.
-  for (const path of ["/api/*", "/auth/*"])
+  for (const path of ["/api/*", "/auth/*", "/mcp"])
     app.use(path, async (c, next) => {
       await next();
       c.header("Cache-Control", "no-store");
@@ -164,8 +166,13 @@ export function createApp(deps: AppDeps): Hono {
 
       const sameSite = site === undefined || ["same-origin", "none"].includes(site);
       const sameOrigin = origin === undefined ? sameSite : origin === expected.origin;
-      // With sign-in, a request that proves nothing about where it came from is refused too.
-      const proven = auth.mode !== "oidc" || origin !== undefined || site === "same-origin";
+      // With sign-in, a request that proves nothing about where it came from is refused too,
+      // except on `/mcp` which never accepts cookies (Bearer token auth only) and is called by
+      // non-browser MCP clients that do not send Origin or Sec-Fetch-Site headers.
+      const isMcpEndpoint = c.req.path === "/mcp";
+
+      const proven =
+        auth.mode !== "oidc" || isMcpEndpoint || origin !== undefined || site === "same-origin";
 
       if (!sameOrigin || !sameSite || !proven)
         return c.json(apiError("bad-request", "Cross-origin request refused"), 403);
@@ -177,6 +184,7 @@ export function createApp(deps: AppDeps): Hono {
   });
 
   deps.guestRoutes?.(app);
+  deps.mcpRoutes?.(app);
 
   if (auth.mode === "tailscale") app.use("*", access(auth.allowedUser));
 

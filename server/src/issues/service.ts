@@ -45,6 +45,8 @@ export interface IssuesDeps {
   now?: () => Date;
   changed?: () => void;
   tasksChanged?: () => void;
+  /** Commit subject prefix for issue writes (`app` for the dashboard, `agent` for MCP clients). */
+  origin?: "app" | "agent";
 }
 
 export type IssuesStatus = 400 | 404 | 409 | 422 | 423 | 500;
@@ -186,6 +188,7 @@ function defaultTaskNotes(issue: Pick<ProjectIssue, "projectSlug" | "description
 
 export function createIssuesService(deps: IssuesDeps) {
   const { root, index, queue, tasks } = deps;
+  const origin = deps.origin ?? "app";
   const nowIso = () => (deps.now?.() ?? new Date()).toISOString();
 
   function resolveProjectReference(rawRef: string | null, folderSlug: string | null) {
@@ -526,7 +529,7 @@ export function createIssuesService(deps: IssuesDeps) {
       await writeAtomic(full, content);
 
       try {
-        await commitPath(path, `app: create issue ${path}`);
+        await commitPath(path, `${origin}: create issue ${path}`);
       } catch (error) {
         await rm(full, { force: true });
 
@@ -604,7 +607,7 @@ export function createIssuesService(deps: IssuesDeps) {
           : "update issue";
 
       try {
-        await commitPath(current.path, `app: ${verb} ${current.path}`);
+        await commitPath(current.path, `${origin}: ${verb} ${current.path}`);
       } catch (error) {
         await writeFile(full, previousBytes);
 
@@ -646,7 +649,7 @@ export function createIssuesService(deps: IssuesDeps) {
       await rm(full, { force: true });
 
       try {
-        await commitPath(current.path, `app: delete issue ${current.path}`);
+        await commitPath(current.path, `${origin}: delete issue ${current.path}`);
       } catch (error) {
         await writeFile(full, previousBytes);
 
@@ -721,7 +724,7 @@ export function createIssuesService(deps: IssuesDeps) {
 
       try {
         await writeAtomic(full, content);
-        await commitPath(current.path, `app: convert issue to task ${current.path}`);
+        await commitPath(current.path, `${origin}: convert issue to task ${current.path}`);
       } catch (error) {
         await writeFile(full, previousBytes).catch(() => {});
         tasks.remove(createdTask.id, createdTask.version);

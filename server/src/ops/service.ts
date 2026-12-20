@@ -46,6 +46,8 @@ export interface OpsDeps {
   root: string;
   index: VaultIndex;
   queue: OpsQueue;
+  /** Commit subject prefix for vault writes (`app` for the dashboard, `agent` for MCP clients). */
+  origin?: "app" | "agent";
 }
 
 export type OpsStatus = 403 | 404 | 409 | 422 | 423 | 500;
@@ -152,6 +154,7 @@ async function slugsOnDisk(root: string, directory = ""): Promise<Set<string>> {
 
 export function createOpsService(deps: OpsDeps): OpsService {
   const { root, index, queue } = deps;
+  const origin = deps.origin ?? "app";
 
   async function attempt(
     paths: string[],
@@ -284,7 +287,7 @@ export function createOpsService(deps: OpsDeps): OpsService {
     let commit: string | null;
 
     try {
-      commit = await transaction.commitPaths([path], `app: ${operation} ${path}`);
+      commit = await transaction.commitPaths([path], `${origin}: ${operation} ${path}`);
     } catch (error) {
       await restore(transaction, path, previous);
 

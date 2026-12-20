@@ -28,3 +28,5 @@ export * from "./task-parse.ts";
 export * from "./task-rank.ts";
 
 export * from "./update.ts";
+
+export * from "./mcp.ts";

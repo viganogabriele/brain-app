@@ -29,6 +29,7 @@ export default defineConfig(({ mode }) => ({
     port: 5173,
     proxy: {
       "/share": { target: apiTarget, changeOrigin: false },
+      "/mcp": { target: apiTarget, changeOrigin: false },
       "/api": { target: apiTarget, changeOrigin: false },
     },
   },
