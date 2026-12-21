@@ -270,13 +270,15 @@ retain their visibility filtering (§5.1); chat endpoints and chat events are ex
 ## 5. Dashboard
 
 ### 5.1 Layout
-- **Desktop**: top bar (logo, breadcrumb, search `⌘K`, sync status), left navigation, main view, and the
+- **Desktop**: left navigation (logo, private toggle, search `⌘K`, new task `C`), main view, and the
   chat as a persistent right pane (resizable, collapsible with `⌘J`, expandable to full width).
 - **Phone (PWA)**: bottom tabs **Chat** (the landing tab) · **Today** · **Browse**. Search and the private
   toggle sit in the header. Item pages open full screen; "Ask about this" switches to Chat with the item
   attached.
-- **Navigation** is built from the index: Today · Graph · one entry per collection (schema `order`, with
-  counts) · Notes · Problems (badge with the count). Bottom: "Show private" toggle, off on every page load.
+- **Navigation** is built from the index: Home · Tasks · Graph · the dashboards · one entry per collection
+  (schema `order`, with counts) · Notes · Settings. Pages that belong together are tabs of one entry: Tasks
+  holds Today, Issues and, when the vault keeps a register, Incarichi; Notes holds Documents; Settings holds
+  Appearance, AI agents and Problems (badge with the count). "Show private" is off on every page load.
 - **Private filtering happens on the server**: with the toggle off, private items, files and lines are not
   sent to the client at all.
 - Dark theme only in v1; colours are CSS variables so a light theme can be added later.

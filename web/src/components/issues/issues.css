@@ -4,43 +4,6 @@
   container-type: inline-size;
 }
 
-[data-issues-intro] {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 12px;
-}
-
-[data-issues-summary] {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 14px;
-  font-variant-numeric: tabular-nums;
-}
-
-[data-issues-summary] > span {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-[data-issues-summary] > [data-tone]::before {
-  content: "";
-  width: 6px;
-  height: 6px;
-  border-radius: 999px;
-  background: currentColor;
-}
-
-[data-issues-summary] > [data-tone="actionable"] {
-  color: var(--primary);
-}
-
-[data-issues-summary] > [data-tone="evaluating"] {
-  color: var(--warning);
-}
-
 [data-issues-section] {
   container-type: inline-size;
 }
@@ -239,30 +202,21 @@
 
 /* ---- Scope bar & filter toolbar ------------------------------------------------------------------ */
 
-[data-issues-scope-bar] {
-  display: inline-flex;
+[data-issues-toolbar] {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px;
-  padding: 4px;
-  max-width: 100%;
-  border-radius: 999px;
-  background: var(--background);
+  gap: 10px;
 }
 
-[data-issues-scope-bar] button {
-  gap: 6px;
-}
-
-[data-issues-scope-count] {
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted-foreground);
+[data-issues-search] {
+  width: min(100%, 280px);
+  margin-left: auto;
 }
 
 [data-issues-filters] {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
   gap: 10px;
   align-items: center;
 }
@@ -566,23 +520,17 @@
 
 /* ---- Responsive ---------------------------------------------------------------------------------- */
 
-@container (width < 760px) {
-  [data-issues-filters] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  [data-issues-filters] > :first-child {
-    grid-column: 1 / -1;
-  }
-}
-
 @container (width < 520px) {
-  [data-issue-row] {
-    flex-wrap: wrap;
+  [data-issues-search] {
+    width: 100%;
+    order: 3;
   }
   [data-issue-actions] {
-    width: 100%;
-    justify-content: flex-end;
-    padding-top: 4px;
+    flex-direction: column-reverse;
+  }
+  [data-issue-quick-add-submit] span,
+  [data-issue-quick-add-kbd] {
+    display: none;
   }
   [data-issue-quick-project] {
     width: 100%;

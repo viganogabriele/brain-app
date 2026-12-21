@@ -1,4 +1,4 @@
-import { assignments } from "./http/assignments.ts";
+import { registerShareRoutes } from "./http/share.ts";
 import { z } from "zod";
 import { Server } from "node:http";
 import { mkdir } from "node:fs/promises";
@@ -115,8 +115,6 @@ if (!store.getPreference("legacyTasksImported", z.boolean())) {
   store.setPreference("legacyTasksImported", z.boolean(), true);
 }
 
-const sharedTasks = assignments(join(config.dataPath, "app.db"));
-
 const appServices = {
   config,
   index,
@@ -133,7 +131,7 @@ const appServices = {
 };
 
 const app = createApp({
-  guestRoutes: (routes) => sharedTasks.publicRoutes(routes),
+  guestRoutes: (routes) => registerShareRoutes(routes, tasks, hub),
   mcpRoutes: (routes) => registerMcpAppEndpoint(routes, appServices),
   config,
   index,
@@ -144,7 +142,6 @@ const app = createApp({
   oidc:
     auth.mode === "oidc" && sessions ? { sessions, provider: createOidcProvider(auth) } : undefined,
   register(routes) {
-    sharedTasks.owner(routes);
     registerAppRoutes(routes, appServices);
   },
 });
@@ -176,7 +173,6 @@ async function close() {
   await watcher.close();
   tasks.close();
   mcpTokens.close();
-  sharedTasks.close();
 
   if (purgeSessions) clearInterval(purgeSessions);
   sessions?.close();

@@ -7,7 +7,7 @@ import {
 } from "@brain/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { z } from "zod";
 
@@ -308,16 +308,18 @@ describe("internal project issues UI", () => {
     ]);
 
     const section = await screen.findByRole("region", { name: "Internal issues" });
-    expect(within(section).getByText("Actionable work")).toBeTruthy();
+    expect(await within(section).findByText("Actionable work")).toBeTruthy();
     expect(within(section).getByText("Ideas to evaluate")).toBeTruthy();
     expect(within(section).getByText("Explore voice notes")).toBeTruthy();
     expect(within(section).getByText("Fix mobile focus ring")).toBeTruthy();
 
-    // Quick-add a bug directly on the project page.
+    // Quick-add a bug directly on the project page: the choices appear with the field in use.
+    expect(within(section).queryByRole("group", { name: "Issue type" })).toBeNull();
+    const input = within(section).getByRole("textbox", { name: "New internal issue title" });
+    fireEvent.focus(input);
     const typeGroup = within(section).getByRole("group", { name: "Issue type" });
     fireEvent.click(within(typeGroup).getByRole("button", { name: "Bug" }));
 
-    const input = within(section).getByRole("textbox", { name: "New internal issue title" });
     fireEvent.change(input, { target: { value: "Prevent duplicate submits" } });
     fireEvent.submit(input.closest("form") ?? input);
 
@@ -348,7 +350,7 @@ describe("internal project issues UI", () => {
   });
 
   it("supports searching and filtering by stage on the global issues page", async () => {
-    createHarness("/issues", [
+    const { router } = createHarness("/issues", [
       makeIssue({
         id: "iss-a",
         projectPath: "work/projects/alpha.md",
@@ -386,11 +388,15 @@ describe("internal project issues UI", () => {
     expect(screen.getByText("Crash on empty config")).toBeTruthy();
     expect(screen.queryByText("Old archived note")).toBeNull();
 
-    // Switch to To evaluate stage.
+    // A link can open one part of the active issues; its tab shows only then.
     const stageGroup = screen.getByRole("group", { name: "Filter issues by stage" });
-    fireEvent.click(within(stageGroup).getByRole("button", { name: /To evaluate/ }));
+    expect(within(stageGroup).queryByRole("button", { name: /To evaluate/ })).toBeNull();
+    await act(async () => {
+      await router.navigate({ to: "/issues", search: { stage: "evaluating" } });
+    });
     await waitFor(() => expect(screen.queryByText("Crash on empty config")).toBeNull());
     expect(screen.getByText("Offline mode idea")).toBeTruthy();
+    expect(within(stageGroup).getByRole("button", { name: /To evaluate/ })).toBeTruthy();
 
     // Switch to Archived stage.
     fireEvent.click(within(stageGroup).getByRole("button", { name: /Archived/ }));

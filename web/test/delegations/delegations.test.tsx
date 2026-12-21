@@ -292,7 +292,11 @@ describe("Incarichi view and person sections", () => {
     expect(document.querySelector('[data-delegation-id="des-poster"]')).toBeNull();
 
     // Combine with Team filter: IT leaves only the row where Marta contributes and self leads.
-    await chooseOption("Filtra per team", "IT");
+    await userEvent.click(
+      within(screen.getByRole("group", { name: "Filtri rapidi per team" })).getByRole("button", {
+        name: /^IT/,
+      }),
+    );
     expect(document.querySelector('[data-delegation-id="it-dns"]')).not.toBeNull();
     expect(document.querySelector('[data-delegation-id="ev-venue"]')).toBeNull();
     expect(document.querySelector('[data-delegation-id="it-dns"]')?.textContent).toContain(

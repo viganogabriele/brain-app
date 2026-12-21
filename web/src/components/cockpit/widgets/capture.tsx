@@ -8,7 +8,16 @@ import {
   type YamlValue,
 } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
-import { ArrowUp, CheckCheck, CornerDownLeft, ExternalLink, Flag, Link2, Type } from "lucide-react";
+import {
+  ArrowUp,
+  CheckCheck,
+  CornerDownLeft,
+  ExternalLink,
+  Flag,
+  Link2,
+  Type,
+  Users,
+} from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -21,9 +30,9 @@ import { Markdown } from "../../markdown/markdown.tsx";
 import { NewItemFormDialog } from "../../edit/new-item-dialog.tsx";
 import { SmartTaskField, TaskChips, useTaskDraft } from "../../tasks/smart-input.tsx";
 import { TaskCheck } from "../../tasks/task-check.tsx";
-import { Attachments } from "../../documents.tsx";
+import { TaskLinks } from "../../tasks/task-links.tsx";
 import { TaskDialog } from "../../tasks/task-dialog.tsx";
-import { dueText } from "../../tasks/task-format.ts";
+import { dueText, shareState } from "../../tasks/task-format.ts";
 import { VaultIcon } from "../vault-icon.tsx";
 import { WidgetEmpty, WidgetLoading, queryState } from "./parts.tsx";
 import { bool, num, record, str, strings, type WidgetProps } from "./types.ts";
@@ -71,7 +80,17 @@ function TaskRow({
         >
           {task.title}
         </button>
-        <Attachments paths={task.attachments} />
+        {(task.share || Boolean(task.attachments?.length)) && (
+          <div data-widget-task-links>
+            {task.share && (
+              <span data-task-share-chip data-tone={shareState(task).tone}>
+                <Users aria-hidden="true" />
+                {task.share.person || "Shared"}
+              </span>
+            )}
+            <TaskLinks paths={task.attachments} />
+          </div>
+        )}
       </div>
       {task.priority === "high" && (
         <Flag aria-label="High priority" className="size-3.5 shrink-0 text-destructive" />
@@ -433,7 +452,7 @@ export function LinksWidget({ options }: WidgetProps) {
   }
 
   return (
-    <ul className="auto-grid-sm gap-2">
+    <ul data-launchpad className="auto-grid-sm gap-2">
       {links.map((link) => {
         const wiki = /^\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]$/.exec(link.url)?.[1]?.trim();
 

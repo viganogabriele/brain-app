@@ -17,7 +17,7 @@ It lets remote coding agents (T3 Code, Claude Code, Codex, and other Streamable 
 ## Creating a Token
 
 1. Sign in to your Brain web dashboard.
-2. Open **MCP access** from the bottom of the left sidebar (or from **Browse** on mobile).
+2. Open **Settings → AI agents** from the bottom of the left sidebar (or from **Browse** on mobile).
 3. Enter a descriptive client name (e.g. `Claude Code — laptop`), choose an optional expiration, and leave **Allow private items** off unless that client needs private vault content.
 4. Click **Create token** and copy the `brain_mcp_...` secret immediately—it is not shown again.
 

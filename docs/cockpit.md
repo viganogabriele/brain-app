@@ -33,14 +33,14 @@ radius: 22 # corner radius of panels, 0 – 36 px
 motion: full # full, subtle, none (the OS "reduce motion" setting is always honoured)
 grain: true # film grain over the background
 spotlight: true # light that follows the pointer across cards
-sidebar: [dashboards, workspace, collections] # order of the sidebar sections
+sidebar: [dashboards, collections] # order of the sidebar sections, below Home, Tasks and Graph
 ---
 
 Anything below the frontmatter is yours: the app keeps it as it is.
 ```
 
 Every key falls back to its default on its own, so a typo never breaks the page. Keys the app does not know
-are kept when it rewrites the file. **Customize** (`⌘,`) edits the same keys with a live preview; `⌘K`
+are kept when it rewrites the file. **Settings → Appearance** (`⌘,`) edits the same keys with a live preview; `⌘K`
 can switch the accent or background directly ("accent rose", "background stars").
 
 ## dashboards/&lt;name&gt;.md
@@ -85,7 +85,7 @@ buttons, settings for every option, duplicate and remove; **Edit Markdown source
 
 | type          | what it shows                                               | options                                                                     |
 | ------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `hero`        | greeting, live clock, day / week / month / year progress    | `greeting`, `name`, `subtitle`, `style: full\|compact`, `clock`, `progress` |
+| `hero`        | greeting, clock, day / week / month / year progress         | `greeting`, `name`, `subtitle`, `style: full\|compact`, `clock`, `progress` |
 | `tasks`       | open tasks with check-off and quick add                     | `show: open\|due\|today`, `list` (a task list name), `limit`                |
 | `agenda`      | dated items ahead, on a timeline                            | `days`, `limit`, `collections`                                              |
 | `stat`        | a count with a 12-month sparkline                           | `collection`, `where`, `field` (date for the trend), `label`                |
@@ -93,7 +93,7 @@ buttons, settings for every option, duplicate and remove; **Edit Markdown source
 | `collection`  | items of a collection                                       | `collection`, `where`, `sort`, `display`, `limit`                           |
 | `stale`       | items past their `stale_after_days`                         | `limit`, `prompt` (`{slug}`, `{title}`, `{age}`)                            |
 | `resurface`   | random notes, the same all day, with Shuffle                | `count`, `collections` (`notes` = outside collections), `excerpt`           |
-| `graph`       | the link graph, with signals travelling along links         | `collections`                                                               |
+| `graph`       | the link graph                                              | `collections`                                                               |
 | `activity`    | vault changes per day as a heatmap, with streaks            | `days`                                                                      |
 | `changes`     | the latest commits to the vault, with Undo                  | `limit`, `origin` (`app`, `agent`, `sync`, `external`)                      |
 | `capture`     | one field that saves a task or a collection item            | `targets` (`task`, collection names, in order), `placeholder`               |
@@ -106,6 +106,7 @@ buttons, settings for every option, duplicate and remove; **Edit Markdown source
 | `habits`      | daily ticks with streaks, kept in the file under `log:`     | `habits`, `days`                                                            |
 | `goals`       | progress bars nudged with + and −, written back to the file | `goals` (`Label \| now \| target \| unit`), `step`                          |
 | `problems`    | vault health                                                | —                                                                           |
+| `pulls`       | your open GitHub pull requests, with **Show private** on    | —                                                                           |
 
 `where:` matches every listed field: a value, a list of accepted values, `true`/`false`, or an empty value
 for "not set". `sort:` is a field name, `-field` for descending, or `title`.

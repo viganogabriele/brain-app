@@ -72,26 +72,18 @@ describe("application shell", () => {
     expect(links.map((link) => link.textContent)).toEqual([
       "Home",
       "Tasks",
-      "Issues",
-      "Incarichi",
-      "Today",
       "Graph",
       "Books, 4",
       "Recipes, 3",
-      "Documents",
       "Notes, 6",
     ]);
     expect(links[0]?.getAttribute("aria-current")).toBe("page");
-    expect(screen.getByRole("link", { name: /Customize/ }).getAttribute("href")).toBe("/customize");
+    expect(screen.getByRole("link", { name: /^Settings/ }).getAttribute("href")).toBe("/customize");
     expect(
       within(nav)
         .getByRole("link", { name: /^Books\W*4$/ })
         .getAttribute("href"),
     ).toBe("/c/books");
-    expect(
-      screen.getByRole("link", { name: /^Problems\W*2$/ }).querySelector('[data-slot="badge"]')
-        ?.textContent,
-    ).toBe(", 2");
   });
 
   it("changes the meta query key and fetch URL when Show private is toggled", async () => {
@@ -193,21 +185,7 @@ describe("application shell", () => {
       within(nav)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual([
-      "Home",
-      "Tasks",
-      "Issues",
-      "Incarichi",
-      "Today",
-      "Books, 4",
-      "Recipes, 3",
-      "Documents",
-      "Notes, 6",
-      "Graph",
-      "Problems, 2",
-      "MCP access",
-      "Customize",
-    ]);
+    ).toEqual(["Books, 4", "Recipes, 3", "Notes, 6", "Graph", "Settings"]);
     expect(screen.queryByRole("navigation", { name: "Main navigation" })).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Chat pane" })).toBeNull();
     const tabs = screen.getByRole("navigation", { name: "Bottom tabs" });
@@ -326,62 +304,50 @@ const detail = (path: string, collection: string | null) =>
 const metaOnly: typeof fetch = async (input) =>
   input === "/api/meta" ? Response.json(metaFixture) : new Response("{}", { status: 500 });
 
-describe("breadcrumb", () => {
-  it("shows Home, the collection label and the cached item title on an item page", async () => {
-    const path = "reading/books/the-quiet-garden.md";
+async function tabsOf(name: string) {
+  const tabs = await screen.findByRole("navigation", { name });
 
-    const { client } = setup(`/items/${path}`, metaOnly, (query) =>
+  return within(tabs)
+    .getAllByRole("link")
+    .map((link) => link.textContent);
+}
+
+describe("tabs of related pages", () => {
+  it("groups what is to be done, and lists Incarichi only for vaults that keep a register", async () => {
+    const { client } = setup("/tasks", metaOnly);
+    expect(await tabsOf("Tasks")).toEqual(["Tasks", "Today", "Issues"]);
+    act(() => {
+      client.setQueryData(queryKeys.delegations(false), {
+        found: true,
+        sources: ["delegations.md"],
+        items: [],
+        warnings: [],
+      });
+    });
+    await waitFor(async () =>
+      expect(await tabsOf("Tasks")).toEqual(["Tasks", "Today", "Issues", "Incarichi"]),
+    );
+  });
+
+  it("keeps the settings together, with the number of problems", async () => {
+    setup("/customize", metaOnly);
+    await waitFor(async () =>
+      expect(await tabsOf("Settings")).toEqual(["Appearance", "AI agents", "Problems, 2"]),
+    );
+    const tabs = screen.getByRole("navigation", { name: "Settings" });
+    expect(
+      within(tabs).getByRole("link", { name: "Appearance" }).getAttribute("aria-current"),
+    ).toBe("page");
+  });
+
+  it("leaves them out of collections and items", async () => {
+    const path = "reading/books/the-quiet-garden.md";
+    setup(`/items/${path}`, metaOnly, (query) =>
       query.setQueryData(queryKeys.item(path), detail(path, "books")),
     );
-
-    const crumbs = await screen.findByRole("navigation", { name: "Breadcrumb" });
-    await waitFor(() =>
-      expect(
-        within(crumbs)
-          .getAllByRole("link")
-          .map((link) => link.textContent),
-      ).toEqual(["Home", "Books"]),
-    );
-    expect(within(crumbs).getByRole("link", { name: "Books" }).getAttribute("href")).toBe(
-      "/c/books",
-    );
-    const title = within(crumbs).getByText("The Quiet Garden");
-    expect(title.getAttribute("aria-current")).toBe("page");
-    expect(title.classList.contains("truncate")).toBe(true);
-    expect(client.getQueryData(queryKeys.item(path))).toBeTruthy();
-  });
-
-  it("shows Notes for collection-less items and the path while the item loads", async () => {
-    const path = "notes/idea.md";
-    setup(`/items/${path}`, async (input) =>
-      input === "/api/meta" ? Response.json(metaFixture) : new Promise<Response>(() => {}),
-    );
-    const loading = await screen.findByRole("navigation", { name: "Breadcrumb" });
-    await waitFor(() => expect(within(loading).getByText(path)).toBeTruthy());
-    expect(within(loading).getAllByRole("link")).toHaveLength(1);
-    cleanup();
-    setup(`/items/${path}`, metaOnly, (query) =>
-      query.setQueryData(queryKeys.item(path), detail(path, null)),
-    );
-    const crumbs = await screen.findByRole("navigation", { name: "Breadcrumb" });
-    await waitFor(() =>
-      expect(within(crumbs).getByRole("link", { name: "Notes" }).getAttribute("href")).toBe(
-        "/notes",
-      ),
-    );
-    expect(within(crumbs).getByText("The Quiet Garden")).toBeTruthy();
-  });
-
-  it("shows Home and the collection label on a collection page", async () => {
-    setup("/c/books", metaOnly);
-    const crumbs = await screen.findByRole("navigation", { name: "Breadcrumb" });
-    await waitFor(() =>
-      expect(within(crumbs).getByText("Books").getAttribute("aria-current")).toBe("page"),
-    );
-    expect(
-      within(crumbs)
-        .getAllByRole("link")
-        .map((link) => link.textContent),
-    ).toEqual(["Home"]);
+    const main = await screen.findByRole("main");
+    const back = await within(main).findByRole("link", { name: "Books" });
+    expect(back.getAttribute("href")).toBe("/c/books");
+    expect(document.querySelector("[data-hub-tabs]")).toBeNull();
   });
 });

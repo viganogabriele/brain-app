@@ -500,6 +500,54 @@ summary {
   background: var(--card);
   overflow-x: auto;
 }
+/* One look for every "show this or that" switch. */
+[data-segmented] {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  overflow-x: auto;
+  border-radius: 999px;
+  background: var(--raised);
+  scrollbar-width: none;
+}
+[data-segmented] > button {
+  display: inline-flex;
+  min-height: 32px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+  padding: 0 13px;
+  border-radius: 999px;
+  color: var(--subtle-foreground);
+  font-size: 13px;
+  font-weight: 500;
+  transition:
+    background 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+[data-segmented] > button:hover {
+  color: var(--foreground);
+}
+[data-segmented] > button[aria-pressed="true"] {
+  background: var(--raised-strong);
+  color: var(--foreground);
+}
+[data-segmented] > button svg {
+  width: 14px;
+  height: 14px;
+}
+[data-segmented] > button span {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+@media (pointer: coarse) {
+  [data-segmented] > button {
+    min-height: 40px;
+  }
+}
 .segmented-control [aria-pressed="true"] {
   background: var(--accent);
   color: var(--foreground);

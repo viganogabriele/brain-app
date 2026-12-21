@@ -494,7 +494,7 @@ export function GraphWidget({ options, meta }: WidgetProps) {
         aria-label={`Graph of ${layout.nodes.length} notes`}
       >
         <g>
-          {layout.edges.map((edge, index) => {
+          {layout.edges.map((edge) => {
             const a = position.get(edge.source);
             const b = position.get(edge.target);
 
@@ -508,10 +508,8 @@ export function GraphWidget({ options, meta }: WidgetProps) {
                 y1={a.y}
                 x2={b.x}
                 y2={b.y}
-                ref={styleVars({ "--d": `${(index * 0.37) % 6}s` })}
                 className="graph-edge"
                 data-lit={lit || undefined}
-                data-signal={index % 5 === 0 || undefined}
               />
             );
           })}

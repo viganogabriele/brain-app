@@ -243,6 +243,8 @@ function sanitizeTask(task: AppTask, index: VaultIndex, visibility: Visibility):
     ...task,
     attachments,
     sourcePath,
+    // Who a task is shared with, and what they answered, is personal.
+    share: null,
   };
 }
 

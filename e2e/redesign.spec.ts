@@ -124,6 +124,8 @@ test("creates, edits and completes an internal task without changing the Markdow
   const title = `Native task ${testInfo.project.name} ${testInfo.repeatEachIndex}.${testInfo.retry}`;
   await page.goto("/tasks");
   await expect(page.getByRole("heading", { name: "Tasks", exact: true })).toBeVisible();
+  // Files another test left behind are committed by the server first.
+  await expect.poll(() => vaultState().status, { timeout: 30_000 }).toBe("");
   const before = vaultState();
   await page.getByRole("button", { name: "New task", exact: true }).first().click();
   let dialog = page.getByRole("dialog", { name: "New task", exact: true });
@@ -141,18 +143,16 @@ test("creates, edits and completes an internal task without changing the Markdow
   await expect(row).toBeVisible();
   await expect(row.getByText("High priority")).toBeVisible();
 
-  // Phones show one actions menu per row instead of the hover buttons.
-  if (testInfo.project.name === "phone") {
-    await row.getByRole("button", { name: `Task actions: ${title}`, exact: true }).click();
-    await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
-  } else await row.getByRole("button", { name: `Edit task: ${title}`, exact: true }).click();
+  // The title opens the task; the row's menu says it in words.
+  await row.getByRole("button", { name: `Task actions: ${title}`, exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   dialog = page.getByRole("dialog", { name: "Edit task", exact: true });
   await dialog.getByRole("textbox", { name: "Task notes" }).fill("Updated context");
   await dialog.getByRole("button", { name: "Save task", exact: true }).click();
   await expect(row.getByText("Updated context")).toBeVisible();
   await row.getByRole("checkbox", { name: `Complete: ${title}`, exact: true }).click();
   await expect(row).toHaveCount(0);
-  await page.getByRole("button", { name: "Completed", exact: true }).click();
+  await page.getByRole("button", { name: /^Done/ }).click();
   await expect(row).toBeVisible();
   const tasks = AppTaskSchema.array().parse(await (await request.get("/api/tasks")).json());
   expect(tasks.find((task) => task.title === title)).toMatchObject({
@@ -263,7 +263,7 @@ test("keeps main views and custom controls within narrow and wide screens", asyn
       ).toHaveCount(0);
     }
 
-    await page.goto("/c/contacts");
+    await page.goto("/items/contacts/marta-quiroga.md");
     await page.getByRole("button", { name: "Edit details: Marta Quiroga", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "Edit details" });
     expect(
@@ -282,8 +282,8 @@ test("organizes tasks in named lists, moves them and preserves tasks when deleti
   await page.getByRole("button", { name: "+ New list", exact: true }).click();
   await page.getByRole("textbox", { name: "List name" }).fill(listName);
   await page.getByRole("button", { name: "Create list", exact: true }).click();
-  const section = page.getByRole("region", { name: "Tasks in selected list" });
-  await expect(section.getByRole("heading", { name: listName, exact: true })).toBeVisible();
+  const section = page.getByRole("region", { name: listName, exact: true });
+  await expect(section).toBeVisible();
   await page.getByRole("button", { name: "New task", exact: true }).first().click();
   const dialog = page.getByRole("dialog", { name: "New task", exact: true });
   await expect(dialog.getByRole("combobox", { name: "Task list" })).toContainText(listName);
@@ -295,13 +295,11 @@ test("organizes tasks in named lists, moves them and preserves tasks when deleti
   await page.getByRole("button", { name: "Rename list", exact: true }).click();
   await page.getByRole("textbox", { name: "List name" }).fill(`${listName} renamed`);
   await page.getByRole("button", { name: "Save list", exact: true }).click();
-  await expect(
-    section.getByRole("heading", { name: `${listName} renamed`, exact: true }),
-  ).toBeVisible();
+  await expect(page.getByRole("region", { name: `${listName} renamed` })).toBeVisible();
   await page.getByRole("button", { name: "Delete list", exact: true }).click();
   await page.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
-  await expect(section.getByRole("heading", { name: "Inbox", exact: true })).toBeVisible();
-  await expect(section.getByText(taskName, { exact: true })).toBeVisible();
+  const inbox = page.getByRole("region", { name: "Inbox", exact: true });
+  await expect(inbox.getByText(taskName, { exact: true })).toBeVisible();
 });
 
 test("opens note folders from the real vault hierarchy and remembers the selected note in the URL", async ({

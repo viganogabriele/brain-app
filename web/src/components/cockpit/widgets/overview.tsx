@@ -125,14 +125,13 @@ function useFacts(): Fact[] | "loading" | null {
     text: open.length === 0 ? "No open tasks" : plural(open.length, "open task"),
     to: "/tasks",
   });
-  facts.push({
-    key: "dates",
-    text:
-      upcoming === 0
-        ? "Nothing dated in the next two weeks"
-        : `${plural(upcoming, "date")} in the next two weeks`,
-    to: "/today",
-  });
+
+  if (upcoming > 0)
+    facts.push({
+      key: "dates",
+      text: `${plural(upcoming, "date")} in the next two weeks`,
+      to: "/today",
+    });
 
   if (problemCount > 0)
     facts.push({
@@ -150,7 +149,7 @@ function plural(count: number, unit: string): string {
 }
 
 function HeroClock() {
-  const now = useNow(1000);
+  const now = useNow(60_000);
 
   const zone = useMemo(
     () => Intl.DateTimeFormat().resolvedOptions().timeZone.replaceAll("_", " "),
@@ -160,13 +159,10 @@ function HeroClock() {
   return (
     <div className="pb-1 max-sm:hidden md:text-right">
       <p className="font-mono text-4xl font-light tabular-nums tracking-tight md:text-5xl">
-        <time dateTime={now.toISOString()}>
+        <time dateTime={now.toISOString().slice(0, 16)}>
           {String(now.getHours()).padStart(2, "0")}
           <span className="clock-colon">:</span>
           {String(now.getMinutes()).padStart(2, "0")}
-          <span className="ml-1 text-lg text-muted-foreground">
-            {String(now.getSeconds()).padStart(2, "0")}
-          </span>
         </time>
       </p>
       <p className="mt-1 text-xs text-muted-foreground">{zone}</p>

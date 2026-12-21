@@ -13,7 +13,7 @@ export function PrivateSwitch() {
       <Button
         variant={isPrivate ? "soft" : "ghost"}
         // While private files are on screen the switch says so in words, not only with its icon.
-        size={isPrivate ? "sm" : "icon"}
+        size={isPrivate ? "xs" : "icon-sm"}
         disabled={pending}
         aria-busy={pending}
         role="switch"

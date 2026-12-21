@@ -21,13 +21,14 @@ import { styleVars } from "../../lib/style-vars.ts";
 import { cn } from "../../lib/utils.ts";
 import { Button } from "../ui/button.tsx";
 import { Input } from "../ui/input.tsx";
+import { PageHeader } from "../ui/page-header.tsx";
 import { Switch } from "../ui/switch.tsx";
 import { SourceDialog } from "./source-dialog.tsx";
 import { Segmented } from "./widget-settings.tsx";
 import { partOfDay } from "./widgets/overview.tsx";
 
 const BACKGROUND_INFO: Record<(typeof BACKGROUNDS)[number], string> = {
-  aurora: "Drifting light",
+  aurora: "Soft light",
   nebula: "Swirl and stars",
   grid: "Horizon grid",
   stars: "Neural starfield",
@@ -150,20 +151,15 @@ export function ThemeStudio() {
 
   return (
     <div className="page-content">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="mb-2 text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-            Customize
-          </p>
-          <h1 className="font-display text-4xl tracking-tight md:text-6xl">
-            Make it <span className="font-serif italic text-gradient">yours.</span>
-          </h1>
-          <p className="mt-3 max-w-xl text-subtle-foreground">
-            Everything here is written to{" "}
-            <code className="font-mono text-foreground">{THEME_PATH}</code> in your vault. Edit the
-            file by hand and the app follows.
-          </p>
-        </div>
+      <PageHeader
+        title="Appearance"
+        description={
+          <>
+            Changes show here at once and are kept in{" "}
+            <code className="font-mono text-foreground">{THEME_PATH}</code> when you save.
+          </>
+        }
+      >
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => setSource(true)}>
             <FileCode2 /> theme.md
@@ -188,7 +184,7 @@ export function ThemeStudio() {
             {dirty ? "Save theme" : "Saved"}
           </Button>
         </div>
-      </header>
+      </PageHeader>
 
       {error !== null && (
         <div

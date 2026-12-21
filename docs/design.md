@@ -64,13 +64,14 @@ properties; stylesheets read them. State goes in `data-*` attributes (`data-edit
 
 ## Atmosphere
 
-- `.ambient` (fixed, behind everything): `aurora` (three drifting accent blobs), `nebula` (a slow conic
+- `.ambient` (fixed, behind everything): `aurora` (three accent blobs), `nebula` (a conic
   swirl, blobs and a starfield), `grid` (a perspective horizon), `stars` (a canvas starfield whose near
   stars link into faint constellations), `mesh` (still gradient), `plain`. `glow` scales its opacity;
-  `grain` adds film grain; a vignette keeps edges dark.
+  `grain` adds film grain; a vignette keeps edges dark. Nothing here moves on its own: a page at rest uses
+  no processor time, so no endless animation and no `backdrop-filter` on surfaces that are always visible.
 - `data-spotlight` on a card lights a radial glow and a 1px gradient border under the pointer (one global
   pointer listener, `useSpotlight`).
-- The brain orb (`brain-orb`) is a turning conic sphere in the three accents.
+- The brain orb (`brain-orb`) is a conic sphere in the three accents.
 
 ## Shared primitives and APIs
 
@@ -159,15 +160,20 @@ Done. Entering edit mode moves nothing on the page.
 
 ## Shell (SPEC §5.1)
 
-Desktop: a 240px glass sidebar inset 12px: the brain orb and vault name, a "Search or jump" pill (⌘K),
-then **Spaces** (one entry per dashboard, `+` creates one from a template), **Workspace** (Tasks with the
-open count, Today, Graph) and **Collections** (from the schema), in the order `sidebar:` in
-theme.md sets. Problems and Customize (⌘,) sit at the bottom. The active entry has an accent-tinted pill
-that slides between entries. The top bar keeps breadcrumbs (rooted at the home dashboard's title), sync
-status and private mode. Search lives in the desktop sidebar.
+Desktop: a 240px sidebar inset 12px: the brain orb with the private switch, a search pill (⌘K) with the **+**
+that creates a task from anywhere (`C`), then Home, Tasks with the open count, and Graph. Below, two groups
+that fold: **Spaces** (one entry per dashboard, `+` creates one from a template) and **Library** (the
+collections and Notes), in the order `sidebar:` in theme.md sets. Sync status, Settings (⌘,) and the account
+sit at the bottom. The active entry has an accent-tinted pill that slides between entries. There is no top
+bar and no breadcrumb: an item's page starts with a link to its collection.
 
-Phone: header with the orb, search and private control; a floating glass dock **Home · Tasks ·
-Browse** with a sliding active pill. Browse lists spaces, workspace pages, collections and Customize.
+Pages that belong together are tabs (`HubTabs`, `shell/hubs.tsx`), not entries of the sidebar: Tasks · Today ·
+Issues · Incarichi, Notes · Documents, Appearance · AI agents · Problems. The active tab is the page's visible
+title; `PageHeader` then keeps its `h1` for screen readers only.
+
+Phone: header with the orb, search and private control; a floating dock **Home · Tasks · Browse · +** with a
+sliding active pill. Browse lists what Home and Tasks do not already hold: spaces, the library, Graph and
+Settings. Collections are one-line rows, not cards.
 
 ## Dashboards (`/`, `/d/<name>`; [`cockpit.md`](cockpit.md))
 

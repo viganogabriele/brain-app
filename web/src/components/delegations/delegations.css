@@ -49,21 +49,6 @@
   container-type: inline-size;
 }
 
-[data-delegations-section-header] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-[data-delegations-section-title] {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 10px;
-}
-
 /* ---- Scope bar, quick team filters & combinable filters ------------------------------------------ */
 
 [data-delegations-toolbar] {
@@ -82,7 +67,7 @@
   padding: 4px;
   max-width: 100%;
   border-radius: 999px;
-  background: var(--background);
+  background: var(--raised);
 }
 
 [data-delegations-scope-bar] button {
@@ -108,14 +93,22 @@
 }
 
 [data-delegations-filters] {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   align-items: center;
 }
 
-[data-delegations-filters][data-view="people"] {
-  grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
+[data-delegations-filters] > * {
+  flex: 1 1 180px;
+}
+
+[data-delegations-filters] > input {
+  flex-basis: 260px;
+}
+
+[data-delegations-filters] > button:not([role="combobox"]) {
+  flex: 0 0 auto;
 }
 
 /* ---- Groups & rows ------------------------------------------------------------------------------- */

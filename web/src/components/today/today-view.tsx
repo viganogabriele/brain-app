@@ -1,14 +1,7 @@
 import "./today.css";
 import type { Collection, Today } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
-import {
-  ArrowUpRight,
-  CalendarDays,
-  CheckCheck,
-  ListChecks,
-  Hourglass,
-  Activity,
-} from "lucide-react";
+import { ArrowUpRight, CheckCheck, Activity } from "lucide-react";
 import { useState } from "react";
 import { collectionDotClass } from "../../lib/collections.ts";
 import { cn } from "../../lib/utils.ts";
@@ -19,11 +12,6 @@ import { MonthCalendar, monthBounds } from "../collection/calendar.tsx";
 import { ReadState } from "../collection/read-state.tsx";
 import { TaskQuickAdd } from "../tasks/quick-add.tsx";
 import { TaskList } from "../tasks/task-list.tsx";
-import { TaskDialog } from "../tasks/task-dialog.tsx";
-import { Card, CardHeader, CardContent, CardFooter } from "../ui/card.tsx";
-import { StatTile } from "../ui/stat-tile.tsx";
-import { SectionLabel } from "../ui/section-label.tsx";
-import { IconBadge } from "../ui/icon-badge.tsx";
 import { Avatar } from "../ui/avatar.tsx";
 import { fieldLabel } from "../collection/presentation.ts";
 import { EmptyState } from "../ui/empty-state.tsx";
@@ -86,220 +74,107 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
     weekday: "long",
     day: "numeric",
     month: "long",
-    year: "numeric",
     timeZone: "UTC",
   }).format(new Date(`${data.today}T12:00:00Z`));
 
-  const date = new Date(`${data.today}T12:00:00Z`);
-
-  const weekday = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(
-    date,
-  );
-
-  const shortDate = new Intl.DateTimeFormat("en-GB", {
-    day: "numeric",
-    month: "long",
-    timeZone: "UTC",
-  }).format(date);
-
   return (
     <div data-today-page className="page-content">
-      <div data-today-intro>
-        <SectionLabel>Today</SectionLabel>
-        <PageHeader
-          title={
-            <>
-              <span className="sr-only">Today</span>
-              <span aria-hidden="true" data-today-date-title>
-                <span className="text-subtle-foreground">{weekday}, </span>
-                <span>{shortDate}</span>
-              </span>
-            </>
-          }
-          description={<span className="sr-only">{dateLabel}</span>}
-        >
-          <TaskDialog />
-        </PageHeader>
-      </div>
-      <div data-today-stats role="region" aria-label="Day at a glance" tabIndex={0}>
-        <StatTile
-          eyebrow="Due now"
-          value={due.length}
-          icon={ListChecks}
-          tone="hero"
-          label={
-            <>
-              <strong>tasks</strong> need your attention
-            </>
-          }
-        />
-        <StatTile
-          eyebrow="Upcoming"
-          value={upcoming.length}
-          icon={CalendarDays}
-          label={
-            <>
-              dates on <strong>your calendar</strong>
-            </>
-          }
-        />
-        <StatTile
-          eyebrow="Getting stale"
-          value={data.stale.length}
-          icon={Hourglass}
-          tone="raised"
-          label={
-            <>
-              {data.stale.length === 1 ? "item" : "items"} <strong>past their check-in</strong>
-            </>
-          }
-        />
-      </div>
+      <PageHeader title="Today" description={<span data-today-date>{dateLabel}</span>} />
+      <QuickAdd />
       <div data-today-overview>
-        <section aria-label="Your focus" className="grid min-w-0">
-          <Card>
-            <CardHeader>
-              <div data-today-card-heading>
-                <div className="space-y-2">
-                  <SectionLabel index="01">Next actions</SectionLabel>
-                  <h2 data-today-section-title>Your focus</h2>
-                </div>
-                <div data-today-focus-switch>
-                  <Button
-                    size="sm"
-                    variant={!showAll ? "secondary" : "ghost"}
-                    aria-pressed={!showAll}
-                    onClick={() => setShowAll(false)}
-                  >
-                    Due now
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant={showAll ? "secondary" : "ghost"}
-                    aria-pressed={showAll}
-                    onClick={() => setShowAll(true)}
-                  >
-                    All open
-                  </Button>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <ReadState
-                pending={tasks.isPending}
-                error={tasks.error}
-                retry={() => void tasks.refetch()}
-              />
-              {visible.length ? (
-                <TaskList tasks={visible.slice(0, 8)} today={data.today} />
-              ) : (
-                !tasks.isPending &&
-                !tasks.isError && (
-                  <EmptyState icon={CheckCheck} title={showAll ? "No open tasks" : "Nothing due"} />
-                )
-              )}
-            </CardContent>
-            <CardFooter>
-              <div className="flex w-full flex-col gap-4">
-                <QuickAdd />
-                {open.length > 0 && (
-                  <div className="flex justify-end">
-                    <Button asChild variant="ghost" size="sm">
-                      <Link to="/tasks">
-                        View all tasks
-                        <ArrowUpRight aria-hidden="true" />
-                      </Link>
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </CardFooter>
-          </Card>
+        <section aria-label="Your focus" className="min-w-0 space-y-4">
+          <div data-today-heading>
+            <h2>{showAll ? "Everything open" : "Due now"}</h2>
+            {open.length > due.length && (
+              <Button size="sm" variant="ghost" onClick={() => setShowAll(!showAll)}>
+                {showAll ? "Only due now" : `Show all ${open.length}`}
+              </Button>
+            )}
+          </div>
+          <ReadState
+            pending={tasks.isPending}
+            error={tasks.error}
+            retry={() => void tasks.refetch()}
+          />
+          {visible.length > 0 && <TaskList tasks={visible} today={data.today} showList />}
+          {visible.length === 0 && tasks.data && (
+            <EmptyState icon={CheckCheck} title="Nothing due. Enjoy your day." />
+          )}
         </section>
-        <section aria-label="Upcoming events" className="grid min-w-0">
-          <Card>
-            <CardHeader>
-              <div data-today-card-heading>
-                <div className="space-y-2">
-                  <SectionLabel index="02">On your calendar</SectionLabel>
-                  <h2 data-today-section-title>Coming up</h2>
-                </div>
-                <IconBadge icon={CalendarDays} tone="muted" />
-              </div>
-            </CardHeader>
-            <CardContent>
-              {days.length ? (
-                <div data-today-timeline>
-                  {days.slice(0, 5).map((day) => (
-                    <div key={day} data-today-timeline-day>
-                      <time dateTime={day} data-today-date-chip aria-hidden="true">
-                        <span>
-                          {new Intl.DateTimeFormat("en-GB", {
-                            month: "short",
-                            timeZone: "UTC",
-                          }).format(new Date(`${day}T12:00:00Z`))}
-                        </span>
-                        <strong>{Number(day.slice(8, 10))}</strong>
-                      </time>
-                      <div className="min-w-0">
-                        <h3 data-today-timeline-label>{formatDay(day, data.today)}</h3>
-                        <ul className="space-y-1">
-                          {upcoming.flatMap((entry) => {
-                            if (entry.day !== day) return [];
+        <section aria-label="Upcoming events" className="min-w-0 space-y-4">
+          <div data-today-heading>
+            <h2>Coming up</h2>
+          </div>
+          {days.length ? (
+            <div data-today-timeline>
+              {days.slice(0, 5).map((day) => (
+                <div key={day} data-today-timeline-day>
+                  <time dateTime={day} data-today-date-chip aria-hidden="true">
+                    <span>
+                      {new Intl.DateTimeFormat("en-GB", {
+                        month: "short",
+                        timeZone: "UTC",
+                      }).format(new Date(`${day}T12:00:00Z`))}
+                    </span>
+                    <strong>{Number(day.slice(8, 10))}</strong>
+                  </time>
+                  <div className="min-w-0">
+                    <h3 data-today-timeline-label>{formatDay(day, data.today)}</h3>
+                    <ul className="space-y-1">
+                      {upcoming.flatMap((entry) => {
+                        if (entry.day !== day) return [];
 
-                            const collection = collections.find(
-                              (candidate) => candidate.name === entry.item.collection,
-                            );
+                        const collection = collections.find(
+                          (candidate) => candidate.name === entry.item.collection,
+                        );
 
-                            return [
-                              <li key={`${entry.item.path}:${entry.field}`}>
-                                <Link
-                                  data-today-event-row
-                                  className="list-row"
-                                  to="/items/$"
-                                  params={{ _splat: entry.item.path }}
-                                >
-                                  <span className="min-w-0 flex-1">
-                                    <span data-today-event-title title={entry.item.title}>
-                                      {entry.item.title}
-                                    </span>
-                                    <span className="mt-2 flex items-center gap-2 text-xs text-subtle-foreground">
-                                      <span
-                                        className={cn(
-                                          "size-1.5 shrink-0 rounded-full",
-                                          collectionDotClass[collection?.color ?? "white"],
-                                        )}
-                                      />
-                                      <span className="truncate">{collection?.label}</span>
-                                    </span>
-                                  </span>
-                                  <ArrowUpRight
-                                    aria-hidden="true"
-                                    className="size-4 shrink-0 text-muted-foreground"
+                        return [
+                          <li key={`${entry.item.path}:${entry.field}`}>
+                            <Link
+                              data-today-event-row
+                              className="list-row"
+                              to="/items/$"
+                              params={{ _splat: entry.item.path }}
+                            >
+                              <span className="min-w-0 flex-1">
+                                <span data-today-event-title title={entry.item.title}>
+                                  {entry.item.title}
+                                </span>
+                                <span className="mt-2 flex items-center gap-2 text-xs text-subtle-foreground">
+                                  <span
+                                    className={cn(
+                                      "size-1.5 shrink-0 rounded-full",
+                                      collectionDotClass[collection?.color ?? "white"],
+                                    )}
                                   />
-                                </Link>
-                              </li>,
-                            ];
-                          })}
-                        </ul>
-                      </div>
-                    </div>
-                  ))}
+                                  <span className="truncate">{collection?.label}</span>
+                                </span>
+                              </span>
+                              <ArrowUpRight
+                                aria-hidden="true"
+                                className="size-4 shrink-0 text-muted-foreground"
+                              />
+                            </Link>
+                          </li>,
+                        ];
+                      })}
+                    </ul>
+                  </div>
                 </div>
-              ) : (
-                <EmptyState icon={CalendarDays} title="No upcoming dates." />
-              )}
-            </CardContent>
-          </Card>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">No dates in the next two weeks.</p>
+          )}
         </section>
       </div>
-      {data.keepInTouch?.length ? (
-        <section aria-label="Keep in touch">
-          <Card>
-            <CardHeader>
-              <h2 data-today-section-title>Keep in touch</h2>
-            </CardHeader>
-            <CardContent>
+      {(data.keepInTouch?.length || data.stale.length > 0) && (
+        <div data-today-secondary>
+          {data.keepInTouch?.length ? (
+            <section aria-label="Keep in touch" className="min-w-0 space-y-4">
+              <div data-today-heading>
+                <h2>Keep in touch</h2>
+              </div>
               <ul className="space-y-2">
                 {data.keepInTouch.map(({ item, ageDays, tier }) => (
                   <li className="list-row" key={item.path + tier}>
@@ -317,115 +192,85 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
                   </li>
                 ))}
               </ul>
-            </CardContent>
-          </Card>
-        </section>
-      ) : null}
-      <div data-today-secondary>
-        <section className="grid min-w-0" aria-label="Getting stale">
-          <Card>
-            <CardHeader>
-              <div data-today-card-heading>
-                <div className="space-y-2">
-                  <SectionLabel index="03">Needs attention</SectionLabel>
-                  <h2 data-today-section-title>Getting stale</h2>
-                </div>
-                <IconBadge icon={Hourglass} tone="muted" />
+            </section>
+          ) : null}
+          {data.stale.length > 0 && (
+            <section aria-label="Getting stale" className="min-w-0 space-y-4">
+              <div data-today-heading>
+                <h2>Getting stale</h2>
               </div>
-            </CardHeader>
-            <CardContent>
-              {data.stale.length ? (
-                <ul className="space-y-2">
-                  {data.stale.slice(0, 5).map((entry) => {
-                    const collection = collections.find(
-                      (candidate) => candidate.name === entry.item.collection,
-                    );
+              <ul className="space-y-2">
+                {data.stale.slice(0, 5).map((entry) => {
+                  const collection = collections.find(
+                    (candidate) => candidate.name === entry.item.collection,
+                  );
 
-                    return (
-                      <li
-                        key={`${entry.item.path}:${entry.field}`}
-                        data-today-stale-row
-                        className="list-row"
-                      >
-                        <Avatar
-                          name={entry.item.title}
-                          tone={
-                            !collection || collection.color === "white"
-                              ? "neutral"
-                              : collection.color
-                          }
-                        />
-                        <div className="min-w-0 flex-1">
-                          <Link
-                            data-today-stale-name
-                            to="/items/$"
-                            params={{ _splat: entry.item.path }}
-                            title={entry.item.title}
-                          >
-                            {entry.item.title}
-                          </Link>
-                          <p className="mt-1 text-xs text-subtle-foreground">
-                            {fieldLabel(entry.field)}{" "}
-                            {relativeAge(entry.date, data.today).toLowerCase()}
-                            {collection && (
-                              <span className="text-muted-foreground"> · {collection.label}</span>
-                            )}
-                          </p>
-                        </div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              ) : (
-                <EmptyState icon={Hourglass} title="Nothing is getting stale." />
-              )}
-            </CardContent>
-          </Card>
-        </section>
-        <section className="grid min-w-0" aria-label="Workspace activity">
-          <Card variant="glass">
-            <CardHeader>
-              <div data-today-card-heading>
-                <div className="space-y-2">
-                  <SectionLabel index="04">Workspace</SectionLabel>
-                  <h2 data-today-section-title>Recent activity</h2>
-                </div>
-                <Link data-today-review-link to="/problems">
-                  {data.problemCount} to review
-                  <ArrowUpRight className="size-3.5" aria-hidden="true" />
-                </Link>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <ul data-today-activity>
-                {data.recent.slice(0, 5).map((commit) => (
-                  <li key={commit.hash} data-today-activity-row>
-                    <OriginBadge origin={commit.origin} />
-                    <div className="min-w-0 flex-1">
-                      <p data-today-activity-title title={commit.subject}>
-                        {commit.subject}
-                      </p>
-                      <time
-                        dateTime={commit.date}
-                        className="mt-1 block text-xs text-subtle-foreground"
-                      >
-                        {relativeAge(commit.date.slice(0, 10), data.today)}
-                      </time>
-                    </div>
-                    {commit.undoable && (
-                      <UndoButton commit={commit.hash} label={`Undo ${commit.subject}`} />
-                    )}
-                  </li>
-                ))}
+                  return (
+                    <li
+                      key={`${entry.item.path}:${entry.field}`}
+                      data-today-stale-row
+                      className="list-row"
+                    >
+                      <Avatar
+                        name={entry.item.title}
+                        tone={
+                          !collection || collection.color === "white" ? "neutral" : collection.color
+                        }
+                      />
+                      <div className="min-w-0 flex-1">
+                        <Link
+                          data-today-stale-name
+                          to="/items/$"
+                          params={{ _splat: entry.item.path }}
+                          title={entry.item.title}
+                        >
+                          {entry.item.title}
+                        </Link>
+                        <p className="mt-1 text-xs text-subtle-foreground">
+                          {fieldLabel(entry.field)}{" "}
+                          {relativeAge(entry.date, data.today).toLowerCase()}
+                          {collection && (
+                            <span className="text-muted-foreground"> · {collection.label}</span>
+                          )}
+                        </p>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
-              {!data.recent.length && <EmptyState icon={Activity} title="No recent changes." />}
-            </CardContent>
-          </Card>
-        </section>
-      </div>
-      <div className="surface-panel p-4">
+            </section>
+          )}
+        </div>
+      )}
+      <div className="surface-panel p-2">
         <Disclosure title="Calendar">
           <TodayCalendar today={data.today} collections={collections} />
+        </Disclosure>
+        <Disclosure title="Recent activity">
+          <div className="p-3">
+            <ul data-today-activity>
+              {data.recent.slice(0, 5).map((commit) => (
+                <li key={commit.hash} data-today-activity-row>
+                  <OriginBadge origin={commit.origin} />
+                  <div className="min-w-0 flex-1">
+                    <p data-today-activity-title title={commit.subject}>
+                      {commit.subject}
+                    </p>
+                    <time
+                      dateTime={commit.date}
+                      className="mt-1 block text-xs text-subtle-foreground"
+                    >
+                      {relativeAge(commit.date.slice(0, 10), data.today)}
+                    </time>
+                  </div>
+                  {commit.undoable && (
+                    <UndoButton commit={commit.hash} label={`Undo ${commit.subject}`} />
+                  )}
+                </li>
+              ))}
+            </ul>
+            {!data.recent.length && <EmptyState icon={Activity} title="No recent changes." />}
+          </div>
         </Disclosure>
       </div>
     </div>

@@ -91,8 +91,7 @@ test("renders Incarichi, combinable filters, person cards, live refresh, malform
     await expect(page.locator('[data-delegation-id="it-dns"]')).toBeVisible();
     await expect(page.locator('[data-delegation-id="des-poster"]')).toHaveCount(0);
 
-    await page.getByRole("combobox", { name: "Filtra per team" }).click();
-    await page.getByRole("option", { name: "IT" }).click();
+    await teamQuickBar.getByRole("button", { name: /^IT/ }).click();
     await expect(page.locator('[data-delegation-id="it-dns"]')).toBeVisible();
     await expect(page.locator('[data-delegation-id="it-dns"]')).toContainText("Tu (self)");
     await expect(page.locator('[data-delegation-id="ev-venue"]')).toHaveCount(0);

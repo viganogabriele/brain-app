@@ -2,7 +2,7 @@ import { Link } from "@tanstack/react-router";
 
 import { cn } from "../../lib/utils.ts";
 
-/** The brain orb: a lit sphere in the theme's accents, slowly turning. */
+/** The brain orb: a lit sphere in the theme's accents, still. */
 export function BrainOrb({ className }: { className?: string }) {
   return (
     <span aria-hidden="true" className={cn("brain-orb", className)}>
@@ -13,18 +13,15 @@ export function BrainOrb({ className }: { className?: string }) {
 }
 
 /** Shared brand anchor for the sidebar and phone header. */
-export function Brand({ className, subtitle }: { className?: string; subtitle?: string }) {
+export function Brand({ className }: { className?: string }) {
   return (
     <Link
       to="/"
       activeOptions={{ exact: true }}
-      className={cn("group flex min-h-11 items-center gap-3", className)}
+      className={cn("group flex min-h-10 items-center gap-2.5", className)}
     >
-      <BrainOrb className="size-9" />
-      <span className="flex min-w-0 flex-col leading-tight">
-        <span className="font-display text-xl font-semibold tracking-tight">brain</span>
-        {subtitle && <span className="truncate text-xs text-muted-foreground">{subtitle}</span>}
-      </span>
+      <BrainOrb className="size-7" />
+      <span className="font-display text-lg font-semibold tracking-tight">brain</span>
     </Link>
   );
 }

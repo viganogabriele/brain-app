@@ -15,6 +15,7 @@ export function TaskQuickAdd({
   placeholder = "Add a task…",
   submitLabel = "Add",
   defaultListId = null,
+  attachments,
   inputRef,
   shortcut,
 }: {
@@ -22,11 +23,13 @@ export function TaskQuickAdd({
   placeholder?: string;
   submitLabel?: string;
   defaultListId?: string | null;
+  /** Pages the new task is linked to. */
+  attachments?: string[];
   inputRef?: Ref<HTMLInputElement>;
   /** A key shown in the field that focuses it. */
   shortcut?: string;
 }) {
-  const draft = useTaskDraft({ listId: defaultListId });
+  const draft = useTaskDraft({ listId: defaultListId, attachments });
   const create = useCreateTask();
   const [focused, setFocused] = useState(false);
 
@@ -79,7 +82,7 @@ export function TaskQuickAdd({
           <CornerDownLeft aria-hidden="true" />
         </button>
       </div>
-      <TaskChips draft={draft} hint={QUICK_ADD_HINT} />
+      <TaskChips draft={draft} hint={focused ? QUICK_ADD_HINT : undefined} />
     </form>
   );
 }

@@ -1,7 +1,4 @@
 import "./tasks.css";
-import { FolderOpen } from "lucide-react";
-import { IconBadge } from "../ui/icon-badge.tsx";
-import { SectionLabel } from "../ui/section-label.tsx";
 import type { TaskList } from "@brain/shared";
 import { useState, type FormEvent } from "react";
 import { useSaveTaskList, useRemoveTaskList } from "../../lib/tasks.ts";
@@ -11,7 +8,6 @@ import { ConfirmAction } from "../ui/confirm-action.tsx";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -65,20 +61,13 @@ export function ListDialog({ list, onSaved }: { list?: TaskList; onSaved: (id: s
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm">
+        <Button variant="ghost" size="sm">
           {list ? "Rename list" : "+ New list"}
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent aria-describedby={undefined}>
         <DialogHeader>
-          <div data-task-dialog-intro>
-            <IconBadge icon={FolderOpen} tone="muted" />
-            <div className="space-y-1">
-              <SectionLabel>A place for your tasks</SectionLabel>
-              <DialogTitle>{list ? "Rename list" : "New list"}</DialogTitle>
-            </div>
-          </div>
-          <DialogDescription>Task list name</DialogDescription>
+          <DialogTitle>{list ? "Rename list" : "New list"}</DialogTitle>
         </DialogHeader>
         {open && (
           <ListForm

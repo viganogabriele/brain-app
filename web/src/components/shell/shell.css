@@ -3,9 +3,6 @@
   gap: 12px;
   padding: 12px;
 }
-.shell-topbar {
-  min-height: 64px;
-}
 .shell-workspace {
   min-height: 0;
 }
@@ -21,13 +18,6 @@
   border-radius: var(--radius);
   box-shadow: var(--surface-shadow);
 }
-.shell-topbar [data-size="icon"] {
-  border: 1px solid var(--border-strong);
-}
-.shell-topbar [data-size="icon"][aria-expanded="true"] {
-  color: var(--primary);
-  background: var(--primary-soft);
-}
 [data-shell-header] {
   padding-top: env(safe-area-inset-top);
 }
@@ -37,13 +27,6 @@
 @media (width < 1024px) and (width >= 768px) and (height >= 512px) {
   .app-sidebar {
     width: 196px;
-  }
-  .shell-topbar {
-    padding-inline: 20px;
-    gap: 10px;
-  }
-  .shell-search {
-    width: 210px;
   }
   .page-content {
     padding: 28px;
@@ -55,13 +38,14 @@
     gap: 0;
   }
   .shell-topbar {
-    min-height: calc(72px + env(safe-area-inset-top));
+    min-height: calc(60px + env(safe-area-inset-top));
     gap: 8px;
   }
   .shell-dock {
     position: relative;
     z-index: 20;
     gap: 4px;
+    align-items: center;
     margin: 8px 16px calc(12px + env(safe-area-inset-bottom));
     padding: 6px;
     border: 1px solid var(--border-strong);
@@ -76,11 +60,7 @@
     stroke-width: 1.5;
   }
   .shell-dock a {
-    min-height: 52px;
-  }
-  .shell-search {
-    border: 1px solid var(--border-strong);
-    background: transparent;
+    min-height: 48px;
   }
   [data-slot="sheet-content"] {
     max-height: calc(100dvh - 16px);
@@ -101,4 +81,79 @@
    below", not as the end of the list. */
 .app-sidebar [data-slot="scroll-area-viewport"] {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+}
+
+/* Pages that belong together, as large quiet tabs: they are the title of the page. */
+[data-hub-tabs] {
+  display: flex;
+  width: 100%;
+  max-width: 90rem;
+  flex-shrink: 0;
+  align-items: baseline;
+  gap: 28px;
+  margin-inline: auto;
+  padding: 26px calc(2.5rem * var(--density)) 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+[data-hub-tabs]::-webkit-scrollbar {
+  display: none;
+}
+[data-hub-tabs] a {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 8px;
+  padding-block: 6px 12px;
+  color: var(--muted-foreground);
+  font-size: 24px;
+  font-weight: 450;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  transition: color 180ms var(--ease-out);
+}
+[data-hub-tabs] a:hover,
+[data-hub-tabs] a[aria-current="page"] {
+  color: var(--foreground);
+}
+[data-hub-tabs] a:focus-visible {
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+[data-hub-active] {
+  position: absolute;
+  inset: auto 0 2px;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent-color), var(--accent-color-2));
+}
+[data-hub-badge] {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in oklab, var(--warning) 14%, transparent);
+  color: var(--warning);
+  font-size: 12px;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+[data-hub-tabs] ~ .shell-content .page-content {
+  padding-top: 20px;
+}
+[data-sidebar-status] {
+  display: flex;
+  flex-wrap: wrap;
+}
+[data-sidebar-status]:empty {
+  display: none;
+}
+@media (width < 768px), (height < 512px) {
+  [data-hub-tabs] {
+    gap: 22px;
+    padding: 8px 16px 0;
+  }
+  [data-hub-tabs] a {
+    padding-block: 8px 12px;
+    font-size: 20px;
+  }
 }

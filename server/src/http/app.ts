@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
+import { compress } from "hono/compress";
 import { bodyLimit } from "hono/body-limit";
 import { NONCE, secureHeaders } from "hono/secure-headers";
 import { Hono, type Context } from "hono";
@@ -193,6 +194,9 @@ export function createApp(deps: AppDeps): Hono {
     registerOidcAuth(app, { ...deps.oidc, config: auth, trustProxy: config.trustProxy });
   }
 
+  // Text shrinks to about a quarter on the way to a phone. Event streams are never compressed.
+  app.use("/api/*", compress());
+  app.use("/assets/*", compress());
   app.use(
     "/api/*",
     bodyLimit({

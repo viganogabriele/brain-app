@@ -1,5 +1,11 @@
 import { MCP_TOKEN_PREFIX, type McpTokenSummary } from "@brain/shared";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -14,11 +20,16 @@ function renderPage(fetcher: typeof fetch) {
     defaultOptions: { queries: { retry: false } },
   });
 
+  const router = createRouter({
+    routeTree: createRootRoute({ component: McpAccessPage }),
+    history: createMemoryHistory({ initialEntries: ["/"] }),
+  });
+
   return render(
     <QueryClientProvider client={client}>
       <PrivateModeProvider>
         <ApiProvider fetch={fetcher}>
-          <McpAccessPage />
+          <RouterProvider router={router} />
         </ApiProvider>
       </PrivateModeProvider>
     </QueryClientProvider>,

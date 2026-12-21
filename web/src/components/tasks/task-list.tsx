@@ -17,18 +17,21 @@ import {
   FolderInput,
   Inbox,
   ListChecks,
+  MessageSquareQuote,
   MoreHorizontal,
   Pencil,
+  Share2,
   Trash2,
+  Users,
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   isPendingTask,
-  nextPriority,
   taskRowKey,
   useTaskActions,
   useTaskLists,
+  useTasks,
 } from "../../lib/tasks.ts";
 import {
   DropdownMenu,
@@ -44,8 +47,9 @@ import {
 } from "../ui/dropdown-menu.tsx";
 import { TaskCheck } from "./task-check.tsx";
 import { TaskDialog } from "./task-dialog.tsx";
-import { dueText, PRIORITY_LABEL, rescheduleChoices, shortDay } from "./task-format.ts";
-import { Attachments } from "../documents.tsx";
+import { dueText, PRIORITY_LABEL, rescheduleChoices, shareState, shortDay } from "./task-format.ts";
+import { ShareDialog } from "./share-dialog.tsx";
+import { TaskLinks } from "./task-links.tsx";
 import { TaskNotes } from "./task-notes.tsx";
 
 const EASE = [0.22, 1, 0.36, 1] as const;
@@ -54,6 +58,22 @@ const EASE = [0.22, 1, 0.36, 1] as const;
 const COMPLETE_DELAY = 480;
 
 type Actions = ReturnType<typeof useTaskActions>;
+
+/** What the list was asked to open for one of its tasks. The list holds the one dialog, not the rows. */
+interface Opened {
+  id: string;
+  /** Null once closed: the task stays known while the dialog animates away. */
+  dialog: "edit" | "share" | null;
+}
+
+interface RowContext {
+  today: string;
+  lists: TaskListEntry[];
+  showList: boolean;
+  /** The page the list is shown on: rows do not repeat a link to it. */
+  page?: string;
+  open: (opened: Opened) => void;
+}
 
 function RescheduleItems({
   task,
@@ -118,21 +138,32 @@ function MoveItems({
   ));
 }
 
-function TaskRow({
-  task,
-  today,
-  lists,
-  showList,
-}: {
-  task: AppTask;
-  today: string;
-  lists: TaskListEntry[];
-  showList: boolean;
-}) {
+function ShareChip({ task, onOpen }: { task: AppTask; onOpen: () => void }) {
+  if (!task.share) return null;
+  const state = shareState(task);
+
+  return (
+    <button
+      type="button"
+      data-task-share-chip
+      data-tone={state.tone}
+      title={state.label}
+      aria-label={`Shared. ${state.label}: ${task.title}`}
+      onClick={onOpen}
+    >
+      <Users aria-hidden="true" />
+      {task.share.person || "Shared"}
+      {state.tone === "active" && " · in progress"}
+      {state.tone === "expired" && " · link expired"}
+    </button>
+  );
+}
+
+function TaskRow({ task, context }: { task: AppTask; context: RowContext }) {
+  const { today, lists, showList, page } = context;
   const actions = useTaskActions();
   const reduce = useReducedMotion();
   const [completing, setCompleting] = useState(false);
-  const [editing, setEditing] = useState(false);
   const timer = useRef<number | null>(null);
   const pending = isPendingTask(task);
   const bucket = taskBucket(task, today);
@@ -178,7 +209,8 @@ function TaskRow({
     );
   }
 
-  const following = nextPriority(task.priority);
+  const edit = () => context.open({ id: task.id, dialog: "edit" });
+  const share = () => context.open({ id: task.id, dialog: "share" });
 
   return (
     <motion.li
@@ -217,7 +249,7 @@ function TaskRow({
             data-task-row-title
             title={task.title}
             disabled={pending}
-            onClick={() => setEditing(true)}
+            onClick={edit}
           >
             {task.title}
           </button>
@@ -247,166 +279,135 @@ function TaskRow({
                 {list.name}
               </span>
             )}
+            <ShareChip task={task} onOpen={share} />
+            <TaskLinks paths={task.attachments} except={page} />
             {task.notes.trim() && <TaskNotes text={task.notes} />}
           </div>
-          <Attachments paths={task.attachments} />
+          {task.share?.note && (
+            <p data-task-guest-note>
+              <MessageSquareQuote aria-hidden="true" />
+              <span>{task.share.note}</span>
+            </p>
+          )}
         </div>
         {!pending && (
           <div data-task-row-actions>
-            <div data-task-row-quick>
-              {!task.done && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      data-task-action
-                      aria-label={`Reschedule: ${task.title}`}
-                      title="Reschedule"
-                    >
-                      <CalendarClock aria-hidden="true" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuLabel>Reschedule</DropdownMenuLabel>
-                    <RescheduleItems
-                      task={task}
-                      today={today}
-                      actions={actions}
-                      onPick={() => setEditing(true)}
-                    />
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-              {!task.done && (
-                <button
-                  type="button"
-                  data-task-action
-                  data-priority={task.priority}
-                  aria-label={`${PRIORITY_LABEL[task.priority]}. Change to ${PRIORITY_LABEL[following].toLowerCase()}: ${task.title}`}
-                  title={`${PRIORITY_LABEL[task.priority]} · click for ${following}`}
-                  onClick={() => actions.setPriority(task, following)}
-                >
-                  <Flag aria-hidden="true" />
-                </button>
-              )}
-              {lists.length > 0 && (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <button
-                      type="button"
-                      data-task-action
-                      aria-label={`Move to list: ${task.title}`}
-                      title="Move to list"
-                    >
-                      <FolderInput aria-hidden="true" />
-                    </button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuLabel>Move to</DropdownMenuLabel>
-                    <MoveItems task={task} lists={lists} actions={actions} />
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              )}
-              <button
-                type="button"
-                data-task-action
-                aria-label={`Edit task: ${task.title}`}
-                title="Edit"
-                onClick={() => setEditing(true)}
-              >
-                <Pencil aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                data-task-action
-                data-tone="danger"
-                aria-label={`Delete task: ${task.title}`}
-                title="Delete"
-                onClick={() => actions.remove(task)}
-              >
-                <Trash2 aria-hidden="true" />
-              </button>
-            </div>
-            <div data-task-row-more>
+            {!task.done && (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <button type="button" data-task-action aria-label={`Task actions: ${task.title}`}>
-                    <MoreHorizontal aria-hidden="true" />
+                  <button
+                    type="button"
+                    data-task-action
+                    data-wide-only
+                    aria-label={`Reschedule: ${task.title}`}
+                    title="Reschedule"
+                  >
+                    <CalendarClock aria-hidden="true" />
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end">
-                  {!task.done && (
-                    <>
-                      <DropdownMenuLabel>Reschedule</DropdownMenuLabel>
-                      <RescheduleItems
-                        task={task}
-                        today={today}
-                        actions={actions}
-                        onPick={() => setEditing(true)}
-                      />
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem onSelect={() => actions.setPriority(task, following)}>
-                        <Flag aria-hidden="true" />
-                        Make{" "}
-                        {following === "normal"
-                          ? "normal priority"
-                          : PRIORITY_LABEL[following].toLowerCase()}
-                      </DropdownMenuItem>
-                    </>
-                  )}
-                  {lists.length > 0 && (
-                    <DropdownMenuSub>
-                      <DropdownMenuSubTrigger>
-                        <FolderInput aria-hidden="true" />
-                        Move to
-                      </DropdownMenuSubTrigger>
-                      <DropdownMenuSubContent>
-                        <MoveItems task={task} lists={lists} actions={actions} />
-                      </DropdownMenuSubContent>
-                    </DropdownMenuSub>
-                  )}
-                  <DropdownMenuItem onSelect={() => setEditing(true)}>
-                    <Pencil aria-hidden="true" />
-                    Edit
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem variant="destructive" onSelect={() => actions.remove(task)}>
-                    <Trash2 aria-hidden="true" />
-                    Delete
-                  </DropdownMenuItem>
+                  <DropdownMenuLabel>Reschedule</DropdownMenuLabel>
+                  <RescheduleItems task={task} today={today} actions={actions} onPick={edit} />
                 </DropdownMenuContent>
               </DropdownMenu>
-            </div>
+            )}
+            <button
+              type="button"
+              data-task-action
+              data-wide-only
+              aria-label={`Share: ${task.title}`}
+              title="Share with a friend"
+              onClick={share}
+            >
+              <Share2 aria-hidden="true" />
+            </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button
+                  type="button"
+                  data-task-action
+                  aria-label={`Task actions: ${task.title}`}
+                  title="More"
+                >
+                  <MoreHorizontal aria-hidden="true" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onSelect={edit}>
+                  <Pencil aria-hidden="true" />
+                  Edit
+                </DropdownMenuItem>
+                <DropdownMenuItem onSelect={share}>
+                  <Share2 aria-hidden="true" />
+                  Share with a friend
+                </DropdownMenuItem>
+                {!task.done && (
+                  <>
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger>
+                        <CalendarClock aria-hidden="true" />
+                        Reschedule
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent>
+                        <RescheduleItems
+                          task={task}
+                          today={today}
+                          actions={actions}
+                          onPick={edit}
+                        />
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                    <DropdownMenuSub>
+                      <DropdownMenuSubTrigger>
+                        <Flag aria-hidden="true" />
+                        Priority
+                      </DropdownMenuSubTrigger>
+                      <DropdownMenuSubContent>
+                        {(["high", "normal", "low"] as const).map((priority) => (
+                          <DropdownMenuItem
+                            key={priority}
+                            disabled={task.priority === priority}
+                            onSelect={() => actions.setPriority(task, priority)}
+                          >
+                            <Flag aria-hidden="true" />
+                            {PRIORITY_LABEL[priority]}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuSubContent>
+                    </DropdownMenuSub>
+                  </>
+                )}
+                {lists.length > 0 && (
+                  <DropdownMenuSub>
+                    <DropdownMenuSubTrigger>
+                      <FolderInput aria-hidden="true" />
+                      Move to
+                    </DropdownMenuSubTrigger>
+                    <DropdownMenuSubContent>
+                      <MoveItems task={task} lists={lists} actions={actions} />
+                    </DropdownMenuSubContent>
+                  </DropdownMenuSub>
+                )}
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onSelect={() => actions.remove(task)}>
+                  <Trash2 aria-hidden="true" />
+                  Delete
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         )}
       </div>
-      <TaskDialog task={task} open={editing} onOpenChange={setEditing} trigger={false} />
     </motion.li>
   );
 }
 
-function Rows({
-  tasks,
-  today,
-  lists,
-  showList,
-}: {
-  tasks: AppTask[];
-  today: string;
-  lists: TaskListEntry[];
-  showList: boolean;
-}) {
+function Rows({ tasks, context }: { tasks: AppTask[]; context: RowContext }) {
   return (
     <ul data-task-rows>
       <AnimatePresence initial={false}>
         {tasks.map((task) => (
-          <TaskRow
-            key={taskRowKey(task)}
-            task={task}
-            today={today}
-            lists={lists}
-            showList={showList}
-          />
+          <TaskRow key={taskRowKey(task)} task={task} context={context} />
         ))}
       </AnimatePresence>
     </ul>
@@ -418,15 +419,11 @@ const COMPLETED_STEP = 5;
 
 function CompletedGroup({
   tasks,
-  today,
-  lists,
-  showList,
+  context,
   collapsible,
 }: {
   tasks: AppTask[];
-  today: string;
-  lists: TaskListEntry[];
-  showList: boolean;
+  context: RowContext;
   collapsible: boolean;
 }) {
   const [open, setOpen] = useState(!collapsible);
@@ -455,7 +452,7 @@ function CompletedGroup({
       )}
       {open && (
         <>
-          <Rows tasks={visible} today={today} lists={lists} showList={showList} />
+          <Rows tasks={visible} context={context} />
           {tasks.length > shown && (
             <button
               type="button"
@@ -471,12 +468,32 @@ function CompletedGroup({
   );
 }
 
+/** Reads the task from every task, so it stays open when an edit moves the task out of this list. */
+function RowDialogs({ opened, close }: { opened: Opened | null; close: () => void }) {
+  const task = useTasks().data?.find((entry) => entry.id === opened?.id);
+
+  if (!task) return null;
+
+  return (
+    <Fragment key={task.id}>
+      <TaskDialog
+        task={task}
+        open={opened?.dialog === "edit"}
+        onOpenChange={(open) => !open && close()}
+        trigger={false}
+      />
+      <ShareDialog task={task} open={opened?.dialog === "share"} onClose={close} />
+    </Fragment>
+  );
+}
+
 export function TaskList({
   tasks,
   today,
   grouped = false,
   showList = false,
   collapseCompleted = false,
+  page,
 }: {
   tasks: AppTask[];
   today: string;
@@ -485,16 +502,25 @@ export function TaskList({
   showList?: boolean;
   /** Fold the Completed group behind its heading. */
   collapseCompleted?: boolean;
+  /** The page this list belongs to; its rows then leave out the link back to it. */
+  page?: string;
 }) {
   const lists = useTaskLists().data ?? [];
   const actions = useTaskActions();
   const reduce = useReducedMotion();
   const ranked = rankTasks(tasks, today);
+  const [opened, setOpened] = useState<Opened | null>(null);
+  const context: RowContext = { today, lists, showList, page, open: setOpened };
+
+  const dialogs = (
+    <RowDialogs opened={opened} close={() => setOpened(opened && { ...opened, dialog: null })} />
+  );
 
   if (!grouped)
     return (
       <div data-task-list>
-        <Rows tasks={ranked} today={today} lists={lists} showList={showList} />
+        <Rows tasks={ranked} context={context} />
+        {dialogs}
       </div>
     );
 
@@ -526,13 +552,7 @@ export function TaskList({
               aria-label={bucket.label}
             >
               {bucket.id === "done" ? (
-                <CompletedGroup
-                  tasks={entries}
-                  today={today}
-                  lists={lists}
-                  showList={showList}
-                  collapsible={collapseCompleted}
-                />
+                <CompletedGroup tasks={entries} context={context} collapsible={collapseCompleted} />
               ) : (
                 <>
                   <div data-task-group-heading>
@@ -548,13 +568,14 @@ export function TaskList({
                       </button>
                     )}
                   </div>
-                  <Rows tasks={entries} today={today} lists={lists} showList={showList} />
+                  <Rows tasks={entries} context={context} />
                 </>
               )}
             </motion.section>
           );
         })}
       </AnimatePresence>
+      {dialogs}
     </div>
   );
 }

@@ -44,7 +44,7 @@ function useNow(intervalMs: number): number {
 }
 
 /**
- * The vault's sync with its git remote: a quiet word in the top bar, and on click the last pull and push,
+ * The vault's sync with its git remote: a quiet word in the sidebar, and on click the last pull and push,
  * the commits waiting to be pushed, the reason of a failure and Retry. Hidden when there is no remote.
  */
 export function SyncIndicator({ sync }: { sync: SyncStatus }) {
@@ -72,7 +72,7 @@ export function SyncIndicator({ sync }: { sync: SyncStatus }) {
         <button
           type="button"
           data-sync-state={sync.state}
-          className="flex min-h-10 items-center gap-2 whitespace-nowrap rounded-full bg-card px-3 text-xs text-subtle-foreground transition-colors hover:text-foreground"
+          className="flex min-h-8 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-xs text-subtle-foreground transition-colors hover:text-foreground"
         >
           <span
             aria-hidden="true"
@@ -86,7 +86,7 @@ export function SyncIndicator({ sync }: { sync: SyncStatus }) {
               : `${words.idle} ${sinceLabel(sync.lastPullAt, now)}`}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end">
+      <PopoverContent align="start">
         <div role="status" className="flex w-72 flex-col gap-3 text-sm">
           <p className="font-medium">{words[sync.state]}</p>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">

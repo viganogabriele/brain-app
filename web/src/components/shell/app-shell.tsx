@@ -14,6 +14,8 @@ import { LoadError, PageSkeleton, layoutFor } from "./page-state.tsx";
 import { BottomTabs, LeftNav } from "./navigation.tsx";
 import { ConflictBanner } from "./sync-status.tsx";
 import { Shortcuts } from "./shortcuts.tsx";
+import { HubTabs } from "./hubs.tsx";
+import { NewTaskProvider } from "./new-task.tsx";
 import { TopBar } from "./top-bar.tsx";
 
 export function MetaState({ children }: { children: ReactNode }) {
@@ -78,28 +80,36 @@ export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSou
   }, [search, navigate]);
 
   return (
-    <div className="shell-layout flex h-dvh overflow-hidden">
-      <a href="#main" className="skip-link">
-        Skip to content
-      </a>
-      <Ambient />
-      {desktop && <LeftNav meta={meta.data} loading={meta.isPending} />}
-      <div className="shell-workspace flex min-w-0 flex-1 flex-col">
-        <TopBar meta={meta.data} />
-        {meta.data && <ConflictBanner sync={meta.data.sync} />}
-        <div className="shell-content min-h-0 min-w-0 flex-1">
-          <MetaState>
-            <main key={pathname} id="main" tabIndex={-1} className="app-main h-full overflow-auto">
-              <div className="route-enter">
-                <Outlet />
-              </div>
-            </main>
-          </MetaState>
+    <NewTaskProvider>
+      <div className="shell-layout flex h-dvh overflow-hidden">
+        <a href="#main" className="skip-link">
+          Skip to content
+        </a>
+        <Ambient />
+        {desktop && <LeftNav meta={meta.data} loading={meta.isPending} />}
+        <div className="shell-workspace flex min-w-0 flex-1 flex-col">
+          {!desktop && <TopBar />}
+          {meta.data && <ConflictBanner sync={meta.data.sync} />}
+          <HubTabs />
+          <div className="shell-content min-h-0 min-w-0 flex-1">
+            <MetaState>
+              <main
+                key={pathname}
+                id="main"
+                tabIndex={-1}
+                className="app-main h-full overflow-auto"
+              >
+                <div className="route-enter">
+                  <Outlet />
+                </div>
+              </main>
+            </MetaState>
+          </div>
+          {!desktop && <BottomTabs />}
         </div>
-        <BottomTabs />
+        <SearchDialog />
+        <Shortcuts />
       </div>
-      <SearchDialog />
-      <Shortcuts />
-    </div>
+    </NewTaskProvider>
   );
 }

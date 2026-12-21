@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 
 import { useDashboards } from "../../lib/cockpit.tsx";
+import { useNewTask } from "./new-task.tsx";
 import {
   Dialog,
   DialogContent,
@@ -14,8 +15,9 @@ const GROUPS: Array<{ title: string; keys: Array<[string, string]> }> = [
   {
     title: "Anywhere",
     keys: [
-      ["⌘ K", "Search, jump, switch accent or background, add a task"],
-      ["⌘ ,", "Customize"],
+      ["c", "New task, linked to the page you are on"],
+      ["⌘ K", "Search, jump, switch accent or background"],
+      ["⌘ ,", "Settings"],
       ["?", "These shortcuts"],
     ],
   },
@@ -29,8 +31,8 @@ const GROUPS: Array<{ title: string; keys: Array<[string, string]> }> = [
       ["g d", "Today"],
       ["g g", "Graph"],
       ["g n", "Notes"],
-      ["g c", "Customize"],
-      ["1 – 9", "Spaces, in sidebar order"],
+      ["g c", "Settings"],
+      ["1 – 9", "Home and spaces, in sidebar order"],
     ],
   },
   {
@@ -73,6 +75,7 @@ export function Shortcuts() {
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
   const { dashboards } = useDashboards();
+  const newTask = useNewTask();
   const pending = useRef<number | null>(null);
   const chord = useRef(false);
 
@@ -122,6 +125,13 @@ export function Shortcuts() {
         return;
       }
 
+      if (event.key === "c") {
+        event.preventDefault();
+        newTask();
+
+        return;
+      }
+
       const index = Number(event.key) - 1;
       const dashboard = /^[1-9]$/.test(event.key) ? dashboards[index] : undefined;
 
@@ -141,7 +151,7 @@ export function Shortcuts() {
 
       if (pending.current !== null) window.clearTimeout(pending.current);
     };
-  }, [dashboards, navigate]);
+  }, [dashboards, navigate, newTask]);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>

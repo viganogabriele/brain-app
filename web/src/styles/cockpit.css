@@ -557,16 +557,7 @@
 
 /* ---- hero --------------------------------------------------------------------------------------- */
 @utility clock-colon {
-  animation: blink 2s steps(1) infinite;
-
-  :root[data-motion="none"] & {
-    animation: none;
-  }
-}
-@keyframes blink {
-  50% {
-    opacity: 0.25;
-  }
+  opacity: 0.45;
 }
 @utility ring-arc {
   transition: stroke-dashoffset 900ms var(--ease-out);
@@ -750,14 +741,6 @@
   stroke-width: 1.2;
   transition: stroke 200ms ease-out;
 
-  &[data-signal] {
-    stroke: color-mix(in oklab, var(--accent-color) 70%, transparent);
-    stroke-dasharray: 6 240;
-    stroke-width: 1.6;
-    stroke-linecap: round;
-    animation: signal 4.5s linear infinite;
-    animation-delay: var(--d, 0s);
-  }
   &[data-lit] {
     stroke: var(--accent-color);
     stroke-width: 1.6;
@@ -765,14 +748,6 @@
   }
   :root[data-motion="none"] & {
     animation: none;
-  }
-}
-@keyframes signal {
-  from {
-    stroke-dashoffset: 246;
-  }
-  to {
-    stroke-dashoffset: 0;
   }
 }
 @utility graph-node {
@@ -1070,4 +1045,9 @@
 }
 .dash-grid[data-editing] {
   padding-bottom: 72px;
+}
+
+/* A short list of links keeps its own height instead of stretching to its neighbour's. */
+[data-size]:has([data-launchpad]) {
+  align-self: start;
 }
