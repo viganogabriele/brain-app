@@ -31,6 +31,7 @@ import { openMcpTokenStore, type McpTokenStore } from "../../src/mcp/tokens.ts";
 import type { JsonObject, JsonValue } from "../../src/mcp/tools.ts";
 import { createIssuesService } from "../../src/issues/service.ts";
 import { createOpsService } from "../../src/ops/service.ts";
+import { openStudyStore, type StudyStore } from "../../src/study/store.ts";
 import { openTaskStore, type TaskStore } from "../../src/tasks/store.ts";
 import { copyExampleVault } from "../helpers/example-vault.ts";
 
@@ -61,6 +62,7 @@ interface TestHarness {
   dataDir: string;
   index: VaultIndex;
   tasks: TaskStore;
+  study: StudyStore;
   tokens: McpTokenStore;
   hub: EventHub;
   events: McpSecurityEvent[];
@@ -102,6 +104,7 @@ async function createLocalHarness(options?: {
   const hub = new EventHub();
   const queue = new GitQueue({ root: vault.root, author: null, remote: null });
   const tasks = openTaskStore(dbPath);
+  const study = openStudyStore(dbPath, { timezone: "UTC", now: () => new Date(clock.now) });
   const tokens = openMcpTokenStore(dbPath, { now: () => clock.now });
   const events: McpSecurityEvent[] = [];
 
@@ -111,6 +114,7 @@ async function createLocalHarness(options?: {
     hub,
     queue,
     tasks,
+    study,
     mcpTokens: tokens,
     mcpLog: (event: McpSecurityEvent) => events.push(event),
     isRepository: true,
@@ -134,6 +138,7 @@ async function createLocalHarness(options?: {
           tools: {
             index,
             tasks,
+            study,
             hub,
             ops: createOpsService({ root: vault.root, index, queue, origin: "agent" }),
             issues: createIssuesService({
@@ -159,6 +164,7 @@ async function createLocalHarness(options?: {
   const close = async () => {
     tokens.close();
     tasks.close();
+    study.close();
     index.close();
     await vault.cleanup();
     await rm(dataDir, { recursive: true, force: true });
@@ -166,7 +172,19 @@ async function createLocalHarness(options?: {
 
   cleanups.push(close);
 
-  return { app, vaultRoot: vault.root, dataDir, index, tasks, tokens, hub, events, clock, close };
+  return {
+    app,
+    vaultRoot: vault.root,
+    dataDir,
+    index,
+    tasks,
+    study,
+    tokens,
+    hub,
+    events,
+    clock,
+    close,
+  };
 }
 
 /** A client without private access can only add documents to a category where it sees one. */
@@ -515,11 +533,13 @@ describe("MCP Streamable HTTP protocol and security", () => {
     const hub = new EventHub();
     const queue = new GitQueue({ root: vault.root, author: null, remote: null });
     const tasks = openTaskStore(dbPath);
+    const study = openStudyStore(dbPath, { timezone: "UTC" });
     const tokens = openMcpTokenStore(dbPath);
 
     cleanups.push(async () => {
       tokens.close();
       tasks.close();
+      study.close();
       sessions.close();
       index.close();
       await vault.cleanup();
@@ -532,6 +552,7 @@ describe("MCP Streamable HTTP protocol and security", () => {
       hub,
       queue,
       tasks,
+      study,
       mcpTokens: tokens,
       isRepository: true,
     };
@@ -669,17 +690,28 @@ describe("MCP Streamable HTTP protocol and security", () => {
     const hub = new EventHub();
     const queue = new GitQueue({ root: vault.root, author: null, remote: null });
     const tasks = openTaskStore(dbPath);
+    const study = openStudyStore(dbPath, { timezone: "UTC" });
     const tokens = openMcpTokenStore(dbPath);
 
     cleanups.push(async () => {
       tokens.close();
       tasks.close();
+      study.close();
       index.close();
       await vault.cleanup();
       await rm(dataDir, { recursive: true, force: true });
     });
 
-    const services = { config, index, hub, queue, tasks, mcpTokens: tokens, isRepository: true };
+    const services = {
+      config,
+      index,
+      hub,
+      queue,
+      tasks,
+      study,
+      mcpTokens: tokens,
+      isRepository: true,
+    };
 
     const app = createApp({
       config,
@@ -832,6 +864,110 @@ describe("MCP tools end-to-end", () => {
 
     expect(deleted.isError).toBe(false);
     expect(seenEvents.filter((event) => event.type === "tasks").length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("tracks study subjects, sessions and goals, changing only what is passed", async () => {
+    const h = await createLocalHarness();
+    const { token } = h.tokens.create({ name: "Study agent", allowPrivate: false });
+    const seenEvents: ServerEvent[] = [];
+    const unsubscribe = h.hub.subscribe((event) => seenEvents.push(event));
+    cleanups.push(async () => unsubscribe());
+    const call = (name: string, args?: JsonObject) => callTool(h.app, token, name, args);
+
+    const created = await call("manage_study_subject", {
+      action: "create",
+      name: "Botany",
+      cfu: 6,
+      weeklyMinutes: 300,
+      exams: ["2027-02-10", "2027-01-20"],
+    });
+
+    const subject = z.object({ subject: z.object({ id: z.string() }) }).parse(created.data).subject;
+
+    const renamed = await call("manage_study_subject", {
+      action: "update",
+      id: subject.id,
+      name: "Plant biology",
+    });
+
+    expect(renamed.data).toEqual({
+      subject: {
+        id: subject.id,
+        name: "Plant biology",
+        color: "blue",
+        cfu: 6,
+        weeklyMinutes: 300,
+        exams: ["2027-01-20", "2027-02-10"],
+        archived: false,
+      },
+    });
+
+    // The day defaults to today; an update keeps the note and the subject.
+    const recorded = await call("manage_study_session", {
+      action: "create",
+      subjectId: subject.id,
+      minutes: 45,
+      note: "Chapter 2",
+    });
+
+    const session = z
+      .object({ session: z.object({ id: z.string() }) })
+      .parse(recorded.data).session;
+
+    await call("manage_study_session", { action: "create", day: "2026-12-01", minutes: 30 });
+
+    const longer = await call("manage_study_session", {
+      action: "update",
+      id: session.id,
+      minutes: 60,
+    });
+
+    expect(longer.data).toMatchObject({
+      session: { subjectId: subject.id, day: "2026-12-20", minutes: 60, note: "Chapter 2" },
+    });
+
+    const goals = await call("set_study_goals", { dailyMinutes: 90 });
+    expect(goals.data).toEqual({ goals: { dailyMinutes: 90, weeklyMinutes: 1200 } });
+
+    expect((await call("get_study", { limit: 1 })).data).toMatchObject({
+      today: "2026-12-20",
+      timer: null,
+      goals: { dailyMinutes: 90 },
+      sessions: [{ id: session.id }],
+      total: 2,
+      totalMinutes: 90,
+    });
+    expect((await call("get_study", { to: "2026-12-19" })).data).toMatchObject({
+      total: 1,
+      totalMinutes: 30,
+    });
+    expect(seenEvents.filter((event) => event.type === "study")).toHaveLength(6);
+
+    // A mistake is an error and never a silent change.
+    const failures: Array<[string, JsonObject, string]> = [
+      ["manage_study_session", { action: "create", minutes: 5, subjectId: "gone" }, "not-found"],
+      ["manage_study_session", { action: "create" }, "invalid-arguments"],
+      ["manage_study_session", { action: "delete", id: "gone" }, "not-found"],
+      ["manage_study_subject", { action: "update", name: "X" }, "invalid-arguments"],
+      ["manage_study_subject", { action: "update", id: "gone", name: "X" }, "not-found"],
+    ];
+
+    for (const [name, args, code] of failures) {
+      const failed = await call(name, args);
+      expect(failed.isError).toBe(true);
+      expect(failed.text).toContain(code);
+    }
+
+    expect(seenEvents.filter((event) => event.type === "study")).toHaveLength(6);
+
+    // Deleting a subject keeps its time.
+    await call("manage_study_subject", { action: "delete", id: subject.id });
+    expect((await call("get_study", { subjectId: null })).data).toMatchObject({
+      subjects: [],
+      total: 2,
+    });
+    await call("manage_study_session", { action: "delete", id: session.id });
+    expect((await call("get_study")).data).toMatchObject({ total: 1 });
   });
 
   it("creates, reads, updates, attaches documents with agent: commits and respects read-only paths", async () => {
@@ -1318,6 +1454,57 @@ describe("what a token without private access can learn", () => {
     );
   });
 
+  it("hides private text in study subjects and session notes", async () => {
+    const { h, call } = await publicClient();
+
+    const subject = h.study.saveSubject({ name: "Thesis with [[jonas-weber]]", color: "blue" });
+
+    if (!subject) throw new Error("no subject");
+
+    const session = h.study.saveSession({
+      subjectId: subject.id,
+      day: "2026-12-01",
+      minutes: 30,
+      mode: "manual",
+      note: "Outline\nGrade 4417 [private]",
+    });
+
+    if (!session) throw new Error("no session");
+
+    const read = await call("get_study");
+    expect(read.text).not.toMatch(/jonas|4417/);
+    expect(read.data).toMatchObject({
+      subjects: [{ name: "Thesis with …" }],
+      sessions: [{ note: "Outline\n" }],
+    });
+
+    const rename = await call("manage_study_subject", {
+      action: "update",
+      id: subject.id,
+      name: "Thesis",
+    });
+
+    expect(rename.text).toContain("forbidden");
+
+    const renote = await call("manage_study_session", {
+      action: "update",
+      id: session.id,
+      note: "Outline",
+    });
+
+    expect(renote.text).toContain("forbidden");
+
+    const longer = await call("manage_study_session", {
+      action: "update",
+      id: session.id,
+      minutes: 40,
+    });
+
+    expect(longer.isError).toBe(false);
+    expect(longer.text).not.toMatch(/4417/);
+    expect(h.study.state().sessions[0]?.note).toBe("Outline\nGrade 4417 [private]");
+  });
+
   it("hides private text in tasks, and tasks made from something private", async () => {
     const { h, call } = await publicClient();
     const base = { due: null, priority: "normal", listId: null } as const;
@@ -1569,6 +1756,7 @@ it("lets a read-only token call only the tools that change nothing", async () =>
     .parse(RpcResponseSchema.parse(await response.json()).result);
 
   expect(tools.map((tool) => tool.name).toSorted()).toEqual([
+    "get_study",
     "list_documents",
     "list_issues",
     "list_task_lists",
