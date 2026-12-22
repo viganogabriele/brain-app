@@ -161,3 +161,129 @@
     font-size: 20px;
   }
 }
+
+/* A collection inside its space: under it, lighter, hung from a thin line. */
+.nav-row[data-nested] {
+  min-height: 30px;
+  gap: 10px;
+  margin-left: 21px;
+  padding-left: 14px;
+  font-size: 13px;
+}
+.nav-row[data-nested]::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 1px;
+  background: var(--border-strong);
+}
+.nav-row[data-nested][aria-current="page"]::before {
+  background: transparent;
+}
+@media (pointer: coarse) {
+  .nav-row[data-nested] {
+    min-height: 40px;
+  }
+}
+
+/* A space and its collections: the title of every page inside it. */
+[data-space-tabs] {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  align-items: stretch;
+  gap: 24px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+[data-space-tabs]::-webkit-scrollbar {
+  display: none;
+}
+[data-space-tabs] a {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 9px;
+  padding-block: 4px 10px;
+  color: var(--muted-foreground);
+  font-size: 24px;
+  font-weight: 450;
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+  transition: color 180ms var(--ease-out);
+}
+[data-space-tabs] a[aria-current="page"] {
+  color: var(--foreground);
+}
+[data-space-tabs] a[aria-current="page"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--accent-color), var(--accent-color-2));
+}
+@media (hover: hover) {
+  [data-space-tabs] a:hover {
+    color: var(--foreground);
+  }
+}
+[data-space-tabs] a:focus-visible {
+  border-radius: 8px;
+  outline-offset: -2px;
+}
+[data-space-tab-count] {
+  color: var(--muted-foreground);
+  font-size: 14px;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+@media (width < 768px) {
+  /* Beside the tabs there is room for the button's icon only. */
+  header:has([data-space-tabs]) {
+    flex-wrap: nowrap;
+  }
+  header:has([data-space-tabs]) [data-new-item] {
+    width: 44px;
+    flex-shrink: 0;
+    padding: 0;
+  }
+  header:has([data-space-tabs]) [data-new-item] > span {
+    display: none;
+  }
+  [data-space-tabs] {
+    gap: 20px;
+  }
+  [data-space-tabs] a {
+    padding-block: 8px 10px;
+    font-size: 20px;
+  }
+}
+
+/* Why something is missing, and how to see it. */
+[data-private-notice] {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+[data-private-notice] button {
+  min-height: 28px;
+  border-radius: 6px;
+  color: var(--primary);
+  font-weight: 500;
+}
+@media (hover: hover) {
+  [data-private-notice] button:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+@media (pointer: coarse) {
+  [data-private-notice] button {
+    min-height: 44px;
+  }
+}

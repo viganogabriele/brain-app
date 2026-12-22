@@ -13,7 +13,7 @@ it("keeps enum order and includes outside and empty columns with counts", async 
     "Second",
     "First",
     "Other",
-    "(empty)",
+    "None",
   ]);
 
   for (const column of columns) {
@@ -37,9 +37,9 @@ it("collapses a long never-met lane until expanded", async () => {
   mount(
     <CollectionBoard collection={people} items={contacts} field="closeness" today="2026-12-14" />,
   );
-  const lane = await screen.findByRole("region", { name: "never-met" });
+  const lane = await screen.findByRole("region", { name: "Never met" });
 
   expect(within(lane).queryAllByRole("article")).toHaveLength(0);
-  fireEvent.click(within(lane).getByRole("button", { name: "Expand never-met 11" }));
+  fireEvent.click(within(lane).getByRole("button", { name: "Expand Never met" }));
   expect(within(lane).getAllByRole("article")).toHaveLength(11);
 });

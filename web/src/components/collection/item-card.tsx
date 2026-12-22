@@ -2,13 +2,13 @@ import type { Collection, GraphNode, ItemSummary } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
 import { Network } from "lucide-react";
 import type { ReactNode } from "react";
-import { Avatar } from "../ui/avatar.tsx";
+
 import { EditItemDialog } from "../edit/edit-item-dialog.tsx";
-import { FieldValueView, fieldText, readableText } from "../fields/field-value-view.tsx";
-import { relativeAge } from "../../lib/format.ts";
-import { Badge } from "../ui/badge.tsx";
 import { TaskCheckbox } from "../edit/task-checkbox.tsx";
-import { fieldLabel, goesByName, isPlaceholder, overviewFields } from "./presentation.ts";
+import { EnumValue } from "../fields/enum-value.tsx";
+import { Avatar } from "../ui/avatar.tsx";
+import { gistOf } from "./item-gist.ts";
+import { goesByName } from "./presentation.ts";
 
 export function ItemTitle({ item }: { item: ItemSummary }) {
   return (
@@ -23,56 +23,51 @@ export function ItemTitle({ item }: { item: ItemSummary }) {
   );
 }
 
+/** What stands before an item's name: its checkbox, or initials where a name means something. */
+function Lead({ item, collection }: { item: ItemSummary; collection: Collection }) {
+  if (collection.doneField)
+    return (
+      <TaskCheckbox
+        item={item}
+        field={collection.doneField}
+        checked={item.fields[collection.doneField] === true}
+        label={`Done: ${item.title}`}
+      />
+    );
+
+  return goesByName(collection) ? (
+    <Avatar
+      name={item.title}
+      tone={collection.color === "white" ? "neutral" : collection.color}
+      aria-hidden="true"
+    />
+  ) : null;
+}
+
 /** One item on one line of a phone's list: who or what it is, a few words about it, its state. */
 export function ItemRow({
   item,
   collection,
   today,
-  targets = [],
+  targets,
 }: {
   item: ItemSummary;
   collection: Collection;
   today: string;
   targets?: GraphNode[];
 }) {
-  const fields = overviewFields(collection);
-  const state = fields.find((field) => field.type === "enum");
-
-  const about = fields.flatMap((field) => {
-    const value = item.fields[field.name];
-
-    if (field === state || value == null || value === "" || isPlaceholder(value)) return [];
-
-    if (field.type === "date") return [relativeAge(fieldText(value), today)];
-
-    return field.type === "boolean" ? [] : [readableText(fieldText(value), targets)];
-  });
+  const gist = gistOf(item, collection, today, { targets });
+  const about = [...gist.about, ...(gist.date ? [gist.date] : [])].slice(0, 2).join(" · ");
+  const state = gist.states[0];
 
   return (
     <article data-item-row>
-      {collection.doneField ? (
-        <TaskCheckbox
-          item={item}
-          field={collection.doneField}
-          checked={item.fields[collection.doneField] === true}
-          label={`Done: ${item.title}`}
-        />
-      ) : (
-        goesByName(collection) && (
-          <Avatar
-            name={item.title}
-            tone={collection.color === "white" ? "neutral" : collection.color}
-            aria-hidden="true"
-          />
-        )
-      )}
+      <Lead item={item} collection={collection} />
       <Link data-item-row-link to="/items/$" params={{ _splat: item.path }}>
         <span data-item-row-title>{item.title}</span>
-        {about.length > 0 && <span data-item-row-about>{about.slice(0, 2).join(" · ")}</span>}
+        {(about || item.excerpt) && <span data-item-row-about>{about || item.excerpt}</span>}
       </Link>
-      {state && item.fields[state.name] != null && item.fields[state.name] !== "" && (
-        <Badge variant="secondary">{fieldText(item.fields[state.name])}</Badge>
-      )}
+      {state && <EnumValue {...state} />}
     </article>
   );
 }
@@ -82,79 +77,47 @@ export function ItemCard({
   collection,
   today,
   targets,
-  handle,
   omitField,
-  footerAction,
+  actions,
 }: {
   item: ItemSummary;
   collection: Collection;
   today: string;
   targets?: GraphNode[];
-  handle?: ReactNode;
   omitField?: string;
-  /** Shown in the footer before the edit button (the board's column menu). */
-  footerAction?: ReactNode;
+  /** Shown before the edit button (the board's grip and column menu). */
+  actions?: ReactNode;
 }) {
-  const fields = overviewFields(collection, omitField);
-
-  if (omitField) {
-    for (const name of ["next_step", "next_date"]) {
-      const def = collection.fields.find((field) => field.name === name);
-
-      if (def && !fields.includes(def) && name !== omitField) fields.push(def);
-    }
-  }
+  const gist = gistOf(item, collection, today, { omitField, targets });
 
   return (
-    <article data-item-card className="surface-panel min-w-0 p-5">
-      <div className="flex min-w-0 items-center gap-3">
-        {handle}
-        {collection.doneField && (
-          <TaskCheckbox
-            item={item}
-            field={collection.doneField}
-            checked={item.fields[collection.doneField] === true}
-            label={`Done: ${item.title}`}
-          />
-        )}
-        {goesByName(collection) && !collection.doneField && (
-          <Avatar
-            name={item.title}
-            tone={collection.color === "white" ? "neutral" : collection.color}
-            aria-hidden="true"
-          />
-        )}
+    <article data-item-card className="surface-panel min-w-0">
+      <div data-item-card-head>
+        <Lead item={item} collection={collection} />
         <div className="min-w-0 flex-1">
           <ItemTitle item={item} />
+          {gist.about.length > 0 && <p data-item-about>{gist.about.join(" · ")}</p>}
         </div>
       </div>
-      <dl className="mt-4 space-y-3 text-sm text-subtle-foreground">
-        {fields.map((field) => {
-          const value = item.fields[field.name];
-
-          return value == null || value === "" ? null : (
-            <div className="min-w-0" key={field.name}>
-              <dt className="text-xs text-muted-foreground">{fieldLabel(field.name)}</dt>
-              <dd className="min-w-0 break-words">
-                <FieldValueView field={field} value={value} today={today} targets={targets} />
-              </dd>
-            </div>
-          );
-        })}
-      </dl>
+      {item.excerpt && <p data-item-excerpt>{item.excerpt}</p>}
       <footer data-item-card-footer>
-        <span
-          data-item-card-links
-          className="flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xs tabular-nums text-muted-foreground"
-        >
-          <Network aria-hidden="true" className="size-3.5" />
-          {item.linkCount}
-          <span data-item-card-links-word> {item.linkCount === 1 ? "link" : "links"}</span>
-        </span>
-        <span className="flex min-w-0 items-center gap-1.5">
-          {footerAction}
+        <div data-item-card-facts>
+          {gist.states.map((state) => (
+            <EnumValue key={state.field.name} {...state} />
+          ))}
+          {gist.date && <span>{gist.date}</span>}
+          {item.linkCount > 0 && (
+            <span data-item-card-links>
+              <Network aria-hidden="true" className="size-3.5" />
+              {item.linkCount}
+              <span className="sr-only"> {item.linkCount === 1 ? "link" : "links"}</span>
+            </span>
+          )}
+        </div>
+        <div data-hover-actions>
+          {actions}
           <EditItemDialog item={item} collection={collection} />
-        </span>
+        </div>
       </footer>
     </article>
   );

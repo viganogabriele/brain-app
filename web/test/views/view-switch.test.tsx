@@ -2,7 +2,7 @@ import { CollectionSchema } from "@brain/shared";
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
-import { chooseOption } from "../choose-option.ts";
+import { chooseFacet, chooseOption } from "../choose-option.ts";
 import { CollectionOverview } from "../../src/components/collection/collection-overview.tsx";
 import { supportedViews } from "../../src/components/collection/model.ts";
 import { mediaAt, TestResizeObserver } from "../fixtures.ts";
@@ -81,24 +81,19 @@ it("round-trips view, grouping, sort and filter through URL search", async () =>
   setup(url);
   await screen.findByRole("table");
   expect(screen.getByRole("combobox", { name: "Sort" }).getAttribute("aria-label")).toBe("Sort");
-  expect(screen.getByRole("combobox", { name: "Filter value" }).textContent).toContain("First");
+  expect(screen.getByRole("button", { name: "Phase: First" })).toBeTruthy();
 });
 
-it("keeps phone filters inline with the same search, sorting and grouping controls", async () => {
+it("offers search, filters and order on a phone without opening a panel", async () => {
   vi.stubGlobal("matchMedia", mediaAt(390));
   const { router } = setup("/c/shelves?view=board&field=phase");
   const toolbar = await screen.findByRole("toolbar", { name: "Collection controls" });
   expect(within(within(toolbar).getByLabelText("Views")).getAllByRole("button")).toHaveLength(4);
-  const trigger = within(toolbar).getByRole("button", { name: "Filters" });
-  fireEvent.click(trigger);
-  expect(screen.queryByRole("dialog")).toBeNull();
-  expect(screen.getByRole("combobox", { name: "Group by" })).toBeTruthy();
   fireEvent.change(within(toolbar).getByRole("searchbox", { name: "Search collection" }), {
     target: { value: "Alpha" },
   });
-  await chooseOption("Filter field", "Phase");
-  await chooseOption("Filter value", "First");
-  await chooseOption("Sort", "Score, descending");
+  await chooseFacet("Filter by phase", /^First/);
+  await chooseOption("Sort", "Score: highest first");
   await waitFor(() =>
     expect(router.state.location.search).toMatchObject({
       filter: "phase",
@@ -106,14 +101,12 @@ it("keeps phone filters inline with the same search, sorting and grouping contro
       sort: "-score",
     }),
   );
-  fireEvent.click(trigger);
-  expect(screen.queryByRole("combobox", { name: "Sort" })).toBeNull();
   expect(
     within(toolbar).getByRole("searchbox", { name: "Search collection" }).getAttribute("value"),
   ).toBe("Alpha");
   fireEvent.click(within(toolbar).getByRole("button", { name: "Calendar" }));
-  fireEvent.click(trigger);
-  expect(await screen.findByRole("combobox", { name: "Date field" })).toBeTruthy();
+  // A calendar has its own order.
+  await waitFor(() => expect(screen.queryByRole("combobox", { name: "Sort" })).toBeNull());
 });
 
 it("offers the same views whatever a collection's icon or title field", () => {
@@ -121,7 +114,7 @@ it("offers the same views whatever a collection's icon or title field", () => {
   expect(supportedViews(renamed, items)).toEqual(supportedViews(collection, items));
 });
 
-it("can leave a saved calendar when its date field is excluded from the agenda", async () => {
+it("keeps a saved view's items across layouts until All is chosen", async () => {
   const savedCalendar = CollectionSchema.parse({
     ...collection,
     fields: collection.fields.map((entry) => ({ ...entry, agenda: false })),
@@ -149,17 +142,19 @@ it("can leave a saved calendar when its date field is excluded from the agenda",
     return Response.json({ ...(await response.json()), collections: [savedCalendar] });
   });
 
-  const saved = await screen.findByRole("button", { name: "First phase" });
+  const saved = await screen.findByRole("button", { name: "First phase1" });
   await screen.findByText("Alpha");
   expect(saved.getAttribute("aria-pressed")).toBe("true");
   expect(screen.queryByText("Second appointment")).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
+  fireEvent.click(screen.getByRole("button", { name: "Table" }));
+  await screen.findByRole("table");
+  expect(saved.getAttribute("aria-pressed")).toBe("true");
+  expect(screen.queryByText("Second appointment")).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: /^All/ }));
 
-  await screen.findByText("Second appointment");
+  await screen.findAllByText("Second appointment");
   expect(saved.getAttribute("aria-pressed")).toBe("false");
   expect(router.state.location.search.saved).toBeUndefined();
-  fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-  expect(screen.getByRole("combobox", { name: "Date field" }).textContent).toBe("When");
 });
 
 it("keeps the calendar date editable when a timeline card hides its repeated summary", async () => {
@@ -181,4 +176,22 @@ it("keeps the calendar date editable when a timeline card hides its repeated sum
   fireEvent.click(within(card).getByRole("button", { name: "Edit details: Alpha" }));
   const dialog = await screen.findByRole("dialog", { name: "Edit details" });
   expect(within(dialog).getByRole("button", { name: "when" })).toBeTruthy();
+});
+
+it("shows the nearest dates first even when more are planned than one page holds", async () => {
+  const planned = Array.from({ length: 40 }, (_, index) =>
+    item(`Plan ${index}`, {
+      when: `2027-${String(12 - Math.floor(index / 4)).padStart(2, "0")}-01`,
+    }),
+  );
+
+  const events = CollectionSchema.parse({
+    ...collection,
+    views: [{ type: "calendar", field: "when" }],
+  });
+
+  const near = item("Tomorrow", { when: "2026-10-21" });
+  mount(<CollectionOverview collection={events} items={[...planned, near]} today="2026-10-20" />);
+  const titles = await screen.findAllByRole("link", { name: /Tomorrow|Plan/ });
+  expect(titles[0]?.textContent).toBe("Tomorrow");
 });

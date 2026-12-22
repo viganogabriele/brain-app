@@ -206,7 +206,7 @@ export function PageSkeleton({ layout }: { layout: PageLayout }) {
           <div className="flex flex-col gap-4 lg:col-span-2">
             <span className="widget-shimmer h-6 w-28 rounded-full" />
             <span className="widget-shimmer h-12 w-3/4 rounded-2xl" />
-            <span className="widget-shimmer h-10 w-64 rounded-full" />
+            <span className="widget-shimmer h-10 w-64 max-w-full rounded-full" />
             <span className="widget-shimmer h-72 w-full rounded-3xl" />
           </div>
           <span className="widget-shimmer h-96 w-full rounded-3xl" />
@@ -218,7 +218,7 @@ export function PageSkeleton({ layout }: { layout: PageLayout }) {
     <div className="page-content" role="status" aria-label="Loading page">
       <div className="flex flex-col gap-4 py-2">
         <span className="widget-shimmer h-4 w-32 rounded-full" />
-        <span className="widget-shimmer h-12 w-64 rounded-2xl" />
+        <span className="widget-shimmer h-12 w-64 max-w-full rounded-2xl" />
         <span className="widget-shimmer h-10 w-full max-w-xl rounded-full" />
       </div>
       {layout === "list" && (

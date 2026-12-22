@@ -21,6 +21,7 @@ import { agendaEntries, staleEntries, todayEntries } from "./agenda.ts";
 import { createShellCheckRunner } from "./check-runner.ts";
 import type { CheckRunner } from "./check-runner.ts";
 import { parseDelegationsFromFiles } from "./delegations.ts";
+import { excerptOf } from "./excerpt.ts";
 import { linkResolver, resolvedLinks } from "./links.ts";
 import { checkProblems, genericProblems, problem } from "./problems.ts";
 import { readIndexFile, scanIndexFiles } from "./read.ts";
@@ -140,6 +141,10 @@ function makeView(
     }
   }
 
+  const titles = new Map(files.map((file) => [file.path, model.titleOf(file)]));
+
+  const titleOfTarget = (target: string) => titles.get(resolveTarget(target) ?? "") ?? null;
+
   const items = new Map(
     files.map((file) => [
       file.path,
@@ -154,6 +159,7 @@ function makeView(
         readonly: file.isReadonly,
         hash: file.hash,
         linkCount: neighbors.get(file.path)?.size ?? 0,
+        excerpt: excerptOf(file.body, titleOfTarget) || undefined,
       },
     ]),
   );
@@ -234,6 +240,16 @@ export class VaultIndex {
       ...collection,
       count: [...view.items.values()].filter((item) => item.collection === collection.name).length,
     }));
+  }
+  /** How many items (of one collection, or of the whole vault) this visibility leaves out. */
+  hiddenCount(v: Visibility, collection?: string): number {
+    if (v.includePrivate) return 0;
+
+    return [...this.full.items.values()].filter(
+      (item) =>
+        !this.visible.items.has(item.path) &&
+        (collection === undefined || item.collection === collection),
+    ).length;
   }
   notesCount(v: Visibility) {
     return this.notes(v).length;

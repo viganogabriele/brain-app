@@ -21,7 +21,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useCreateTask } from "../../lib/tasks.ts";
 import { useDashboards, useTheme } from "../../lib/cockpit.tsx";
 import { VaultIcon } from "../cockpit/vault-icon.tsx";
-import { collectionDotClass, collectionTextClass } from "../../lib/collections.ts";
+import { CollectionIdentity } from "../collection/collection-identity.tsx";
+import { collectionDotClass } from "../../lib/collections.ts";
 import { useDelegations, useMeta, useSearch } from "../../lib/queries.ts";
 import { useSearchDialog } from "../../lib/search-dialog.tsx";
 import { Input } from "../ui/input.tsx";
@@ -119,23 +120,25 @@ function SearchPalette() {
     value: `go:${collection.name}`,
     label: collection.label,
     words: collection.name,
-    icon: <VaultIcon name={collection.icon} className={collectionTextClass[collection.color]} />,
+    icon: <CollectionIdentity collection={collection} className="size-4" />,
     go: () => navigate({ to: "/c/$name", params: { name: collection.name } }),
   }));
 
-  const all: Destination[] = [
-    ...(home ? [home] : []),
-    ...TASK_PAGES.map(page),
-    ...spaces,
-    ...collections,
-    ...OTHER_PAGES.map(page),
-  ];
+  const groups: Array<{ heading: string; rows: Destination[] }> = [
+    { heading: "Pages", rows: [...(home ? [home] : []), ...TASK_PAGES.map(page)] },
+    { heading: "Spaces", rows: spaces },
+    { heading: "Collections", rows: collections },
+    { heading: "More", rows: OTHER_PAGES.map(page) },
+  ].map(({ heading, rows }) => ({
+    heading,
+    // The register is a page of its own only for vaults that keep one.
+    rows: rows.filter(
+      ({ value, label, words }) =>
+        (value !== "page:/delegations" || register?.found) && matches(`${label} ${words}`),
+    ),
+  }));
 
-  // The register is a page of its own only for vaults that keep one.
-  const destinations = all.filter(
-    ({ value, label, words }) =>
-      (value !== "page:/delegations" || register?.found) && matches(`${label} ${words}`),
-  );
+  const destinations = groups.flatMap(({ rows }) => rows);
 
   const accents = looks
     ? Object.keys(ACCENTS).filter((name) => matches(`accent ${name} colour color`))
@@ -192,28 +195,30 @@ function SearchPalette() {
           </Button>
         </div>
         <CommandList>
-          {(destinations.length > 0 || meta.isError) && (
-            <CommandGroup heading="Go to" forceMount>
-              {meta.isError && (
-                <p role="alert" className="p-3 text-sm">
-                  Could not load your collections.
-                </p>
-              )}
-              {destinations.map(({ value, label, icon, go }) => (
-                <CommandItem
-                  forceMount
-                  key={value}
-                  value={value}
-                  onSelect={() => {
-                    close();
-                    void go();
-                  }}
-                >
-                  {icon}
-                  {label}
-                </CommandItem>
-              ))}
-            </CommandGroup>
+          {meta.isError && (
+            <p role="alert" className="p-3 text-sm">
+              Could not load your collections.
+            </p>
+          )}
+          {groups.map(({ heading, rows }) =>
+            rows.length > 0 ? (
+              <CommandGroup key={heading} heading={heading} forceMount>
+                {rows.map(({ value, label, icon, go }) => (
+                  <CommandItem
+                    forceMount
+                    key={value}
+                    value={value}
+                    onSelect={() => {
+                      close();
+                      void go();
+                    }}
+                  >
+                    {icon}
+                    {label}
+                  </CommandItem>
+                ))}
+              </CommandGroup>
+            ) : null,
           )}
           {needle !== "" && (
             <CommandGroup heading="Items" forceMount>

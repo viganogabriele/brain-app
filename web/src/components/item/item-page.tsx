@@ -38,6 +38,8 @@ import { itemLinkResolver } from "../../lib/item-links.ts";
 import { ApiRequestError, itemApiPath } from "../../lib/api.ts";
 import { relativeAge } from "../../lib/format.ts";
 import { usePrivateMode } from "../../lib/private-mode.tsx";
+import { useSpaceOf } from "../../lib/spaces.ts";
+import { VaultIcon } from "../cockpit/vault-icon.tsx";
 import { queryKeys, useApiClient, useItem, useMeta } from "../../lib/queries.ts";
 import { cn } from "../../lib/utils.ts";
 import { Markdown, displayBody, type MarkdownProps } from "../markdown/markdown.tsx";
@@ -153,6 +155,8 @@ function MissingItem({
   missing: boolean;
   retry: () => void;
 }) {
+  const { isPrivate, setPrivate } = usePrivateMode();
+
   if (pending)
     return (
       <div className="page-content" role="status">
@@ -172,9 +176,14 @@ function MissingItem({
         <h1>{missing ? "Not found or private" : "Could not load this item"}</h1>
         <p className="break-all font-mono text-xs text-muted-foreground">{path}</p>
         {missing ? (
-          <Button asChild variant="outline">
-            <Link to="/">Go home</Link>
-          </Button>
+          <div className="flex flex-wrap justify-center gap-2">
+            {!isPrivate && (
+              <Button onClick={() => setPrivate(true)}>Show private files and retry</Button>
+            )}
+            <Button asChild variant="outline">
+              <Link to="/">Go home</Link>
+            </Button>
+          </div>
         ) : (
           <Button variant="outline" onClick={retry}>
             Retry
@@ -192,6 +201,7 @@ export function ItemPage({ path }: { path: string }) {
   const client = useQueryClient();
   const api = useApiClient();
   const { isPrivate } = usePrivateMode();
+  const space = useSpaceOf(query.data?.collection);
   const [copying, setCopying] = useState(false);
   const [linkingRepository, setLinkingRepository] = useState(false);
   const [addingIssue, setAddingIssue] = useState(false);
@@ -308,6 +318,16 @@ export function ItemPage({ path }: { path: string }) {
         <div data-item-page-reading>
           <header data-item-page-header>
             <div data-item-page-eyebrow>
+              {space && (
+                <Link
+                  data-item-collection-link
+                  to="/d/$name"
+                  params={{ name: space.dashboard.name }}
+                >
+                  <VaultIcon name={space.dashboard.meta.icon} className="size-3.5" />
+                  {space.dashboard.meta.title}
+                </Link>
+              )}
               {collection ? (
                 <Link data-item-collection-link to="/c/$name" params={{ name: collection.name }}>
                   <CollectionDot collection={collection} />
@@ -476,6 +496,7 @@ export function ItemPage({ path }: { path: string }) {
             <Disclosure defaultOpen={!isPhoneShell()} title={<>Properties</>}>
               {names.length > metricNames.length ? (
                 <PropertyRows
+                  key={item.path}
                   names={names.filter((name) => !metricNames.includes(name))}
                   item={item}
                   collection={collection}
@@ -494,6 +515,7 @@ export function ItemPage({ path }: { path: string }) {
             <section aria-label="Metrics" data-item-page-properties>
               <Disclosure title={<>Metrics</>}>
                 <PropertyRows
+                  key={item.path}
                   names={metricNames}
                   item={item}
                   collection={collection}

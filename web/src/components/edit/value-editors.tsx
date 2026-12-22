@@ -1,6 +1,7 @@
 import type { FieldDef, FieldValue, WritableValue } from "@brain/shared";
 import { useRef, useState, type KeyboardEvent } from "react";
 
+import { valueLabel } from "../collection/presentation.ts";
 import { fieldText } from "../fields/field-value-view.tsx";
 import { SelectField } from "../ui/select-field.tsx";
 import { DatePicker } from "../ui/date-picker.tsx";
@@ -129,7 +130,7 @@ function EnumEditor({
       invalid={invalid}
       options={[
         { value: "", label: "Not set" },
-        ...all.map((option) => ({ value: option, label: option })),
+        ...all.map((option) => ({ value: option, label: valueLabel(option) })),
       ]}
       onChange={(selected) => {
         onStartEditing?.();

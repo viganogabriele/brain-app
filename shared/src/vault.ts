@@ -123,6 +123,8 @@ export const CollectionSchema = z.object({
   templateFields: FieldsSchema.optional(),
   /** Items visible with the current privacy setting. */
   count: z.number(),
+  /** How many more items the current privacy setting hides. Only a number: no path, title or field. */
+  hiddenCount: z.number().optional(),
   declared: z.boolean(),
 });
 
@@ -141,6 +143,8 @@ export const ItemSummarySchema = z.object({
   hash: z.string(),
   linkCount: z.number(),
   aliases: z.array(z.string()).optional(),
+  /** The first words of the page as plain text, privacy-filtered; absent when it has none. */
+  excerpt: z.string().optional(),
 });
 
 export type ItemSummary = z.infer<typeof ItemSummarySchema>;
@@ -336,6 +340,8 @@ export const MetaSchema = z.object({
   /** In navigation order. */
   collections: z.array(CollectionSchema),
   notesCount: z.number(),
+  /** Every page the current privacy setting hides, in collections and outside them. */
+  hiddenCount: z.number().optional(),
   problemCount: z.number(),
   sync: SyncStatusSchema,
 });

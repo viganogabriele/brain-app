@@ -33,7 +33,7 @@ radius: 22 # corner radius of panels, 0 – 36 px
 motion: full # full, subtle, none (the OS "reduce motion" setting is always honoured)
 grain: true # film grain over the background
 spotlight: true # light that follows the pointer across cards
-sidebar: [dashboards, collections] # order of the sidebar sections, below Home, Tasks and Graph
+sidebar: [dashboards, collections] # order of the sidebar sections, below Home and Tasks
 ---
 
 Anything below the frontmatter is yours: the app keeps it as it is.
@@ -54,6 +54,7 @@ title: Work
 icon: briefcase # any lucide.dev icon name
 description: Projects and people for the day job
 order: 10 # lowest is the home page
+collections: [projects, people] # optional: the collections shown under this space
 ---
 
 ```widget
@@ -79,6 +80,11 @@ display: cards         # list, cards, chips
 limit: 6
 ```
 ````
+
+**Collections of a space.** The sidebar shows each collection under one space. Without `collections:` it is
+the space whose widgets show it most; the home page never owns one, and what no space shows is listed under
+**Whole vault**. Set the key by hand or from **Name, icon and collections** in the space's menu; an empty list
+means none.
 
 A block that cannot be read (bad YAML, no `type:`) shows its error in place and is written back exactly as
 it was, so hand edits are never lost. In the app, **Edit** (or the `E` key) turns on drag to reorder, size

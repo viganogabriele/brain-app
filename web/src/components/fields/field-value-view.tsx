@@ -2,11 +2,13 @@ import { Email, emailAddress } from "./email.tsx";
 import { findTarget, isRaw } from "../edit/values.ts";
 import { parseWikilinks, type FieldDef, type FieldValue, type GraphNode } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
+import { Check } from "lucide-react";
 
 import { relativeAge } from "../../lib/format.ts";
 import { Hint } from "../ui/hint.tsx";
 import { Checkbox } from "../ui/checkbox.tsx";
 import { Badge } from "../ui/badge.tsx";
+import { EnumValue } from "./enum-value.tsx";
 
 export function isNumber(value: FieldValue | undefined): value is number {
   return typeof value === "number";
@@ -129,6 +131,13 @@ export function FieldValueView({
     );
   }
 
+  if (field.type === "boolean" && compact)
+    return value === true ? (
+      <Check role="img" aria-label="Yes" className="size-4 text-primary" />
+    ) : (
+      <span className="text-muted-foreground">No</span>
+    );
+
   if (field.type === "boolean") {
     return <Checkbox aria-label={field.name} checked={value === true} disabled />;
   }
@@ -169,18 +178,23 @@ export function FieldValueView({
   }
 
   if (Array.isArray(value)) {
+    const shown = compact ? value.slice(0, 2) : value;
+
     return (
-      <span className="inline-flex flex-wrap gap-1">
-        {value.map((entry, index) => (
+      <span className={compact ? "flex min-w-0 gap-1" : "inline-flex flex-wrap gap-1"}>
+        {shown.map((entry, index) => (
           <Badge key={`${index}:${entry}`} variant="secondary">
             <LinkedText text={String(entry ?? "—")} targets={targets} />
           </Badge>
         ))}
+        {shown.length < value.length && (
+          <span className="text-xs text-muted-foreground">+{value.length - shown.length}</span>
+        )}
       </span>
     );
   }
 
-  if (field.type === "enum") return <Badge variant="secondary">{String(value)}</Badge>;
+  if (field.type === "enum") return <EnumValue field={field} value={String(value)} />;
 
   if (field.type === "list")
     return (
@@ -191,7 +205,7 @@ export function FieldValueView({
 
   return (
     <span
-      className={`${field.type === "text" ? "line-clamp-3 break-words" : ""} ${field.type === "number" ? "tabular-nums" : ""}`}
+      className={`${field.type === "text" ? (compact ? "block truncate" : "line-clamp-3 break-words") : ""} ${field.type === "number" ? "tabular-nums" : ""}`}
       aria-label={field.type === "text" ? String(value) : undefined}
     >
       <LinkedText text={String(value)} targets={targets} />

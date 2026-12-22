@@ -11,6 +11,11 @@ import {
   themeExtras,
 } from "../src/index.ts";
 
+const save = (yaml: string) =>
+  serializeDashboard(
+    parseDashboard(".brain/dashboards/x.md", `---\ntitle: X\ncollections: ${yaml}\n---\n`),
+  );
+
 const SOURCE = `---
 title: Work
 icon: briefcase
@@ -70,6 +75,12 @@ describe("dashboard files", () => {
     expect(again.extras).toEqual(dashboard.extras);
     expect(again.blocks).toEqual(dashboard.blocks);
     expect(serializeDashboard(dashboard)).toContain("type: [broken");
+  });
+
+  it("keeps the collections of a space through a save, even when they cannot be read", () => {
+    expect(save("[shelves, 2026]")).toContain("shelves");
+    expect(save("[shelves, 2026]")).toContain("2026");
+    expect(save("{ mine: shelves }")).toContain("mine: shelves");
   });
 
   it("falls back to safe layout values and titles from the file name", () => {

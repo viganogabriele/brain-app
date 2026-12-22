@@ -1149,7 +1149,35 @@
   padding-bottom: 72px;
 }
 
-/* A short list of links keeps its own height instead of stretching to its neighbour's. */
-[data-size]:has([data-launchpad]) {
-  align-self: start;
+/* A widget with nothing to show asks for one row only; it still stretches to its neighbour's height. */
+[data-size]:has([data-widget-empty]) {
+  min-height: var(--row);
+}
+
+/* A pinned note keeps the height chosen for it and scrolls inside, unless it has the row to itself. */
+@media (width >= 560px) {
+  [data-note-body] {
+    --rows: 1;
+  }
+  [data-size]:not([data-size="full"]) [data-note-body] {
+    max-height: max(
+      14rem,
+      calc(var(--row) * var(--rows) + var(--gap) * (var(--rows) - 1) - 5.5rem)
+    );
+    overflow-y: auto;
+  }
+  [data-height="2"] [data-note-body] {
+    --rows: 2;
+  }
+  [data-height="3"] [data-note-body] {
+    --rows: 3;
+  }
+  [data-height="4"] [data-note-body] {
+    --rows: 4;
+  }
+}
+[data-note-body]:focus-visible {
+  border-radius: 8px;
+  outline: 2px solid var(--ring);
+  outline-offset: 4px;
 }

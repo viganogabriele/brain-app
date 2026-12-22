@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { CheckCircle2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, Lock, TriangleAlert } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useMemo, useState } from "react";
 
@@ -8,17 +8,21 @@ import { useCollectionItems, useProblems, useToday } from "../../../lib/queries.
 import { useTasks } from "../../../lib/tasks.ts";
 import { collectionDotClass } from "../../../lib/collections.ts";
 import { cn } from "../../../lib/utils.ts";
-import {
-  BigNumber,
-  Ring,
-  Spark,
-  WidgetEmpty,
-  WidgetLoading,
-  matchesWhere,
-  queryState,
-} from "./parts.tsx";
+import { BigNumber, Ring, Spark, WidgetEmpty, WidgetLoading, queryState } from "./parts.tsx";
+import { filterItems } from "../../collection/model.ts";
+import { fieldLabel, valueLabel, valueTone } from "../../collection/presentation.ts";
 import { fieldText } from "../../fields/field-value-view.tsx";
-import { bool, record, str, strings, textOf, useStable, type WidgetProps } from "./types.ts";
+import {
+  bool,
+  conditionsFor,
+  record,
+  str,
+  searchFor,
+  strings,
+  textOf,
+  useStable,
+  type WidgetProps,
+} from "./types.ts";
 
 function useNow(intervalMs: number) {
   const [now, setNow] = useState(() => new Date());
@@ -295,7 +299,7 @@ export function StatWidget({ options, meta }: WidgetProps) {
   const where = useStable(record(options.where));
 
   const filtered = useMemo(
-    () => (items.data ?? []).filter((item) => matchesWhere(item, where)),
+    () => filterItems(items.data ?? [], conditionsFor(where), ""),
     [items.data, where],
   );
 
@@ -330,6 +334,7 @@ export function StatWidget({ options, meta }: WidgetProps) {
     <Link
       to="/c/$name"
       params={{ name: collection.name }}
+      search={searchFor(options)}
       className="group flex h-full flex-col justify-between gap-4"
     >
       <div className="flex items-end justify-between gap-3">
@@ -344,10 +349,10 @@ export function StatWidget({ options, meta }: WidgetProps) {
         {str(options.label) ||
           (Object.keys(where).length
             ? Object.entries(where)
-                .map(([key, value]) => `${key}: ${textOf(value)}`)
+                .map(([key, value]) => `${fieldLabel(key)}: ${valueLabel(textOf(value))}`)
                 .join(", ")
             : dateField
-              ? `${dateField.replaceAll("_", " ")} · 12 months`
+              ? `${fieldLabel(dateField)} · 12 months`
               : `${collection.label.toLowerCase()} in total`)}
         <span className="ml-auto -translate-x-1 opacity-0 transition-all group-hover:translate-x-0 group-hover:opacity-100">
           →
@@ -358,6 +363,8 @@ export function StatWidget({ options, meta }: WidgetProps) {
 }
 
 /* ------------------------------------------------------------------------------------------------ */
+
+const nameOf = (value: string) => (value === "" ? "None" : valueLabel(value));
 
 export function BreakdownWidget({ options, meta }: WidgetProps) {
   const name = str(options.collection);
@@ -374,9 +381,7 @@ export function BreakdownWidget({ options, meta }: WidgetProps) {
     for (const item of items.data ?? []) {
       const raw = item.fields[fieldName];
 
-      const values = Array.isArray(raw)
-        ? raw.map((entry) => fieldText(entry))
-        : [fieldText(raw) || "—"];
+      const values = Array.isArray(raw) ? raw.map((entry) => fieldText(entry)) : [fieldText(raw)];
 
       for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
     }
@@ -392,13 +397,26 @@ export function BreakdownWidget({ options, meta }: WidgetProps) {
 
   if (state) return state;
 
+  if (groups.every((group) => group.count === 0) && collection.hiddenCount)
+    return (
+      <WidgetEmpty icon={<Lock className="size-5" />} hidden={collection.hiddenCount}>
+        Nothing in {collection.label} to count.
+      </WidgetEmpty>
+    );
+
+  // A declared value keeps the colour it has on badges and boards; other fields go by position.
+  const toneOf = (value: string) =>
+    value === ""
+      ? "none"
+      : (valueTone(field, value) ?? groups.findIndex((group) => group.value === value) % 6);
+
   const total = Math.max(
     1,
     groups.reduce((sum, group) => sum + group.count, 0),
   );
 
   return (
-    <div className="flex h-full flex-col justify-between gap-5">
+    <div className="flex h-full flex-col gap-5">
       <div className="flex items-baseline gap-3">
         <BigNumber
           value={groups.reduce((sum, group) => sum + group.count, 0)}
@@ -412,9 +430,9 @@ export function BreakdownWidget({ options, meta }: WidgetProps) {
           .map((group, index) => (
             <motion.span
               key={group.value}
-              data-tip={`${group.value}: ${group.count}`}
+              data-tip={`${nameOf(group.value)}: ${group.count}`}
               className="segment h-full rounded-full"
-              data-tone={groups.indexOf(group) % 8}
+              data-value-tone={toneOf(group.value)}
               initial={{ flexGrow: 0.001 }}
               animate={{ flexGrow: group.count / total }}
               transition={{
@@ -427,17 +445,19 @@ export function BreakdownWidget({ options, meta }: WidgetProps) {
           ))}
       </div>
       <ul className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
-        {groups.map((group, index) => (
+        {groups.map((group) => (
           <li key={group.value} className="flex items-center gap-2">
-            <span className="segment size-2 shrink-0 rounded-full" data-tone={index % 8} />
+            <span
+              className="segment size-2 shrink-0 rounded-full"
+              data-value-tone={toneOf(group.value)}
+            />
             <Link
               to="/c/$name"
               params={{ name: collection.name }}
-              // "—" counts items with no value: the collection has no filter for "not set".
-              search={group.value === "—" ? {} : { filter: fieldName, value: group.value }}
+              search={{ filter: fieldName, value: group.value }}
               className="truncate text-subtle-foreground hover:text-foreground"
             >
-              {group.value}
+              {nameOf(group.value)}
             </Link>
             <span className="ml-auto tabular-nums text-muted-foreground">{group.count}</span>
           </li>

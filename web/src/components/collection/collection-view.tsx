@@ -1,39 +1,67 @@
 import "./collection.css";
-import { staleDays, daysBetween, lastDay, parseVaultDate, type Collection } from "@brain/shared";
+import type { Collection, Filter } from "@brain/shared";
 import {
   CalendarDays,
   Columns3,
+  GanttChart,
   LayoutGrid,
+  Lock,
   Search,
-  SlidersHorizontal,
   Table2,
+  type LucideIcon,
 } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+
+import { formatCount } from "../../lib/format.ts";
+import { usePrivateMode } from "../../lib/private-mode.tsx";
 import { useCollectionItems, useLinkTargets } from "../../lib/queries.ts";
-import { Button } from "../ui/button.tsx";
-import { Input } from "../ui/input.tsx";
-import { SelectField } from "../ui/select-field.tsx";
-import { PageHeader } from "../ui/page-header.tsx";
+import { useSpaceOf } from "../../lib/spaces.ts";
 import { NewItemDialog } from "../edit/new-item-dialog.tsx";
-import { fieldText } from "../fields/field-value-view.tsx";
+import { HiddenItems } from "../shell/private-switch.tsx";
+import { SpaceTabs } from "../shell/space-tabs.tsx";
+import { Button } from "../ui/button.tsx";
+import { EmptyState } from "../ui/empty-state.tsx";
+import { Input } from "../ui/input.tsx";
+import { PageHeader } from "../ui/page-header.tsx";
+import { SelectField } from "../ui/select-field.tsx";
 import { CollectionCalendar } from "./calendar.tsx";
 import { CollectionBoard } from "./collection-board.tsx";
+import { CollectionIdentity } from "./collection-identity.tsx";
 import { CollectionOverview } from "./collection-overview.tsx";
 import { CollectionTable } from "./collection-table.tsx";
+import { FacetBar } from "./facet-bar.tsx";
 import {
-  fieldLabel,
-  followUpField,
-  isEventCollection,
-  isPlaceholder,
-  isPublication,
-  visibleFields,
-} from "./presentation.ts";
-import { Conditions } from "./conditions.tsx";
-import { conditionsOf, supportedViews, visibleItems, type CollectionSearch } from "./model.ts";
+  conditionsOf,
+  defaultLayout,
+  filterItems,
+  inScope,
+  sortItems,
+  sortOptions,
+  supportedViews,
+  type CollectionSearch,
+  type Layout,
+} from "./model.ts";
+import { fieldLabel, followUpField, timelineField } from "./presentation.ts";
 import { ReadState } from "./read-state.tsx";
-import { CollectionIdentity } from "./collection-identity.tsx";
-import { EmptyState } from "../ui/empty-state.tsx";
+
+const LAYOUTS: Record<Layout, { label: string; icon: LucideIcon }> = {
+  cards: { label: "Cards", icon: LayoutGrid },
+  table: { label: "Table", icon: Table2 },
+  board: { label: "Board", icon: Columns3 },
+  calendar: { label: "Calendar", icon: CalendarDays },
+};
+
+const TIMELINE = { label: "Timeline", icon: GanttChart };
+
+/** The search parameters that say which items are shown, without the layout. */
+const EVERYTHING = {
+  saved: undefined,
+  scope: undefined,
+  filter: undefined,
+  value: undefined,
+  conditions: undefined,
+};
 
 export function CollectionView({
   collection,
@@ -49,77 +77,105 @@ export function CollectionView({
   const query = useCollectionItems(collection.name);
   const navigate = useNavigate();
   const targets = useLinkTargets();
+  const space = useSpaceOf(collection.name);
+  const { setPrivate, isPrivate } = usePrivateMode();
   const [text, setText] = useState("");
-
-  const [controlsOpen, setControlsOpen] = useState(
-    Boolean(search.filter || search.conditions?.length),
-  );
-
-  const [scope, setScope] = useState("all");
   const items = query.data ?? [];
   const views = supportedViews(collection, items);
+  const savedViews = views.filter((view) => view.label);
+  const plainViews = views.filter((view) => !view.label);
 
-  const saved = views.filter((view) => view.label);
+  // A saved view chooses the items and suggests a layout; the layout can then be changed freely.
+  const saved = savedViews.find((view) => view.label === search.saved);
+  const layout = search.view ?? saved?.type ?? defaultLayout(collection);
+  const sameLayout = plainViews.filter((view) => view.type === layout);
 
-  const selected =
-    saved.find((view) => view.label === search.saved) ??
-    views.find(
-      (view) =>
-        !view.label &&
-        view.type === search.view &&
-        (view.type === "table" ||
-          (view.type === "board" ? view.groupBy : view.field) === search.field),
-    ) ??
-    views.find((view) => !view.label && view.type === search.view) ??
-    views.find((view) => view.type === search.view) ??
-    views[0];
+  const fieldOf = (view: (typeof views)[number]) =>
+    view.type === "board" ? view.groupBy : view.type === "calendar" ? view.field : "";
 
-  const overview =
-    search.view === "cards" ||
-    (!search.view &&
-      !selected?.label &&
-      (isEventCollection(collection) || isPublication(collection)));
+  const view =
+    sameLayout.find((entry) => fieldOf(entry) === search.field) ??
+    (saved?.type === layout ? saved : undefined) ??
+    sameLayout[0];
 
-  const sort = search.sort ?? (selected?.type === "table" ? selected.sort : null) ?? "title";
+  const timeline = timelineField(collection);
 
-  const followUp = followUpField(collection);
-
-  const summaries = visibleFields(collection).filter((field) =>
-    collection.summary.includes(field.name),
-  );
-
-  const scoped = items.filter((item) => {
-    if (scope === "all") return true;
-
-    if (scope === "incomplete")
-      return summaries.some(
-        (field) => !fieldText(item.fields[field.name]) || isPlaceholder(item.fields[field.name]),
-      );
-
-    if (!followUp) return false;
-    const date = parseVaultDate(fieldText(item.fields[followUp.name]));
-
-    const days = staleDays(followUp.staleAfterDays, item.fields);
-
-    return (
-      days !== null &&
-      (date ? daysBetween(lastDay(date), today) > days : followUp.staleAfterDays === days)
-    );
-  });
+  const sort =
+    search.sort ??
+    (saved?.type === "table" ? saved.sort : null) ??
+    (view?.type === "table" ? view.sort : null) ??
+    (layout === "cards" && timeline ? `-${timeline.name}` : "title");
 
   const conditions = conditionsOf(search);
-  const preset = overview ? [] : (selected?.filter ?? []);
+  const preset = saved?.filter ?? [];
+  const { scope } = search;
 
-  const filtered = visibleItems(
-    scoped,
-    collection,
-    { conditions: [...preset, ...conditions] },
-    text,
-    sort,
-  );
+  const matching = (chosen: Filter[]) =>
+    filterItems(
+      scope ? items.filter((item) => inScope(item, collection, scope, today)) : items,
+      [...preset, ...chosen],
+      text,
+    );
 
-  const types = ["cards", ...new Set(views.map((view) => view.type))] as const;
-  const hasFilters = conditions.length > 0 || scope !== "all";
+  const filtered = sortItems(matching(conditions), collection, sort);
+  const layouts = ["cards", ...new Set(views.map((entry) => entry.type))] as const;
+  const followUp = followUpField(collection);
+  const overdue = items.filter((item) => inScope(item, collection, "overdue", today)).length;
+  const incomplete = items.filter((item) => inScope(item, collection, "incomplete", today)).length;
+
+  const choices = [
+    { key: "all", label: "All", count: items.length, active: !saved && !scope, next: {} },
+    ...savedViews.map((entry) => ({
+      key: `saved:${entry.label}`,
+      label: entry.label ?? "",
+      count: filterItems(items, entry.filter ?? [], "").length,
+      active: entry === saved,
+      next: { view: undefined, field: undefined, sort: undefined, saved: entry.label },
+    })),
+    ...(followUp && (overdue > 0 || scope === "overdue")
+      ? [
+          {
+            key: "overdue",
+            label: `${fieldLabel(followUp.name)} overdue`,
+            count: overdue,
+            active: scope === "overdue",
+            next: { scope: "overdue" as const },
+          },
+        ]
+      : []),
+    // When every item lacks something the choice would be the same as "All".
+    ...((incomplete > 0 && incomplete < items.length) || scope === "incomplete"
+      ? [
+          {
+            key: "incomplete",
+            label: "Missing details",
+            count: incomplete,
+            active: scope === "incomplete",
+            next: { scope: "incomplete" as const },
+          },
+        ]
+      : []),
+  ];
+
+  function setConditions(next: Filter[]) {
+    const first = next[0];
+    const simple = next.length === 1 && first?.op === "is" && first.values.length === 1;
+
+    onSearch({
+      ...search,
+      filter: simple ? first.field : undefined,
+      value: simple ? first.values[0] : undefined,
+      conditions: simple || !next.length ? undefined : next,
+    });
+  }
+
+  function clear() {
+    setText("");
+    onSearch({ ...search, ...EVERYTHING });
+  }
+
+  const hidden = isPrivate ? 0 : (collection.hiddenCount ?? 0);
+  const noun = collection.label.toLocaleLowerCase();
 
   return (
     <div data-collection-page className="page-content" data-collection-color={collection.color}>
@@ -127,227 +183,150 @@ export function CollectionView({
         title={collection.label}
         icon={<CollectionIdentity collection={collection} />}
         count={collection.count}
+        tabs={space && <SpaceTabs space={space} current={collection.name} />}
       >
         <NewItemDialog
           collection={collection}
           onCreated={(path) => void navigate({ to: "/items/$", params: { _splat: path } })}
         />
       </PageHeader>
-      <div className="space-y-4" role="toolbar" aria-label="Collection controls">
-        <div className="section-toolbar" data-ui="collection-primary-controls">
-          <div data-collection-views className="segmented-control" aria-label="Views">
-            {types.map((type) => (
-              <Button
-                type="button"
-                variant="ghost"
-                key={type}
-                aria-pressed={type === "cards" ? overview : !overview && selected?.type === type}
-                onClick={() =>
-                  onSearch({
-                    ...search,
-                    view: type,
-                    saved: undefined,
-                    field: undefined,
-                    sort: search.saved ? undefined : search.sort,
-                  })
-                }
-              >
-                {type === "cards" ? (
-                  <LayoutGrid aria-hidden="true" />
-                ) : type === "table" ? (
-                  <Table2 aria-hidden="true" />
-                ) : type === "board" ? (
-                  <Columns3 aria-hidden="true" />
-                ) : (
-                  <CalendarDays aria-hidden="true" />
-                )}
-                {type === "cards" ? "Overview" : fieldLabel(type)}
-              </Button>
-            ))}
+      <div
+        data-collection-controls
+        role="toolbar"
+        aria-label="Collection controls"
+        hidden={query.data?.length === 0}
+      >
+        <div data-collection-choices>
+          {choices.length > 1 && (
+            <div data-saved-views role="group" aria-label={`Which ${noun}`}>
+              {choices.map((choice) => (
+                <button
+                  type="button"
+                  key={choice.key}
+                  aria-pressed={choice.active}
+                  onClick={() => onSearch({ ...search, ...EVERYTHING, ...choice.next })}
+                >
+                  {choice.label}
+                  <span data-choice-count>{formatCount(choice.count)}</span>
+                </button>
+              ))}
+            </div>
+          )}
+          <div data-collection-views className="segmented-control" role="group" aria-label="Views">
+            {layouts.map((type) => {
+              const { label, icon: Icon } = type === "cards" && timeline ? TIMELINE : LAYOUTS[type];
+
+              return (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  key={type}
+                  aria-pressed={layout === type}
+                  onClick={() => onSearch({ ...search, view: type, field: undefined })}
+                >
+                  <Icon aria-hidden="true" />
+                  {label}
+                </Button>
+              );
+            })}
           </div>
+        </div>
+        <div data-collection-filters>
           <div data-collection-search>
             <Search aria-hidden="true" className="size-4 text-muted-foreground" />
             <Input
               type="search"
               aria-label="Search collection"
-              placeholder={`Search ${collection.label.toLocaleLowerCase()}…`}
+              placeholder={`Search ${noun}…`}
               value={text}
               onChange={(event) => setText(event.target.value)}
             />
           </div>
-          <Button
-            type="button"
-            variant="outline"
-            data-collection-filter-toggle
-            aria-expanded={controlsOpen}
-            aria-controls="collection-filters"
-            onClick={() => setControlsOpen(!controlsOpen)}
-          >
-            <SlidersHorizontal aria-hidden="true" />
-            Filters
-            {hasFilters && <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />}
-          </Button>
-        </div>
-        {saved.length > 0 && (
-          <div data-saved-views role="group" aria-label="Saved views">
-            {saved.map((view) => {
-              const active = !overview && selected?.label === view.label;
-
-              return (
-                <button
-                  type="button"
-                  key={view.label}
-                  aria-pressed={active}
-                  onClick={() => {
-                    setScope("all");
-                    setText("");
-                    onSearch(active ? { view: "cards" } : { view: view.type, saved: view.label });
-                  }}
-                >
-                  {view.label}
-                </button>
-              );
-            })}
-          </div>
-        )}
-        {controlsOpen && (
-          <div
-            id="collection-filters"
-            data-ui="collection-secondary-controls"
-            className="flex flex-col gap-4 rounded-(--radius) border bg-card p-5 *:max-w-xl"
-          >
-            {(followUp || summaries.length > 0) && (
-              <div className="space-y-2">
-                <p className="text-xs font-medium text-muted-foreground">Show</p>
+          <div data-collection-refine>
+            <FacetBar
+              collection={collection}
+              items={items}
+              targets={targets.data}
+              conditions={conditions}
+              matching={matching}
+              onChange={setConditions}
+            />
+            <div data-collection-order>
+              {view && view.type !== "table" && layout !== "cards" && sameLayout.length > 1 && (
                 <SelectField
-                  label="Show"
-                  value={scope}
-                  options={[
-                    { value: "all", label: `All ${collection.label.toLocaleLowerCase()}` },
-                    ...(followUp
-                      ? [{ value: "follow-up", label: `${fieldLabel(followUp.name)} is overdue` }]
-                      : []),
-                    ...(summaries.length
-                      ? [{ value: "incomplete", label: "Missing details" }]
-                      : []),
-                  ]}
-                  onChange={setScope}
+                  label={view.type === "board" ? "Group by" : "Date field"}
+                  value={fieldOf(view)}
+                  options={sameLayout.map((entry) => ({
+                    value: fieldOf(entry),
+                    label: `By ${fieldLabel(fieldOf(entry)).toLocaleLowerCase()}`,
+                  }))}
+                  onChange={(value) => onSearch({ ...search, view: layout, field: value })}
                 />
-              </div>
-            )}
-            <>
-              {selected && selected.type !== "table" && !overview && (
-                <div className="space-y-2">
-                  <p className="text-xs font-medium text-muted-foreground">
-                    {selected.type === "board" ? "Group by" : "Date field"}
-                  </p>
-                  <SelectField
-                    label={selected.type === "board" ? "Group by" : "Date field"}
-                    value={selected.type === "board" ? selected.groupBy : selected.field}
-                    options={views.flatMap((view) =>
-                      view.type === selected.type && !view.label
-                        ? [
-                            {
-                              value: view.type === "board" ? view.groupBy : view.field,
-                              label: fieldLabel(view.type === "board" ? view.groupBy : view.field),
-                            },
-                          ]
-                        : [],
-                    )}
-                    onChange={(value) => onSearch({ ...search, saved: undefined, field: value })}
-                  />
-                </div>
               )}
-              <Conditions
-                collection={collection}
-                items={items}
-                conditions={conditions}
-                onChange={(next) => {
-                  const first = next[0];
-
-                  const simple =
-                    next.length === 1 && first?.op === "is" && first.values.length <= 1;
-
-                  onSearch({
-                    ...search,
-                    filter: simple ? first.field : undefined,
-                    value: simple ? first.values[0] : undefined,
-                    conditions: simple || !next.length ? undefined : next,
-                  });
-                }}
-              />
-            </>
-            <div className="space-y-2">
-              <p className="text-xs font-medium text-muted-foreground">Sort</p>
-              <SelectField
-                label="Sort"
-                value={sort}
-                options={[
-                  ...new Set([
-                    "title",
-                    ...visibleFields(collection)
-                      .filter(
-                        (field) =>
-                          field.type === "date" || field.type === "number" || field.type === "enum",
-                      )
-                      .map((field) => field.name),
-                  ]),
-                ].flatMap((name) => [
-                  { value: name, label: `${fieldLabel(name)}, ascending` },
-                  { value: `-${name}`, label: `${fieldLabel(name)}, descending` },
-                ])}
-                onChange={(value) => onSearch({ ...search, sort: value })}
-              />
+              {layout !== "calendar" && (
+                <SelectField
+                  label="Sort"
+                  value={sort}
+                  options={sortOptions(collection, sort)}
+                  onChange={(value) => onSearch({ ...search, sort: value })}
+                />
+              )}
             </div>
-            {hasFilters && (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setScope("all");
-                  onSearch({
-                    ...search,
-                    conditions: undefined,
-                    filter: undefined,
-                    value: undefined,
-                  });
-                }}
-              >
-                Clear filter
-              </Button>
-            )}
           </div>
-        )}
+        </div>
       </div>
       <ReadState pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
-      {query.data && !filtered.length && (
+      {query.data && !items.length && (
         <EmptyState
-          icon={Search}
-          title={items.length ? "No matching items." : "No items in this collection."}
+          icon={hidden ? Lock : Search}
+          title={hidden ? `All your ${noun} are private.` : "No items in this collection."}
+          description={
+            hidden
+              ? `${formatCount(hidden)} are in the vault. Private files stay hidden until you ask for them.`
+              : "Add the first one with New item, or create the file in the vault."
+          }
+          action={
+            hidden ? (
+              <Button variant="outline" onClick={() => setPrivate(true)}>
+                Show private files
+              </Button>
+            ) : undefined
+          }
         />
       )}
-      {query.data &&
-        filtered.length > 0 &&
-        (overview ? (
+      {items.length > 0 && !filtered.length && (
+        <EmptyState
+          icon={Search}
+          title="No matching items."
+          action={
+            <Button variant="outline" onClick={clear}>
+              Clear search and filters
+            </Button>
+          }
+        />
+      )}
+      {filtered.length > 0 &&
+        (layout === "cards" ? (
           <CollectionOverview
             collection={collection}
             items={filtered}
             today={today}
+            sort={sort}
             targets={targets.data}
           />
-        ) : selected?.type === "board" ? (
+        ) : view?.type === "board" ? (
           <CollectionBoard
             collection={collection}
             items={filtered}
-            field={selected.groupBy}
+            field={view.groupBy}
             today={today}
             targets={targets.data}
           />
-        ) : selected?.type === "calendar" ? (
+        ) : view?.type === "calendar" ? (
           <CollectionCalendar
             collection={collection}
             items={filtered}
-            field={selected.field}
+            field={view.field}
             today={today}
           />
         ) : (
@@ -360,6 +339,7 @@ export function CollectionView({
             targets={targets.data}
           />
         ))}
+      {items.length > 0 && <HiddenItems count={hidden} />}
     </div>
   );
 }
