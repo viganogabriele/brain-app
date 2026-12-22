@@ -18,7 +18,7 @@ services:
       caddy: { condition: service_started }
 
   fake-oidc:
-    image: node:24-alpine
+    image: node:25-alpine
     working_dir: /srv
     command:
       [
