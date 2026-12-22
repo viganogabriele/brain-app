@@ -87,18 +87,44 @@ export function arc(a: Point, b: Point) {
   };
 }
 
+/** The steepest pitch: the poles never quite face the viewer, so left and right keep their meaning. */
+export const steepest = 1.35;
+
 /**
- * The angles after a drag of `x`, `y` radians in screen directions: what faces the viewer follows the
+ * The camera after a drag of `x`, `y` radians in screen directions: what faces the viewer follows the
  * pointer. Positive pitch lifts the front, so it runs against the screen's downward `y`.
+ * The cortex turns about its own centre, which stays where it is on screen: turning about the camera's
+ * target would swing the cortex out of view once the target is a page on its surface.
  */
 export function turned(pose: Pose, x: number, y: number) {
-  return { yaw: pose.yaw + x, pitch: pose.pitch - y };
+  const yaw = pose.yaw + x;
+  const pitch = Math.max(-steepest, Math.min(steepest, pose.pitch - y));
+  const [cy, sy] = [Math.cos(pose.yaw), Math.sin(pose.yaw)];
+  const [cp, sp] = [Math.cos(pose.pitch), Math.sin(pose.pitch)];
+  const d = pose.z * cy - pose.x * sy;
+
+  // The target as the viewer sees it from the centre: the same before and after the turn.
+  const seen = {
+    x: pose.x * cy + pose.z * sy,
+    y: pose.y * cp - d * sp,
+    z: pose.y * sp + d * cp,
+  };
+
+  const [ny, my] = [Math.cos(yaw), Math.sin(yaw)];
+  const [np, mp] = [Math.cos(pitch), Math.sin(pitch)];
+  const e = seen.z * np - seen.y * mp;
+
+  return {
+    yaw,
+    pitch,
+    x: seen.x * ny - e * my,
+    y: seen.y * np + seen.z * mp,
+    z: seen.x * my + e * ny,
+  };
 }
 
 /** How far the view may be moved from the centre of the cortex, so the graph cannot get lost. */
 const roam = 1.2;
-
-const keep = (value: number) => Math.min(roam, Math.max(-roam, value));
 
 /**
  * The camera's target after moving it `x`, `y` across the screen, in graph units at the target's
@@ -108,11 +134,16 @@ export function shifted(pose: Pose, x: number, y: number) {
   const [cy, sy] = [Math.cos(pose.yaw), Math.sin(pose.yaw)];
   const [cp, sp] = [Math.cos(pose.pitch), Math.sin(pose.pitch)];
 
-  return {
-    x: keep(pose.x + x * cy + y * sp * sy),
-    y: keep(pose.y + y * cp),
-    z: keep(pose.z + x * sy - y * sp * cy),
+  const to = {
+    x: pose.x + x * cy + y * sp * sy,
+    y: pose.y + y * cp,
+    z: pose.z + x * sy - y * sp * cy,
   };
+
+  // A distance, not a box: turning keeps it, so moving after a turn never jumps back to the limit.
+  const keep = Math.min(1, roam / Math.hypot(to.x, to.y, to.z));
+
+  return { x: to.x * keep, y: to.y * keep, z: to.z * keep };
 }
 
 /** Screen position, size and orientation of every star for one camera, back to front. */

@@ -265,6 +265,45 @@ test("selects graph nodes directly, cancels gestures and opens a node by double-
   await expect(page).toHaveURL(/\/items\/contacts\/marta-quiroga.md$/);
 });
 
+test("moves the graph with Space and a drag, selecting nothing and not scrolling the page", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name === "phone", "Needs a keyboard and a mouse");
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 1280, height: 500 });
+  await page.goto("/graph");
+  const canvas = page.locator("[data-graph-3d-host] canvas");
+  await expect(canvas).toBeVisible({ timeout: 20_000 });
+  await canvas.hover();
+  await page.keyboard.down("Space");
+  await expect(canvas).toHaveCSS("cursor", "grab");
+  await page.keyboard.up("Space");
+  await expect(canvas).not.toHaveAttribute("data-space");
+
+  await page.getByRole("group", { name: "View" }).getByRole("button", { name: "2D" }).click();
+  const node = page.locator('[data-node-id="contacts/marta-quiroga.md"] circle');
+  await node.hover();
+  const scroll = await page.evaluate<number>("window.scrollY");
+  const before = await node.boundingBox();
+
+  if (!before) throw new Error("The page is not drawn");
+  const x = before.x + before.width / 2;
+  const y = before.y + before.height / 2;
+  await page.keyboard.down("Space");
+  await page.keyboard.down("Space");
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.mouse.down();
+  await page.mouse.move(x + 30, y + 20);
+  await page.mouse.up();
+  await page.keyboard.up("Space");
+  const after = await node.boundingBox();
+  expect(after?.x).toBeCloseTo(before.x + 30, 0);
+  expect(after?.y).toBeCloseTo(before.y + 20, 0);
+  expect(await page.evaluate<number>("window.scrollY")).toBe(scroll);
+  await expect(page.getByRole("complementary", { name: "Selected page" })).toBeHidden();
+});
+
 test("keeps main views and custom controls within narrow and wide screens", async ({
   page,
 }, testInfo) => {
