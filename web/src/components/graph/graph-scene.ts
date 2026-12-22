@@ -54,6 +54,8 @@ export class GraphScene {
   private frame = 0;
   private lastFrame = 0;
   private dirty = false;
+  /** Whether the picture on screen is a coarse one. */
+  private sketched = false;
 
   private pose: Pose = { ...home, yaw: -0.62, zoom: 0.8 };
   private flight?: { from: Pose; to: Pose; start: number; duration: number };
@@ -77,7 +79,7 @@ export class GraphScene {
   private dim = 0;
   private pulse?: { start: number; end: number };
 
-  private pace = new Pace(this.gpu ? 3 : 1);
+  private pace = new Pace(!this.gpu);
   private settle?: number;
 
   private palette = new Map<string, string>();
@@ -321,8 +323,21 @@ export class GraphScene {
     const drawing = this.dirty && this.width > 0 && this.height > 0;
     this.pace.tick(now, drawing);
 
-    if (!drawing) return;
+    clearTimeout(this.settle);
+
+    if (!drawing) {
+      // Counted from an idle frame: a long frame in the middle of a movement is not its end.
+      if (this.pace.draft && this.sketched)
+        this.settle = window.setTimeout(() => {
+          this.pace.rest();
+          this.invalidate();
+        }, 180);
+
+      return;
+    }
+
     this.dirty = false;
+    this.sketched = this.pace.draft;
     this.draw(now);
     // One frame more than was drawn, to learn what the last one cost.
     this.request();
@@ -425,13 +440,6 @@ export class GraphScene {
     this.labels(sharp, smooth(clamp(age * 2 - 1, 0, 1)));
 
     if (running) this.invalidate();
-    clearTimeout(this.settle);
-
-    if (this.pace.draft)
-      this.settle = window.setTimeout(() => {
-        this.pace.rest();
-        this.invalidate();
-      }, 180);
   }
 
   private tone(n: Star) {
