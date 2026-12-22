@@ -2,6 +2,7 @@ import { constellation, horizon, pick, project, type Star } from "./constellatio
 import { GraphGl, type Pose } from "./graph-gl.ts";
 import { adjacency, gpuAvailable, reducedMotion, type GraphViewProps } from "./graph-view.ts";
 import { glide, orbit } from "./orbit.ts";
+import { Pace } from "./pace.ts";
 
 interface Events {
   onFail: () => void;
@@ -52,6 +53,7 @@ export class GraphScene {
   private height = 0;
   private frame = 0;
   private lastFrame = 0;
+  private dirty = false;
 
   private pose: Pose = { ...home, yaw: -0.62, zoom: 0.8 };
   private flight?: { from: Pose; to: Pose; start: number; duration: number };
@@ -75,10 +77,7 @@ export class GraphScene {
   private dim = 0;
   private pulse?: { start: number; end: number };
 
-  /** Consecutive slow frames, how often that cost full quality, and whether it does right now. */
-  private slow = 0;
-  private strikes = 0;
-  private draft = false;
+  private pace = new Pace(this.gpu ? 3 : 1);
   private settle?: number;
 
   private palette = new Map<string, string>();
@@ -118,7 +117,7 @@ export class GraphScene {
         },
         zoom: (factor) => {
           this.halt();
-          this.pose.zoom = clamp(this.pose.zoom * factor, 0.45, 6);
+          this.pose.zoom = clamp(this.pose.zoom * factor, 0.45, 4);
           this.invalidate();
         },
         reset: () => this.fit(),
@@ -224,7 +223,7 @@ export class GraphScene {
 
   zoomBy(factor: number) {
     const target = this.flight?.to ?? this.pose;
-    this.move({ ...target, zoom: clamp(target.zoom * factor, 0.45, 6) }, 260);
+    this.move({ ...target, zoom: clamp(target.zoom * factor, 0.45, 4) }, 260);
   }
 
   private halt() {
@@ -305,10 +304,28 @@ export class GraphScene {
   }
 
   private invalidate = () => {
+    this.dirty = true;
+    this.request();
+  };
+
+  private request() {
     if (!this.shown || document.hidden) {
       cancelAnimationFrame(this.frame);
       this.frame = 0;
-    } else if (!this.frame) this.frame = requestAnimationFrame(this.draw);
+      this.pace.pause();
+    } else if (!this.frame) this.frame = requestAnimationFrame(this.tick);
+  }
+
+  private tick = (now: number) => {
+    this.frame = 0;
+    const drawing = this.dirty && this.width > 0 && this.height > 0;
+    this.pace.tick(now, drawing);
+
+    if (!drawing) return;
+    this.dirty = false;
+    this.draw(now);
+    // One frame more than was drawn, to learn what the last one cost.
+    this.request();
   };
 
   /** Advances every animation to `now`; true while any is still running. */
@@ -372,27 +389,12 @@ export class GraphScene {
     return running;
   }
 
-  /** Trades sharpness for smoothness on slow GPUs, without flickering between the two. */
-  private pace(elapsed: number) {
-    this.slow = elapsed > 24 && elapsed < 1000 ? this.slow + 1 : 0;
-
-    if (!this.draft && (this.slow >= 5 || (this.slow && (this.strikes > 1 || !this.gpu)))) {
-      this.draft = true;
-      this.strikes++;
-    }
-  }
-
-  private draw = (now: number) => {
-    this.frame = 0;
-
+  private draw(now: number) {
     const { width, height, pose } = this;
-
-    if (!width || !height) return;
 
     if (this.stale) this.upload();
     const gap = now - this.lastFrame;
     this.lastFrame = now;
-    this.pace(gap);
     const running = this.advance(now, Math.min(gap, 50));
     const scale = Math.min(width * 0.42, height * 0.385) * pose.zoom;
     const sharp = Math.min(devicePixelRatio, this.gpu ? 2 : 1);
@@ -412,8 +414,8 @@ export class GraphScene {
       width,
       height,
       scale,
-      ratio: this.draft ? Math.min(sharp, 1) * 0.66 : sharp,
-      coarse: this.draft,
+      ratio: this.pace.draft ? Math.min(sharp, 1) * 0.66 : sharp,
+      coarse: this.pace.draft,
       active: this.lit,
       focus: this.focus,
       dim: this.dim,
@@ -425,14 +427,12 @@ export class GraphScene {
     if (running) this.invalidate();
     clearTimeout(this.settle);
 
-    if (this.draft)
+    if (this.pace.draft)
       this.settle = window.setTimeout(() => {
-        this.draft = false;
-        // The pause before this frame is rest, not slowness.
-        this.lastFrame = -Infinity;
+        this.pace.rest();
         this.invalidate();
       }, 180);
-  };
+  }
 
   private tone(n: Star) {
     return this.palette.get(n.collection ?? "") || this.colours.accent;
@@ -462,6 +462,7 @@ export class GraphScene {
   /** Collection names in a column on each side, tied to the page of theirs nearest that edge. */
   private legend(opacity: number) {
     const { width, height } = this;
+    const onScreen = (n: Star) => n.sx > 0 && n.sx < width && n.sy > 0 && n.sy < height;
     const middle = width / 2;
 
     const columns: Record<"left" | "right", { anchor: Star; text: string }[]> = {
@@ -470,7 +471,7 @@ export class GraphScene {
     };
 
     for (const group of this.groups) {
-      const front = group.filter((n) => n.facing > 0.05 && n.sx > 0 && n.sx < width);
+      const front = group.filter((n) => n.facing > 0.05 && onScreen(n));
 
       if (!front.length) continue;
       const centre = front.reduce((sum, n) => sum + n.sx, 0) / front.length;

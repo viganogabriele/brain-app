@@ -373,8 +373,8 @@ export class GraphGl {
   }
 
   private ribbons(links: [Star, Star][]) {
-    // Few links are looked at closely; thousands read as texture.
-    const steps = links.length > 600 ? 10 : 24;
+    // Smooth to the eye; only a crowd too dense to follow gets by with fewer.
+    const steps = links.length > 4000 ? 12 : 24;
     const vertices = new Float32Array(links.length * (steps + 1) * 2 * ribbonFloats);
     const indices = new Uint32Array(links.length * steps * 6);
     let offset = 0;
