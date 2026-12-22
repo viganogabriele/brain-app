@@ -72,7 +72,8 @@ export default function Graph3D({
         onBackgroundClick: () => latest.current.onSelect(undefined),
         onFail: () => latest.current.onFail(),
       });
-    } catch {
+    } catch (error) {
+      console.warn("The 3D graph could not start; showing the 2D view.", error);
       latest.current.onFail();
 
       return undefined;

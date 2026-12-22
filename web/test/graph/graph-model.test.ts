@@ -1,4 +1,5 @@
-import { constellation, pick } from "../../src/components/graph/constellation.ts";
+import { arc, constellation, pick, project } from "../../src/components/graph/constellation.ts";
+import { cortexMesh, stride } from "../../src/components/graph/cortex.ts";
 import { GraphSchema } from "@brain/shared";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -103,4 +104,64 @@ it("places a thousand isolated pages on distinct finite surface points across an
 
   expect(stars.every(({ x, y, z }) => Number.isFinite(x + y + z))).toBe(true);
   expect(new Set(stars.map(({ x, y, z }) => JSON.stringify([x, y, z]))).size).toBe(1000);
+});
+
+it("projects the page the camera looks at to the centre and leaves pages behind the cortex unpickable", () => {
+  const stars = constellation(layoutGraph(graph, "3d").nodes);
+  const [target] = stars;
+
+  if (!target) throw new Error("No stars");
+  const { x, y, z } = target;
+  const view = { width: 800, height: 600, scale: 250 };
+  const yaw = Math.atan2(-x, z);
+  const pitch = Math.atan2(y, Math.hypot(x, z));
+
+  project(stars, { ...view, pose: { x, y, z, yaw, pitch, zoom: 1.5 } });
+  expect(target.sx).toBeCloseTo(400);
+  expect(target.sy).toBeCloseTo(300);
+  expect(target.facing).toBeGreaterThan(0.5);
+  expect(pick(stars, 400, 300, 0)).toBe(target);
+  expect(stars.map((n) => n.depth)).toEqual(stars.map((n) => n.depth).toSorted((a, b) => a - b));
+
+  project(stars, { ...view, pose: { x, y, z, yaw: yaw + Math.PI, pitch: -pitch, zoom: 1.5 } });
+  expect(target.facing).toBeLessThan(0);
+  expect(pick([target], target.sx, target.sy, 10)).toBeUndefined();
+});
+
+it("arcs a link from page to page above the straight line between them", () => {
+  const [a, b] = constellation(layoutGraph(graph, "3d").nodes);
+
+  if (!a || !b) throw new Error("No stars");
+  const path = arc(a, b);
+
+  for (const [point, end] of [
+    [path(0), a],
+    [path(1), b],
+  ] as const) {
+    expect(point.x).toBeCloseTo(end.x);
+    expect(point.y).toBeCloseTo(end.y);
+    expect(point.z).toBeCloseTo(end.z);
+  }
+
+  const { x, y, z } = path(0.5);
+  expect(Math.hypot(x, y, z)).toBeGreaterThan(
+    Math.hypot((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2),
+  );
+  expect(Object.values(arc(a, a)(0.5)).every(Number.isFinite)).toBe(true);
+});
+
+it("builds a finite cortex mesh with unit normals whose indices fit in 16 bits", () => {
+  const mesh = cortexMesh();
+  const vertices = mesh.points.length / stride;
+  expect(vertices).toBeLessThanOrEqual(65_536);
+  expect(mesh.indices.length).toBe(mesh.full + mesh.coarse);
+  expect(mesh.indices.reduce((max, index) => Math.max(max, index), 0)).toBeLessThan(vertices);
+  expect(mesh.points.every(Number.isFinite)).toBe(true);
+
+  for (let i = 0; i < mesh.points.length; i += stride * 997) {
+    const [nx = 0, ny = 0, nz = 0] = mesh.points.slice(i + 4, i + 7);
+    const length = Math.hypot(nx, ny, nz);
+    // The poles collapse to a point and have no direction of their own.
+    expect(length < 1e-6 || Math.abs(length - 1) < 1e-4).toBe(true);
+  }
 });

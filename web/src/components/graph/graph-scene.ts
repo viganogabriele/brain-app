@@ -1,7 +1,7 @@
-import { Cortex } from "./cortex.ts";
-import { constellation, pick, type Star } from "./constellation.ts";
-import { orbit } from "./orbit.ts";
-import { adjacency, reducedMotion, type GraphViewProps } from "./graph-view.ts";
+import { constellation, horizon, pick, project, type Star } from "./constellation.ts";
+import { GraphGl, type Pose } from "./graph-gl.ts";
+import { adjacency, gpuAvailable, reducedMotion, type GraphViewProps } from "./graph-view.ts";
+import { glide, orbit } from "./orbit.ts";
 
 interface Events {
   onFail: () => void;
@@ -9,71 +9,120 @@ interface Events {
   onBackgroundClick: () => void;
 }
 
-const home = { yaw: -0.2, pitch: 0.13, zoom: 1, x: 0, y: 0, z: 0 };
+interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
 
+const home: Pose = { yaw: -0.2, pitch: 0.13, zoom: 1, x: 0, y: 0, z: 0 };
+const poseKeys = ["yaw", "pitch", "zoom", "x", "y", "z"] as const;
+const steepest = 1.35;
+const wakeTime = 1100;
+const pulseTime = 950;
+const labelHeight = 26;
+
+/** Space the page's own controls take: the 2D/3D switch on the left, zoom buttons on the right. */
+const controls = { top: 64, zoom: 170, hint: 44 };
+
+const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
+/** The angle equal to `to` that is the shortest turn away from `from`. */
 const nearest = (from: number, to: number) =>
   from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
+const overlaps = (a: Box, b: Box) =>
+  a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+
+/**
+ * Camera, gestures and labels of the 3D graph. Draws only while something moves: at rest, and while the
+ * pointer crosses empty cortex, there is no work at all.
+ */
 export class GraphScene {
   private canvas = document.createElement("canvas");
   private ctx: CanvasRenderingContext2D;
+  private gl = new GraphGl();
+  private gpu = gpuAvailable();
   private abort = new AbortController();
   private observer: IntersectionObserver;
   private shown = true;
   private width = 0;
   private height = 0;
   private frame = 0;
-  private pose = { ...home, yaw: -0.48, zoom: 0.78 };
-  private flight?: { from: typeof home; to: typeof home; start: number };
+  private lastFrame = 0;
+
+  private pose: Pose = { ...home, yaw: -0.62, zoom: 0.8 };
+  private flight?: { from: Pose; to: Pose; start: number; duration: number };
+  private spin = { x: 0, y: 0 };
+  private wakeStart?: number;
+
   private stars: Star[] = [];
   private byId = new Map<string, Star>();
   private links: [Star, Star][] = [];
   private neighbours = new Map<string, Set<string>>();
   private visible: ReadonlySet<string> = new Set();
-  private selected?: string;
-  private mouse?: { x: number; y: number };
-  private palette = new Map<string, string>();
-  private accent = "";
-  private ink = "";
-  private ground = "";
-  private cortex = new Cortex();
-  private hubs: Star[] = [];
-  private moving = true;
-  private lastMove = -Infinity;
-  private settle?: number;
+  private groups: Star[][] = [];
   private names = new Map<string | null, string>();
+  private stale = true;
+
+  private selected?: string;
+  private hovered?: string;
+  /** Stays on the last active page while the dimming around it fades out. */
+  private lit?: Star;
+  private focus = { x: 0, y: 0, z: 0 };
+  private dim = 0;
+  private pulse?: { start: number; end: number };
+
+  /** Consecutive slow frames, how often that cost full quality, and whether it does right now. */
+  private slow = 0;
+  private strikes = 0;
+  private draft = false;
+  private settle?: number;
+
+  private palette = new Map<string, string>();
+  private colours = { accent: "", ink: "", ground: "", font: "" };
+
   constructor(host: HTMLElement, events: Events) {
-    const canvas = this.canvas;
+    const { canvas } = this;
     const ctx = canvas.getContext("2d");
 
     if (!ctx) throw new Error("Canvas unavailable");
     this.ctx = ctx;
     canvas.tabIndex = 0;
+    canvas.setAttribute("role", "application");
     canvas.setAttribute(
       "aria-label",
       "3D graph. Arrow keys rotate, plus and minus zoom, Home resets. Find a page with search.",
     );
-    host.before(this.cortex.canvas);
+    host.before(this.gl.canvas);
     host.append(canvas);
-    canvas.style.position = "relative";
     const { signal } = this.abort;
-    this.cortex.canvas.addEventListener("webglcontextlost", events.onFail, { signal });
+    this.gl.canvas.addEventListener("webglcontextlost", events.onFail, { signal });
     orbit(
       canvas,
       {
+        grab: () => this.halt(),
         rotate: (x, y) => {
-          this.flight = undefined;
-          this.moving = true;
-          this.pose.yaw += x;
-          this.pose.pitch += y;
+          this.halt();
+          this.turn(x, y);
           this.invalidate();
         },
-        zoom: (f) => this.zoomBy(f),
+        fling: (x, y) => {
+          this.halt();
+
+          if (reducedMotion()) this.turn(x * glide, y * glide);
+          else this.spin = { x, y };
+          this.invalidate();
+        },
+        zoom: (factor) => {
+          this.halt();
+          this.pose.zoom = clamp(this.pose.zoom * factor, 0.45, 6);
+          this.invalidate();
+        },
         reset: () => this.fit(),
-        hover: (e) => {
-          this.mouse = e ? { x: e.offsetX, y: e.offsetY } : undefined;
-          this.invalidate();
-        },
+        hover: (e) => this.hover(e && pick(this.stars, e.offsetX, e.offsetY, 11)?.id),
         click: (e) => {
           const node = pick(this.stars, e.offsetX, e.offsetY, e.pointerType === "touch" ? 22 : 11);
 
@@ -90,34 +139,34 @@ export class GraphScene {
     });
     this.observer.observe(canvas);
   }
+
   dispose() {
     clearTimeout(this.settle);
     this.abort.abort();
     this.observer.disconnect();
     cancelAnimationFrame(this.frame);
-    this.cortex.dispose();
+    this.gl.dispose();
     this.canvas.remove();
   }
-  resize(w: number, h: number) {
-    this.moving = true;
-    this.width = w;
-    this.height = h;
-    const ratio = Math.min(devicePixelRatio, 2);
-    this.canvas.width = w * ratio;
-    this.canvas.height = h * ratio;
-    this.canvas.style.width = w + "px";
-    this.canvas.style.height = h + "px";
-    this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+  resize(width: number, height: number) {
+    this.width = width;
+    this.height = height;
     this.invalidate();
   }
+
   setPalette(palette: Map<string, string>, accent: string) {
-    this.palette = palette;
-    this.accent = accent;
     const style = getComputedStyle(this.canvas);
-    this.ink = style.color;
-    this.ground = style.getPropertyValue("--background").trim();
-    this.invalidate();
+    this.palette = palette;
+    this.colours = {
+      accent,
+      ink: style.color,
+      ground: style.getPropertyValue("--background").trim(),
+      font: style.fontFamily,
+    };
+    this.refresh();
   }
+
   setGraph(
     nodes: GraphViewProps["nodes"],
     edges: GraphViewProps["edges"],
@@ -125,301 +174,441 @@ export class GraphScene {
   ) {
     this.names = names;
     this.byId = new Map(constellation(nodes).map((n) => [n.id, n]));
-    this.links = [];
+    this.links = edges.flatMap((edge): [Star, Star][] => {
+      const a = this.byId.get(edge.source);
+      const b = this.byId.get(edge.target);
 
-    for (const edge of edges) {
-      const a = this.byId.get(edge.source),
-        b = this.byId.get(edge.target);
-
-      if (a && b) this.links.push([a, b]);
-    }
-
+      return a && b ? [[a, b]] : [];
+    });
     this.neighbours = adjacency(edges);
-    this.setVisible(this.visible);
+    this.refresh();
   }
+
   setVisible(ids: ReadonlySet<string>) {
     this.visible = ids;
-    this.stars = [...this.byId.values()].filter((n) => ids.has(n.id));
-    this.hubs = [
-      ...new Map(
-        this.stars.toSorted((a, b) => a.linkCount - b.linkCount).map((n) => [n.collection, n]),
-      ).values(),
-    ];
-    this.cortex.paint(this.hubs, (n) => this.tone(n), this.ink, this.ground);
-    this.moving = true;
-    this.invalidate();
+    this.refresh();
   }
+
   setSelected(id?: string) {
     if (this.selected && !id) this.fit();
     this.selected = id;
-    this.invalidate();
+    this.hovered = undefined;
+    this.canvas.classList.remove("clickable");
+    this.activate(3);
   }
+
   frameInitial(id?: string) {
     if (id) this.flyTo(id);
     else this.fit();
   }
+
+  /** Turns the page's region towards the viewer along the shortest arc. */
   flyTo(id: string) {
     const n = this.byId.get(id);
 
     if (!n) return;
-
-    // Turn the chosen region towards the viewer along the shortest arc.
-    const yaw = nearest(this.pose.yaw, Math.atan2(-n.x, n.z));
-    const pitch = nearest(this.pose.pitch, Math.atan2(n.y, Math.hypot(n.x, n.z)));
-    this.move({ yaw, pitch, x: n.x, y: n.y, z: n.z, zoom: 1.55 });
-  }
-  fit() {
+    const { x, y, z } = n;
     this.move({
-      ...home,
-      yaw: nearest(this.pose.yaw, home.yaw),
-      pitch: nearest(this.pose.pitch, home.pitch),
+      x,
+      y,
+      z,
+      yaw: nearest(this.pose.yaw, Math.atan2(-x, z)),
+      pitch: clamp(Math.atan2(y, Math.hypot(x, z)), -steepest, steepest),
+      zoom: 1.55,
     });
   }
-  zoomBy(f: number) {
+
+  fit() {
+    this.move({ ...home, yaw: nearest(this.pose.yaw, home.yaw) });
+  }
+
+  zoomBy(factor: number) {
+    const target = this.flight?.to ?? this.pose;
+    this.move({ ...target, zoom: clamp(target.zoom * factor, 0.45, 6) }, 260);
+  }
+
+  private halt() {
     this.flight = undefined;
-    this.moving = true;
-    this.pose.zoom = Math.max(0.45, Math.min(6, this.pose.zoom * f));
+    this.spin = { x: 0, y: 0 };
+  }
+
+  private turn(x: number, y: number) {
+    this.pose.yaw += x;
+    this.pose.pitch = clamp(this.pose.pitch + y, -steepest, steepest);
+  }
+
+  private move(to: Pose, duration = 750) {
+    this.halt();
+    this.flight = { from: { ...this.pose }, to, start: performance.now(), duration };
     this.invalidate();
   }
-  private move(to: typeof home) {
-    this.flight = { from: { ...this.pose }, to, start: performance.now() };
+
+  private hover(id?: string) {
+    if (this.hovered === id) return;
+    this.hovered = id;
+    this.canvas.classList.toggle("clickable", !!id);
+    this.activate(id && this.gpu ? 1 : 0);
+  }
+
+  private get active() {
+    const id = this.hovered ?? this.selected;
+
+    return id && this.visible.has(id) ? this.byId.get(id) : undefined;
+  }
+
+  /** Moves the light to the hovered or selected page and sends impulses along its links. */
+  private activate(impulses: number) {
+    const { active } = this;
+
+    if (active) {
+      const start = performance.now();
+      this.pulse = this.neighbours.has(active.id)
+        ? { start, end: start + pulseTime * impulses }
+        : undefined;
+
+      if (this.dim < 0.05) this.focus = { x: active.x, y: active.y, z: active.z };
+    }
+
+    if (active) this.lit = active;
     this.invalidate();
   }
+
+  /** The data, filters or colours changed: upload them once, with the next frame. */
+  private refresh() {
+    this.stale = true;
+    this.invalidate();
+  }
+
+  private upload() {
+    this.stale = false;
+    this.stars = [...this.byId.values()].filter((n) => this.visible.has(n.id));
+    const lit = this.lit && this.visible.has(this.lit.id) ? this.byId.get(this.lit.id) : undefined;
+    this.lit = this.active ?? lit;
+
+    // `constellation` lists each collection together, its best connected page first.
+    const groups = new Map<string | null, Star[]>();
+
+    for (const n of this.stars) {
+      const group = groups.get(n.collection);
+
+      if (group) group.push(n);
+      else groups.set(n.collection, [n]);
+    }
+
+    this.groups = [...groups.values()];
+    this.gl.setScene(
+      this.stars,
+      this.groups.flatMap((group) => group.slice(0, 1)),
+      this.links.filter(([a, b]) => this.visible.has(a.id) && this.visible.has(b.id)),
+      { ...this.colours, tone: (n) => this.tone(n) },
+    );
+  }
+
   private invalidate = () => {
     if (!this.shown || document.hidden) {
       cancelAnimationFrame(this.frame);
       this.frame = 0;
+    } else if (!this.frame) this.frame = requestAnimationFrame(this.draw);
+  };
 
-      return;
+  /** Advances every animation to `now`; true while any is still running. */
+  private advance(now: number, elapsed: number) {
+    const still = reducedMotion();
+    let running = false;
+
+    if (this.flight) {
+      const { from, to, start, duration } = this.flight;
+      const t = still ? 1 : clamp((now - start) / duration, 0, 1);
+
+      for (const key of poseKeys) this.pose[key] = from[key] + (to[key] - from[key]) * smooth(t);
+
+      if (t === 1) this.flight = undefined;
+      else running = true;
     }
 
-    if (!this.frame) this.frame = requestAnimationFrame(this.draw);
-  };
+    if (this.spin.x || this.spin.y) {
+      const decay = Math.exp(-elapsed / glide);
+      // The exact integral of the decay, so the distance does not depend on the frame rate.
+      this.turn(this.spin.x * glide * (1 - decay), this.spin.y * glide * (1 - decay));
+      this.spin = { x: this.spin.x * decay, y: this.spin.y * decay };
+
+      if (Math.hypot(this.spin.x, this.spin.y) < 0.00004) this.spin = { x: 0, y: 0 };
+      else running = true;
+    }
+
+    const { active } = this;
+    const target = active ? 1 : 0;
+    const ease = still ? 1 : 1 - Math.exp(-elapsed / 90);
+    this.dim += (target - this.dim) * ease;
+
+    if (Math.abs(target - this.dim) < 0.01) this.dim = target;
+    else running = true;
+
+    if (!active && !this.dim) this.lit = undefined;
+
+    if (active) {
+      const away = Math.hypot(
+        active.x - this.focus.x,
+        active.y - this.focus.y,
+        active.z - this.focus.z,
+      );
+
+      const step = away < 0.01 ? 1 : ease;
+
+      for (const key of ["x", "y", "z"] as const)
+        this.focus[key] += (active[key] - this.focus[key]) * step;
+
+      if (step < 1) running = true;
+    }
+
+    if (this.pulse && (still || now >= this.pulse.end || !active)) this.pulse = undefined;
+
+    if (this.pulse) running = true;
+
+    this.wakeStart ??= now;
+
+    if (!still && now - this.wakeStart < wakeTime) running = true;
+
+    return running;
+  }
+
+  /** Trades sharpness for smoothness on slow GPUs, without flickering between the two. */
+  private pace(elapsed: number) {
+    this.slow = elapsed > 24 && elapsed < 1000 ? this.slow + 1 : 0;
+
+    if (!this.draft && (this.slow >= 5 || (this.slow && (this.strikes > 1 || !this.gpu)))) {
+      this.draft = true;
+      this.strikes++;
+    }
+  }
+
   private draw = (now: number) => {
     this.frame = 0;
 
-    if (this.flight) {
-      this.moving = true;
-      const { from, to, start } = this.flight;
-      const t = reducedMotion() ? 1 : Math.max(0, Math.min(1, (now - start) / 650));
-      const u = t * t * (3 - 2 * t);
+    const { width, height, pose } = this;
 
-      for (const key of ["yaw", "pitch", "zoom", "x", "y", "z"] as const)
-        this.pose[key] = from[key] + (to[key] - from[key]) * u;
+    if (!width || !height) return;
 
-      if (t === 1) this.flight = undefined;
-      else this.invalidate();
-    }
-
-    const { width: w, height: h, ctx: c, pose: p } = this;
-    c.clearRect(0, 0, w, h);
-    const scale = Math.min(w * 0.42, h * 0.385) * p.zoom;
-
-    if (this.moving) {
-      const elapsed = now - this.lastMove;
-      this.lastMove = now;
-      const preview = elapsed > 24 && elapsed < 350;
-      clearTimeout(this.settle);
-      this.cortex.draw(p, w, h, scale, preview);
-
-      if (preview)
-        this.settle = window.setTimeout(() => {
-          this.lastMove = -Infinity;
-          this.moving = true;
-          this.invalidate();
-        }, 180);
-
-      this.moving = false;
-    }
-
-    const cy = Math.cos(p.yaw),
-      sy = Math.sin(p.yaw),
-      cp = Math.cos(p.pitch),
-      sp = Math.sin(p.pitch);
+    if (this.stale) this.upload();
+    const gap = now - this.lastFrame;
+    this.lastFrame = now;
+    this.pace(gap);
+    const running = this.advance(now, Math.min(gap, 50));
+    const scale = Math.min(width * 0.42, height * 0.385) * pose.zoom;
+    const sharp = Math.min(devicePixelRatio, this.gpu ? 2 : 1);
+    const near = this.lit && this.neighbours.get(this.lit.id);
+    project(this.stars, { pose, width, height, scale });
 
     for (const n of this.stars) {
-      const x = n.x - p.x,
-        y = n.y - p.y,
-        z = n.z - p.z;
-
-      const d = z * cy - x * sy;
-      n.depth = y * sp + d * cp;
-      const perspective = 3.8 / (3.8 - n.depth);
-      n.sx = w / 2 + (x * cy + z * sy) * scale * perspective;
-      n.sy = h / 2 + (y * cp - d * sp) * scale * perspective;
-      n.size = Math.max(
-        2.4,
-        (2.3 + Math.sqrt(n.linkCount) * 1.65) *
-          perspective *
-          Math.sqrt(p.zoom) *
-          Math.min(1, w / 480),
-      );
+      n.state = n === this.lit ? 2 : near?.has(n.id) ? 1 : 0;
+      const turned = smooth(clamp((n.facing - horizon) / 0.3, 0, 1));
+      n.alpha = (0.12 + 0.88 * turned) * (n.state ? 1 : 1 - 0.75 * this.dim);
     }
 
-    this.stars.sort((a, b) => a.depth - b.depth);
-    const hover = this.mouse && pick(this.stars, this.mouse.x, this.mouse.y, 11);
-    this.canvas.classList.toggle("clickable", !!hover);
-    const active = hover?.id ?? this.selected;
-    this.cortex.canvas.style.opacity = active ? ".32" : "1";
-    const near = active ? this.neighbours.get(active) : undefined;
+    const progress = this.pulse ? ((now - this.pulse.start) % pulseTime) / pulseTime : -1;
+    const age = reducedMotion() ? 1 : clamp((now - (this.wakeStart ?? now)) / wakeTime, 0, 1);
+    this.gl.draw(this.stars, {
+      pose,
+      width,
+      height,
+      scale,
+      ratio: this.draft ? Math.min(sharp, 1) * 0.66 : sharp,
+      coarse: this.draft,
+      active: this.lit,
+      focus: this.focus,
+      dim: this.dim,
+      pulse: this.pulse ? progress * 1.5 - 0.25 : -9,
+      wake: 1 - (1 - age) ** 2,
+    });
+    this.labels(sharp, smooth(clamp(age * 2 - 1, 0, 1)));
 
-    for (const [a, b] of this.links) {
-      if (!this.visible.has(a.id) || !this.visible.has(b.id)) continue;
-      const lit = active === a.id || active === b.id;
-      const local = a.collection === b.collection;
-      c.globalAlpha = lit ? 0.87 : active ? 0.055 : local ? 0.51 : 0.29;
-      c.lineWidth = lit ? 1.65 : 1;
-      c.strokeStyle = lit ? this.accent : local ? this.tone(a) : this.ink;
-      c.beginPath();
-      c.moveTo(a.sx, a.sy);
+    if (running) this.invalidate();
+    clearTimeout(this.settle);
 
-      const dx = b.sx - a.sx,
-        dy = b.sy - a.sy;
+    if (this.draft)
+      this.settle = window.setTimeout(() => {
+        this.draft = false;
+        // The pause before this frame is rest, not slowness.
+        this.lastFrame = -Infinity;
+        this.invalidate();
+      }, 180);
+  };
 
-      c.quadraticCurveTo((a.sx + b.sx) / 2 + dy * 0.22, (a.sy + b.sy) / 2 - dx * 0.22, b.sx, b.sy);
-      c.stroke();
+  private tone(n: Star) {
+    return this.palette.get(n.collection ?? "") || this.colours.accent;
+  }
+
+  private labels(ratio: number, appear: number) {
+    const { canvas, ctx, width, height } = this;
+    const [w, h] = [Math.round(width * ratio), Math.round(height * ratio)];
+
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
     }
 
-    for (const n of this.stars) {
-      const { sx: x, sy: y, size: r } = n;
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    ctx.textBaseline = "middle";
 
-      if (x < -r || y < -r || x > w + r || y > h + r) continue;
-      const lit = active === n.id;
-      c.globalAlpha =
-        lit || near?.has(n.id)
-          ? 1
-          : active
-            ? 0.23
-            : Math.min(1, Math.max(0.4, 0.83 + n.depth * 0.42));
-      const tone = this.tone(n);
-      c.beginPath();
-      c.moveTo(x, y - r);
-      c.lineTo(x + r * 0.75, y);
-      c.lineTo(x, y + r);
-      c.lineTo(x - r * 0.75, y);
-      c.closePath();
-      c.fillStyle = n.linkCount > 4 ? tone : this.ground;
-      c.fill();
-      c.strokeStyle = tone;
-      c.lineWidth = 1.1;
-      c.stroke();
-      c.fillStyle = this.ink;
-      c.fillRect(x - 1, y - 1, 2, 2);
-      c.lineWidth = 1;
+    if (width >= 560 && this.dim < 1) this.legend(appear * (1 - this.dim));
 
-      if (lit || n.linkCount >= 7) {
-        c.strokeStyle = lit ? this.ink : tone;
-        c.globalAlpha *= lit ? 1 : 0.42;
-        c.beginPath();
-        c.arc(x, y, r + 4, 0, Math.PI * 2);
-        c.stroke();
+    if (this.lit && this.dim) this.captions(this.lit, this.dim);
+    ctx.globalAlpha = 1;
+  }
+
+  /** Collection names in a column on each side, tied to the page of theirs nearest that edge. */
+  private legend(opacity: number) {
+    const { width, height } = this;
+    const middle = width / 2;
+
+    const columns: Record<"left" | "right", { anchor: Star; text: string }[]> = {
+      left: [],
+      right: [],
+    };
+
+    for (const group of this.groups) {
+      const front = group.filter((n) => n.facing > 0.05 && n.sx > 0 && n.sx < width);
+
+      if (!front.length) continue;
+      const centre = front.reduce((sum, n) => sum + n.sx, 0) / front.length;
+      const side = centre < middle ? "left" : "right";
+
+      const anchor = front.reduce((best, n) => ((side === "left") === n.sx < best.sx ? n : best));
+
+      columns[side].push({
+        anchor,
+        text: this.names.get(anchor.collection) ?? anchor.title,
+      });
+    }
+
+    this.ctx.font = `500 12px ${this.colours.font}`;
+
+    for (const [side, column] of [
+      ["left", columns.left],
+      ["right", columns.right],
+    ] as const) {
+      const top = side === "left" ? controls.top : 12;
+      const bottom = height - (side === "left" ? controls.hint : controls.zoom) - labelHeight;
+      const gap = labelHeight + 8;
+
+      const rows = column
+        .slice(0, Math.max(0, Math.floor((bottom - top) / gap) + 1))
+        .toSorted((a, b) => a.anchor.sy - b.anchor.sy)
+        .map((label) => ({ ...label, y: label.anchor.sy - labelHeight / 2 }));
+
+      // Push overlapping rows down, then back up from the bottom edge.
+      let edge = top;
+
+      for (const row of rows) {
+        row.y = Math.max(edge, row.y);
+        edge = row.y + gap;
+      }
+
+      edge = bottom;
+
+      for (const row of rows.toReversed()) {
+        row.y = Math.min(edge, row.y);
+        edge = row.y - gap;
+      }
+
+      for (const { anchor, text, y } of rows) {
+        const label = this.clip(text, Math.min(150, width * 0.2));
+        const x = side === "left" ? 12 : width - label.width - 12;
+        const from = side === "left" ? x + label.width : x;
+        this.leader(anchor, from, y + labelHeight / 2, opacity * 0.55);
+        this.pill(label, x, y, { opacity, colour: this.tone(anchor) });
       }
     }
-
-    c.globalAlpha = 1;
-    this.labels(active);
-  };
-  private tone(n: Star) {
-    return this.palette.get(n.collection ?? "") || this.accent;
   }
-  private labels(active?: string) {
-    const { ctx: c, width: w, height: h } = this;
 
-    const used = [
-      { x: 0, y: 0, width: 130, height: 64 },
-      { x: w - 70, y: h - 165, width: 70, height: 165 },
+  /** The active page's title, then as many of its neighbours' as fit without touching. */
+  private captions(active: Star, opacity: number) {
+    const { ctx, width, height, colours } = this;
+    const near = this.neighbours.get(active.id);
+    const count = near ? [...near].filter((id) => this.visible.has(id)).length : 0;
+
+    const taken: Box[] = [
+      { x: 0, y: 0, width: 116, height: controls.top - 8 },
+      { x: width - 62, y: height - controls.zoom, width: 62, height: controls.zoom },
+      { x: 0, y: height - controls.hint, width: width < 560 ? 0 : 280, height: controls.hint },
     ];
 
-    if (!active && w < 560) return;
-    const targets = active ? [this.byId.get(active)] : this.hubs;
+    const place = (n: Star, label: { text: string; width: number }, force: boolean) => {
+      const x = clamp(n.sx - label.width / 2, 6, width - label.width - 6);
+      const below = { x, y: n.sy + n.size + 9, width: label.width, height: labelHeight };
+      const above = { ...below, y: n.sy - n.size - 9 - labelHeight };
 
-    const seen = new Set<string | null>();
-    c.textBaseline = "middle";
-    c.font = (active ? "600 13px " : "500 12px ") + getComputedStyle(this.canvas).fontFamily;
+      const free = [below, above].find(
+        (box) =>
+          box.y >= 4 &&
+          box.y + labelHeight <= height - 4 &&
+          !taken.some((other) => overlaps(box, other)),
+      );
 
-    for (const n of targets) {
-      if (used.length >= (w < 480 ? 5 : 8)) break;
+      const box = free ?? (force ? below : undefined);
 
-      if (!n || seen.has(n.collection)) continue;
+      if (box) taken.push(box);
 
-      if (n.sx < 0 || n.sy < 0 || n.sx > w || n.sy > h) continue;
-      const count = this.neighbours.get(n.id)?.size ?? 0;
-      const suffix = active ? `  ·  ${count} ${count === 1 ? "link" : "links"}` : "";
-      let title = active ? n.title : (this.names.get(n.collection) ?? n.title);
-      const max = Math.min(w - 32, active ? 340 : Math.min(140, w * 0.17));
+      return box;
+    };
 
-      while (title.length > 1 && c.measureText(title + suffix).width > max)
-        title = title.slice(0, -2) + "…";
+    ctx.font = `600 13px ${colours.font}`;
+    const suffix = `  ·  ${count} ${count === 1 ? "link" : "links"}`;
+    const title = this.clip(active.title, Math.min(width - 32, 340), suffix);
+    const own = active.sx > 0 && active.sx < width && place(active, title, true);
 
-      const label = title + suffix,
-        width = c.measureText(label).width + 16,
-        height = 26;
+    if (own) this.pill(title, own.x, own.y, { opacity, colour: colours.ink, solid: true });
+    ctx.font = `500 12px ${colours.font}`;
 
-      const left = n.sx < w / 2;
+    // Front to back, so the closest neighbours get the space.
+    for (const n of this.stars.toReversed()) {
+      if (n.state !== 1 || n.facing < 0 || n.sx < 0 || n.sx > width) continue;
+      const label = this.clip(n.title, 170);
+      const box = place(n, label, false);
 
-      const x = active
-        ? Math.max(6, Math.min(w - width - 6, n.sx - width / 2))
-        : left
-          ? 12
-          : w - width - 12;
-
-      const anchor = left ? x + width : x;
-
-      if (!active && Math.abs(anchor - n.sx) < 12) continue;
-
-      for (const y of [
-        n.sy + n.size + 7,
-        n.sy - n.size - height - 7,
-        n.sy + n.size + 30,
-        n.sy - n.size - height - 30,
-        n.sy + n.size + 56,
-        n.sy - n.size - height - 56,
-        n.sy + n.size + 82,
-        n.sy - n.size - height - 82,
-        ...(active ? [68, h - 70] : []),
-      ]) {
-        if (
-          y < 5 ||
-          y + height > h - 39 ||
-          used.some(
-            (b) => x < b.x + b.width && x + width > b.x && y < b.y + b.height && y + height > b.y,
-          )
-        )
-          continue;
-
-        if (
-          !active &&
-          this.stars.some(
-            (s) =>
-              Math.abs(s.sx - x - width / 2) < width / 2 + s.size &&
-              Math.abs(s.sy - y - height / 2) < height / 2 + s.size,
-          )
-        )
-          continue;
-
-        if (!active || Math.abs(y + height / 2 - n.sy) > n.size + 25) {
-          c.strokeStyle = this.tone(n);
-          c.globalAlpha = 0.6;
-          c.beginPath();
-          c.moveTo(n.sx, n.sy);
-
-          if (!active) c.lineTo(anchor + (left ? 16 : -16), y + height / 2);
-          c.lineTo(active ? n.sx : anchor, y + height / 2);
-          c.stroke();
-        }
-
-        c.fillStyle = this.ground;
-        c.globalAlpha = active ? 0.98 : 0.6;
-        c.beginPath();
-        c.roundRect(x, y, width, height, 7);
-        c.fill();
-        c.globalAlpha = 1;
-        c.fillStyle = active ? this.ink : this.tone(n);
-        c.fillText(label, x + 8, y + height / 2);
-        used.push({ x, y, width, height });
-        seen.add(n.collection);
-        break;
-      }
+      if (box) this.pill(label, box.x, box.y, { opacity, colour: this.tone(n) });
     }
+  }
+
+  private clip(text: string, max: number, suffix = "") {
+    const { ctx } = this;
+    let short = text;
+
+    while (short.length > 1 && ctx.measureText(short + suffix).width > max)
+      short = `${short.slice(0, -2).trimEnd()}…`;
+
+    return { text: short + suffix, width: ctx.measureText(short + suffix).width + 18 };
+  }
+
+  private leader(n: Star, x: number, y: number, opacity: number) {
+    const { ctx } = this;
+    const bend = x + Math.sign(n.sx - x) * 16;
+    ctx.globalAlpha = opacity;
+    ctx.strokeStyle = this.tone(n);
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(bend, y);
+    ctx.lineTo(n.sx, n.sy);
+    ctx.stroke();
+  }
+
+  private pill(
+    label: { text: string; width: number },
+    x: number,
+    y: number,
+    look: { opacity: number; colour: string; solid?: boolean },
+  ) {
+    const { ctx } = this;
+    ctx.globalAlpha = look.opacity * (look.solid ? 0.96 : 0.72);
+    ctx.fillStyle = this.colours.ground;
+    ctx.beginPath();
+    ctx.roundRect(x, y, label.width, labelHeight, 8);
+    ctx.fill();
+    ctx.globalAlpha = look.opacity;
+    ctx.fillStyle = look.colour;
+    ctx.fillText(label.text, x + 9, y + labelHeight / 2 + 0.5);
   }
 }

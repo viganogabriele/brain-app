@@ -148,7 +148,18 @@
 [data-graph-3d-host]:active {
   cursor: grabbing;
 }
+[data-graph-cortex] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+[data-graph-cortex][hidden] {
+  display: none;
+}
 [data-graph-3d-host] canvas {
+  position: relative;
   display: block;
   outline: none;
 }

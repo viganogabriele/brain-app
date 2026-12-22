@@ -182,6 +182,52 @@ test("focuses a page in the graph, follows its links and opens it", async ({ pag
   await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
 });
 
+test("opens a focused page from the 3D graph, which draws nothing at rest", async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.addInitScript(`
+    window.graphFrames = 0;
+    const { drawElements } = WebGL2RenderingContext.prototype;
+    WebGL2RenderingContext.prototype.drawElements = function (...args) {
+      window.graphFrames++;
+      drawElements.apply(this, args);
+    };
+  `);
+  await page.goto("/graph?focus=contacts/marta-quiroga.md");
+  const canvas = page.locator("[data-graph-3d-host] canvas");
+  await expect(canvas).toBeVisible();
+
+  const frames = () => page.evaluate<number>("window.graphFrames");
+
+  // The flight and the impulses end, then no frame follows for a whole second.
+  await expect
+    .poll(
+      async () => {
+        const before = await frames();
+        await page.waitForTimeout(1000);
+
+        return before > 0 && (await frames()) === before;
+      },
+      { timeout: 45_000 },
+    )
+    .toBe(true);
+
+  // The focused page sits in the middle; a click on an already selected page opens it.
+  await canvas.click();
+  await expect(page).toHaveURL(/\/items\/contacts\/marta-quiroga.md$/);
+});
+
+test("falls back to the flat graph when the GPU context is lost", async ({ page }) => {
+  await page.goto("/graph");
+  const cortex = page.locator("canvas[data-graph-cortex]");
+  await expect(cortex).toBeAttached({ timeout: 20_000 });
+  await page.evaluate(`
+    document.querySelector("canvas[data-graph-cortex]")
+      .getContext("webgl2").getExtension("WEBGL_lose_context").loseContext()
+  `);
+  await expect(page.locator("[data-graph-stage]")).toBeVisible();
+  await expect(page.getByRole("button", { name: "3D" })).toBeDisabled();
+});
+
 test("selects graph nodes directly, cancels gestures and opens a node by double-click", async ({
   page,
 }, testInfo) => {

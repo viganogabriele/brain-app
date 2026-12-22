@@ -118,7 +118,7 @@ collection: raw ideas, as cards
 
 stale the contacts and partners drifting away
 resurface three random notes a day, to stumble on old thinking
-graph every link, with signals travelling along them
+graph every link, arcing over a brain coloured by collection
 activity six months of vault changes as a heatmap
 ```
 

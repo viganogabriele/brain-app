@@ -1,0 +1,78 @@
+import { expect, it, vi } from "vite-plus/test";
+
+import { orbit } from "../../src/components/graph/orbit.ts";
+
+function setup() {
+  const canvas = document.createElement("canvas");
+  canvas.setPointerCapture = () => undefined;
+  const abort = new AbortController();
+
+  const calls = {
+    rotate: vi.fn(),
+    fling: vi.fn(),
+    grab: vi.fn(),
+    zoom: vi.fn(),
+    hover: vi.fn(),
+    click: vi.fn(),
+    reset: vi.fn(),
+  };
+
+  orbit(canvas, calls, abort.signal);
+
+  const send = (type: string, id: number, x: number, y: number, time: number) => {
+    const event = new MouseEvent(type, { clientX: x, clientY: y, button: 0 });
+    Object.defineProperties(event, { pointerId: { value: id }, timeStamp: { value: time } });
+    canvas.dispatchEvent(event);
+  };
+
+  return { canvas, abort, calls, send };
+}
+
+it("treats a still press as a click and a drag as a rotation that glides on release", () => {
+  const { calls, send } = setup();
+  send("pointerdown", 1, 10, 10, 0);
+  send("pointermove", 1, 12, 11, 8);
+  send("pointerup", 1, 12, 11, 16);
+  expect(calls.click).toHaveBeenCalledOnce();
+  expect(calls.rotate).not.toHaveBeenCalled();
+
+  send("pointerdown", 1, 10, 10, 100);
+  send("pointermove", 1, 40, 10, 116);
+  send("pointermove", 1, 70, 10, 132);
+  send("pointerup", 1, 70, 10, 140);
+  expect(calls.click).toHaveBeenCalledOnce();
+  expect(calls.rotate).toHaveBeenCalledTimes(2);
+  expect(calls.fling).toHaveBeenCalledOnce();
+  expect(calls.fling.mock.calls[0]?.[0]).toBeGreaterThan(0);
+});
+
+it("stays put after a pause before release and never flings out of a pinch", () => {
+  const { calls, send } = setup();
+  send("pointerdown", 1, 10, 10, 0);
+  send("pointermove", 1, 60, 10, 16);
+  send("pointerup", 1, 60, 10, 400);
+  expect(calls.fling).not.toHaveBeenCalled();
+
+  send("pointerdown", 1, 0, 0, 500);
+  send("pointerdown", 2, 100, 0, 510);
+  send("pointermove", 2, 200, 0, 520);
+  expect(calls.zoom).toHaveBeenLastCalledWith(2);
+  send("pointerup", 2, 200, 0, 525);
+  send("pointerup", 1, 0, 0, 530);
+  expect(calls.fling).not.toHaveBeenCalled();
+  expect(calls.click).not.toHaveBeenCalled();
+});
+
+it("answers the keyboard and stops listening once aborted", () => {
+  const { canvas, abort, calls } = setup();
+  const press = (key: string) => canvas.dispatchEvent(new KeyboardEvent("keydown", { key }));
+  press("ArrowRight");
+  press("+");
+  press("Home");
+  expect(calls.fling).toHaveBeenCalledOnce();
+  expect(calls.zoom).toHaveBeenCalledWith(1.2);
+  expect(calls.reset).toHaveBeenCalledOnce();
+  abort.abort();
+  press("Home");
+  expect(calls.reset).toHaveBeenCalledOnce();
+});
