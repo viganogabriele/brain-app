@@ -30,29 +30,42 @@ export function reducedMotion() {
   );
 }
 
-let webgl: boolean | undefined;
+type Graphics = "none" | "software" | "gpu";
 
-/** True when the browser can create a WebGL context (jsdom and locked-down browsers cannot). */
-export function webglAvailable(): boolean {
-  if (webgl !== undefined) return webgl;
+let graphics: Graphics | undefined;
 
-  if (typeof window === "undefined" || typeof window.WebGLRenderingContext === "undefined") {
-    webgl = false;
-
-    return webgl;
-  }
+function detect(): Graphics {
+  if (typeof window === "undefined" || typeof window.WebGL2RenderingContext === "undefined")
+    return "none";
 
   try {
-    const canvas = document.createElement("canvas");
-    const context = canvas.getContext("webgl2") ?? canvas.getContext("webgl");
+    const gl = document.createElement("canvas").getContext("webgl2");
 
-    webgl = Boolean(context);
-    context?.getExtension("WEBGL_lose_context")?.loseContext();
+    if (!gl) return "none";
+    const info = gl.getExtension("WEBGL_debug_renderer_info");
+    const renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+    gl.getExtension("WEBGL_lose_context")?.loseContext();
+
+    return /swiftshader|llvmpipe|softpipe|software|basic render/i.test(renderer)
+      ? "software"
+      : "gpu";
   } catch {
-    webgl = false;
+    return "none";
   }
+}
 
-  return webgl;
+/** True when the browser can create a WebGL 2 context (jsdom and locked-down browsers cannot). */
+export function webglAvailable(): boolean {
+  graphics ??= detect();
+
+  return graphics !== "none";
+}
+
+/** False when the browser emulates the GPU on the CPU, where every pixel is expensive. */
+export function gpuAvailable(): boolean {
+  graphics ??= detect();
+
+  return graphics === "gpu";
 }
 
 /** Undirected neighbour lists for the given edges. */

@@ -8,7 +8,6 @@
     "preview": "vp preview"
   },
   "dependencies": {
-    "3d-force-graph": "^1.80.3",
     "@brain/shared": "workspace:*",
     "@codemirror/lang-markdown": "^6.5.3",
     "@codemirror/language": "^6.13.1",
@@ -41,7 +40,6 @@
     "remark-gfm": "^4.0.1",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.3",
-    "three": "^0.187.0",
     "unist-util-visit": "^5.2.0",
     "zod": "^4.6.7"
   },
@@ -54,7 +52,6 @@
     "@types/mdast": "^4.0.4",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@types/three": "^0.187.0",
     "@types/unist": "^3.0.3",
     "@vitejs/plugin-react": "^6.3.1",
     "jsdom": "^31.3.0",

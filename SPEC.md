@@ -322,7 +322,8 @@ One page for every item, collection or note:
 - **History**: the file's recent commits with origin and Undo.
 
 ### 5.5 Graph
-2D force-directed graph of all non-private items. Node colour = collection, size = number of links. Filter
+Graph of all non-private items, in 3D (pages on a brain, one region per collection) or as a flat
+force-directed map; without WebGL 2 only the flat one. Node colour = collection, size = number of links. Filter
 chips per collection and per tag; search flies to a node. Click: highlight neighbours and show a side card
 (title, collection, summary fields, counts of links per collection, Open). Double-click opens the page.
 Works with touch on the phone.
@@ -423,7 +424,7 @@ Chosen for one long-lived process that holds the index, the watcher, the git que
 - **Client**: React 19 + TypeScript SPA on Vite, TanStack Router with file-based routing, TanStack Query
   (SSE events invalidate queries), Tailwind CSS v4 through its Vite plugin with CSS-first config (no
   `tailwind.config.js`), shadcn/ui, lucide icons, react-markdown + remark-gfm + a small wikilink plugin,
-  CodeMirror 6 for "Edit source", `react-force-graph-2d` for the graph. No chart library.
+  CodeMirror 6 for "Edit source", `d3-force` for the flat graph and plain WebGL 2 for the 3D one. No chart library.
 - **Quality**: oxlint with the anti-slop rule set (`github.com/dmmulroy/anti-slop`, adapted) and
   `github.com/shadcn-ui/lint`, both in the `lint` script; oxfmt for formatting. No ESLint, no Prettier.
   Vitest (parser, writer, git queue, agent runner first: that is where data can be lost), Playwright for a
@@ -454,7 +455,7 @@ Each phase is usable on its own.
 - Screens or code for a specific domain (LinkedIn analytics, CRM rules, editorial workflows): those are
   collections, views and chat.
 - A prompt library, plugin system or settings screen inside the app.
-- 3D graph, maps, spreadsheet imports, automatic posting to external services.
+- Maps, spreadsheet imports, automatic posting to external services.
 - A native mobile app.
 
 ---
@@ -469,7 +470,7 @@ layouts below, not its domain screens. Never copy its data into the repository.
 |---|---|
 | D7, M19 Agent chat + diff | **The core.** Becomes the persistent right pane (desktop) and the Chat tab (phone). The diff card stays; Approve/Reject only for guarded changes, otherwise "Applied" + Undo |
 | D1, M1 Overview | **Today** (§5.2): keep This week, Recent changes, the health card, and Reconnect as the generic "Getting stale". Drop Next post and LinkedIn at a glance |
-| D2, M2 Graph | Keep, 2D only, filters from collections and tags; drop project state and date range filters |
+| D2, M2 Graph | Keep, 2D and 3D, filters from collections and tags; drop project state and date range filters |
 | D5, D9, D10, D12, M6, M7, M9, M11 item pages | **One item page** (§5.4), D5 Person as the layout model: header, properties, body, Linked, History. Drop per-type blocks (claim/story check, metrics form, previous/next edition) |
 | D6, D11, D13, M8, M10, M12 lists | **Collection view, Table** (People and Events tables are the model) |
 | D3, M3 Pipeline | **Collection view, Board**: one collection, one enum field. Drop the Scheduled/Published columns that mixed other files; keep the drag write preview as a toast |

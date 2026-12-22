@@ -17,7 +17,7 @@ function readPalette(
   for (const collection of new Set(nodes.map((node) => node.collection))) {
     probe.dataset.collectionColor = colourOf(collection);
     const tone = getComputedStyle(probe).getPropertyValue("--collection-tone").trim();
-    palette.set(collection ?? "", tone || "#e6e8ef");
+    palette.set(collection ?? "", tone || getComputedStyle(probeHost).color);
   }
 
   probe.remove();
@@ -27,6 +27,7 @@ function readPalette(
 }
 
 export default function Graph3D({
+  groups,
   nodes,
   edges,
   visible,
@@ -38,9 +39,12 @@ export default function Graph3D({
   onOpen,
   onFail,
   ref,
-}: GraphViewProps & { onFail: () => void; ref?: Ref<GraphViewHandle> }) {
+}: GraphViewProps & {
+  groups: { name: string | null; label: string; count: number }[];
+  onFail: () => void;
+  ref?: Ref<GraphViewHandle>;
+}) {
   const host = useRef<HTMLDivElement>(null);
-  const labels = useRef<HTMLDivElement>(null);
   const scene = useRef<GraphScene | null>(null);
   const latest = useRef({ selected, onSelect, onOpen, onFail });
 
@@ -48,14 +52,13 @@ export default function Graph3D({
 
   useEffect(() => {
     const element = host.current;
-    const labelLayer = labels.current;
 
-    if (!element || !labelLayer) return undefined;
+    if (!element) return undefined;
 
     let instance: GraphScene;
 
     try {
-      instance = new GraphScene(element, labelLayer, {
+      instance = new GraphScene(element, {
         onNodeClick: (id) => {
           const current = latest.current;
 
@@ -69,7 +72,8 @@ export default function Graph3D({
         onBackgroundClick: () => latest.current.onSelect(undefined),
         onFail: () => latest.current.onFail(),
       });
-    } catch {
+    } catch (error) {
+      console.warn("The 3D graph could not start; showing the 2D view.", error);
       latest.current.onFail();
 
       return undefined;
@@ -96,8 +100,12 @@ export default function Graph3D({
     if (!instance || !host.current) return;
     const { palette, accent } = readPalette(host.current, nodes, colourOf);
     instance.setPalette(palette, accent);
-    instance.setGraph(nodes, edges);
-  }, [nodes, edges, colourOf]);
+    instance.setGraph(
+      nodes,
+      edges,
+      new Map(groups.map((g) => [g.name, g.label + "  ·  " + g.count])),
+    );
+  }, [nodes, edges, colourOf, groups]);
 
   useEffect(() => {
     scene.current?.setVisible(visible);
@@ -127,7 +135,6 @@ export default function Graph3D({
   return (
     <div data-graph-3d>
       <div ref={host} data-graph-3d-host />
-      <div ref={labels} data-graph-labels aria-hidden="true" />
     </div>
   );
 }

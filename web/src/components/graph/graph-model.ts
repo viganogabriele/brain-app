@@ -75,8 +75,15 @@ export function uniqueEdges(graph: Graph): { source: string; target: string }[] 
 }
 
 /** A settled force-directed layout. Deterministic for the same graph. */
-export function layoutGraph(graph: Graph): GraphLayout {
+export function layoutGraph(graph: Graph, mode: "2d" | "3d" = "2d"): GraphLayout {
   const edges = uniqueEdges(graph);
+
+  if (mode === "3d")
+    return {
+      edges,
+      nodes: graph.nodes.map((n) => ({ ...n, x: 0, y: 0, radius: nodeRadius(n.linkCount) })),
+      bounds: { x: 0, y: 0, width: 0, height: 0 },
+    };
 
   const nodes: SimulationNode[] = graph.nodes.map((node) => ({
     ...node,

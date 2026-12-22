@@ -245,6 +245,17 @@ left-top floating panel of filter chips (one per collection with counts, then ta
 to a node; side card on click (title, collection, summary, link counts per collection, Open). On the phone
 the side card is a bottom sheet.
 
+The 3D view (`components/graph/`) has no 3D library:
+
+- `cortex.ts` shapes the two hemispheres; `constellation.ts` places each collection as a region on them and
+  projects pages to the screen. Markers and picking share those projected positions.
+- `graph-gl.ts` draws three WebGL 2 passes: cortex, links (ribbons arcing over it) and markers.
+  `graph-scene.ts` owns the camera and the labels, which are drawn on a 2D canvas above.
+- A chosen page dims everything but its surroundings, names its neighbours and sends three impulses along its
+  links; hovering sends one. Reduced motion skips every animation.
+- Nothing is drawn at rest. Frames that keep missing their time drop to a coarser mesh and resolution until
+  the movement ends.
+
 ## Search (D18 → SPEC §5.6)
 
 `⌘K` dialog (shadcn Command): a borderless field over the rows. "Go to" lists the pages, spaces and

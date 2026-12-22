@@ -36,7 +36,7 @@ export default defineConfig(({ mode }) => ({
   build: {
     outDir: "dist",
     emptyOutDir: true,
-    // The 3D graph (three.js) and the source editor (CodeMirror) load only when opened, as their own
+    // The 3D graph and the source editor (CodeMirror) load only when opened, as their own
     // chunks; they are large by nature. Everything on the first paint stays well under this.
     chunkSizeWarningLimit: 1600,
     // Fonts and images are files, never data: URLs, so the CSP needs no `data:` for fonts.
