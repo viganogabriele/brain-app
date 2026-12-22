@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { appendFile, unlink, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import {
@@ -96,6 +96,20 @@ it("preserves a private item's slug as plain public prose and redacts only its p
       files: [publicPath],
     });
   }
+});
+
+it("names no issue file in the changes, since its name is the issue's title", async () => {
+  const path = ".brain/issues/jonas-weber/fire-him.md";
+  await mkdir(join(root, ".brain/issues/jonas-weber"), { recursive: true });
+  await commit([path], `app: create issue ${path}`);
+  await commit([path, "index.md"], `app: index.md and ${path}`);
+
+  for (const url of ["/api/changes", `/api/changes?path=${encodeURIComponent(path)}`, "/api/today"])
+    expect(await (await app.request(url)).text(), url).not.toContain("fire-him");
+
+  const shown = CommitSchema.array().parse(await (await app.request("/api/changes")).json());
+  expect(shown[0]).toMatchObject({ subject: "app: index.md and a private file" });
+  expect(await (await app.request("/api/changes?private=1")).text()).toContain("fire-him");
 });
 
 const readMeta = async (query: string) =>

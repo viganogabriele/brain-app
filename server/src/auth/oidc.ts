@@ -1,3 +1,5 @@
+import { createHash } from "node:crypto";
+
 import * as client from "openid-client";
 import { z } from "zod";
 
@@ -169,6 +171,19 @@ export function isAllowed(config: OidcConfig, claims: IdentityClaims): boolean {
     return true;
 
   return (claims.groups ?? []).some((group) => config.allowedGroups.includes(group));
+}
+
+/** Identifies the rules for who may enter; it changes with the provider, the client or an allowlist. */
+export function accessPolicy(config: OidcConfig): string {
+  const rules = [
+    config.issuer.href,
+    config.clientId,
+    config.allowedSubjects.toSorted(),
+    config.allowedEmails.toSorted(),
+    config.allowedGroups.toSorted(),
+  ];
+
+  return createHash("sha256").update(JSON.stringify(rules)).digest("base64url");
 }
 
 /** The avatar is kept only when the provider itself serves it: the CSP allows images from there alone. */

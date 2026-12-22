@@ -60,7 +60,7 @@ export interface VaultFile {
   body: string;
   /** Links in frontmatter values and in the body (code spans and fences excluded). */
   links: FileLink[];
-  /** `private: true` in the frontmatter, or matched by a `private` glob. */
+  /** `private: true` in the frontmatter, a frontmatter that does not parse, or a `private` glob. */
   isPrivate: boolean;
   /** Matched by a `readonly` glob. */
   isReadonly: boolean;

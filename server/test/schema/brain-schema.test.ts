@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { parseBrainSchema, rulesOf } from "../../src/schema/brain-schema.ts";
+import { parseBrainSchema, parseVaultRules, rulesOf } from "../../src/schema/brain-schema.ts";
 import { exampleSchemaText } from "./fixtures.ts";
 
 describe("brain schema", () => {
@@ -28,6 +28,21 @@ describe("brain schema", () => {
     expect(result.schema).toBeNull();
     expect(result.error).toBeTruthy();
     expect(result.error).not.toMatch(/[\r\n]/);
+  });
+
+  it("reads the glob lists of a schema that is wrong elsewhere, and only of a readable one", () => {
+    const text = '{"private":["journal/**"],"readonly":["a.md"],"collections":{"x":{"views":3}}}';
+
+    expect(parseBrainSchema(text).schema).toBeNull();
+    expect(parseVaultRules(text)).toEqual({
+      ignore: [],
+      private: ["journal/**"],
+      readonly: ["a.md"],
+    });
+    expect(parseVaultRules(null)).toEqual({ ignore: [], private: [], readonly: [] });
+
+    for (const broken of ["{", "null", "[]", '{"private":"journal"}', '{"private":["a",1]}'])
+      expect(parseVaultRules(broken)).toBeNull();
   });
 
   it("allows absent keys, ignores unknown keys, and handles a missing file", () => {

@@ -61,6 +61,12 @@ On first start the app clones `VAULT_REPO` into `VAULT_DIR` (empty for a fresh c
 repository works: the first change made in the app creates its `main` branch. An existing clone is used as
 it is.
 
+The app reaches the remote only over SSH (`git@host:path` or `ssh://`), HTTPS or a local path (`file://`). It
+does not start with a `VAULT_REPO` or `GIT_REMOTE` that uses `http://`, `git://` or another protocol, and an
+existing clone with such a remote shows a sync error until you change it with `git remote set-url`. The app
+never runs the clone's git hooks, and writes a symlink from the repository as a plain file. If your vault has
+symlinks and you run git yourself in `VAULT_DIR`, first run `git config core.symlinks false` there.
+
 GitHub's SSH host keys are pinned in [`deploy/github_known_hosts`](../deploy/github_known_hosts) (copied
 from `https://api.github.com/meta`, checked against the fingerprints GitHub publishes at
 docs.github.com → "GitHub's SSH key fingerprints"):
@@ -111,17 +117,27 @@ the most stable choice), `OIDC_ALLOWED_EMAILS` (verified emails only) and `OIDC_
 `groups` scope). At least one must be set; a match on any is enough. After your first sign-in, the server log
 has a line `{"kind":"security","event":"login","sub":"…"}`: you can move to `OIDC_ALLOWED_SUBJECTS=<that sub>`.
 
+Changing the provider, the client or any `OIDC_ALLOWED_*` value and restarting signs everyone out, so a
+person you remove from the allowlist loses access at once. Removing someone only from a group in Pocket ID
+takes effect at their next sign-in. In both cases, also revoke the MCP tokens that person created: tokens
+are independent of sign-in and keep working until they expire or you revoke them.
+
 What the app does: Authorization Code flow with PKCE (S256), `state` bound to the browser by a short-lived
-cookie, `nonce`; discovery from `${OIDC_ISSUER_URL}/.well-known/openid-configuration`; the ID token's
+encrypted cookie, `nonce`; discovery from `${OIDC_ISSUER_URL}/.well-known/openid-configuration`; the ID token's
 signature is checked against the provider's JWKS (cached, fetched again when a new key id appears), as are
 `iss`, `aud`, `exp` and `nonce`. Sessions are opaque random ids in a `__Host-brain-session` cookie (HttpOnly,
 Secure, SameSite=Lax, Path=/), stored in `app.db` by keyed hash, with an idle limit (`SESSION_IDLE_MINUTES`,
-12 h) and an absolute one (`SESSION_ABSOLUTE_HOURS`, 7 days); a new id on every sign-in; Sign out revokes it
-and ends the Pocket ID session too.
+12 h) and an absolute one (`SESSION_ABSOLUTE_HOURS`, 7 days); a new id on every sign-in; Sign out revokes it,
+clears what the app stored in that browser and ends the Pocket ID session too.
 
 ## 4. Build the image
 
 Run `docker compose build` from the project directory.
+
+The base images are named by tag, and a tag can move to another image. For repeatable builds, pin them to a
+digest you have checked (`docker buildx imagetools inspect <image>` prints it): `NODE_IMAGE` for the app
+(`docker compose build --build-arg NODE_IMAGE=node:24-bookworm-slim@sha256:…`) and `image:` of `caddy` in
+`compose.yaml`. Update the digests regularly, or you stop getting security fixes.
 
 ## 5. DNS
 
@@ -140,7 +156,7 @@ docker compose logs -f brain-app
 ```
 
 Path B (Tailscale only): omit `BRAIN_DOMAIN` and `ACME_EMAIL`. Set `AUTH_MODE=tailscale`, `ALLOWED_USER=<your tailscale login>` and
-`PUBLIC_URL=https://<machine>.<tailnet>.ts.net` (or leave `PUBLIC_URL` empty) in `.env`, then
+`PUBLIC_URL=https://<machine>.<tailnet>.ts.net` in `.env` (required: the app refuses any other `Host`), then
 
 ```sh
 docker compose -f compose.yaml -f deploy/compose.tailscale.yaml up -d --build brain-app
@@ -153,21 +169,47 @@ to start with `TRUST_PROXY=true` (that is, behind Caddy): only Tailscale Serve m
 
 > **Trust boundary for Tailscale mode:** `deploy/compose.tailscale.yaml` publishes `127.0.0.1:3000` on the
 > host and trusts `Tailscale-User-Login` based on network topology alone. Any local process on the host (or
-> another container attached to the same Docker network) can reach port `3000` and forge that header. Only
-> use Tailscale mode on a single-tenant host you fully control, or run Tailscale as a sidecar sharing the
-> container's network namespace without publishing port `3000`.
+> another container attached to the same Docker network) can reach port `3000` and forge that header. Web
+> pages count too: a page open in a browser on the host can try to reach a loopback port (DNS rebinding), and
+> only the app's `Host` check stops it. Only use Tailscale mode on a single-tenant host you fully control,
+> or run Tailscale as a sidecar sharing the container's network namespace without publishing port `3000`.
+>
+> As a precaution, use Docker Engine 28 or later (`docker version`) when you publish the port. Older engines
+> could expose a port published on `127.0.0.1` to other machines on the same local network segment. With an
+> older engine, use the sidecar.
 
 > **Vault check command:** `.brain/schema.json` `check` commands are disabled by default. Configure
 > `BRAIN_CHECK_COMMAND` in `.env` instead of enabling `ALLOW_VAULT_CHECK=true`. Enabling
 > `ALLOW_VAULT_CHECK=true` means anyone with push access to the vault repository can execute commands as
-> the `brain-app` server user.
+> the `brain-app` server user. So does a `BRAIN_CHECK_COMMAND` that runs a file of the vault, such as
+> `python3 tools/check.py`. The check's clean environment is not a sandbox
+> ([`SECURITY.md`](../SECURITY.md)).
+
+To use a check, copy the script out of the vault, read it, and mount it read-only. The app starts it in the
+vault's folder, so it must take the vault from the working directory, as
+[`examples/vault/tools/check.py`](../examples/vault/tools/check.py) does. Put this in `compose.override.yaml`,
+next to `compose.yaml`:
+
+```yaml
+services:
+  brain-app:
+    volumes:
+      - ./check.py:/etc/brain/check.py:ro
+```
+
+and `BRAIN_CHECK_COMMAND=python3 -I /etc/brain/check.py` in `.env`. Path A reads the override file by itself;
+in path B add `-f compose.override.yaml` to the command. When the vault's copy changes, read it again before
+you copy it again.
 
 How the containers are set up: brain-app has no published port in path A (only Caddy reaches it, on the
 compose network), runs as `BRAIN_UID` with every capability dropped, `no-new-privileges` and a read-only root
 filesystem (writable: the vault, the data folder, and in-memory `/tmp` and home); logs
-rotate at 3 × 10 MB per container. It refuses to start without sign-in on a non-loopback address
-(`AUTH_MODE=none` is for development on 127.0.0.1 only), and in `oidc` mode it ignores any
-`Tailscale-User-Login` header and any `Host` other than `PUBLIC_URL`'s.
+rotate at 3 × 10 MB per container. Memory and process limits (`mem_limit`, `pids_limit` in `compose.yaml`)
+keep a runaway container from taking the host down. It refuses to start without sign-in on a non-loopback address
+(`AUTH_MODE=none` is for development on 127.0.0.1 only), or when `PUBLIC_URL`, `TRUST_PROXY` or the `OIDC_*`
+client settings describe a published server while `AUTH_MODE` is missing or `none`. In `oidc` mode it ignores
+any `Tailscale-User-Login` header, and in both modes it refuses any `Host` other than `PUBLIC_URL`'s. The data
+folder and `app.db` are readable only by the app's user, and must be outside the vault.
 
 ## 7. Post-deploy checklist
 
@@ -274,6 +316,24 @@ docker compose up -d --build
 
 and restore the `app.db` copied before the update if the newer version had migrated it. Old images:
 `docker image prune`.
+
+### Update from signed tags
+
+`git pull` installs whatever `main` holds: anyone who can push there runs code on your server. Prefer signed
+tags, above all for an unattended updater. Put the public key you trust in the keyring of the host user that
+updates, then:
+
+```sh
+git fetch --tags
+git verify-tag <tag>                                 # stop if this fails
+git merge-base --is-ancestor HEAD <tag>              # stop if this fails: the tag is older
+git checkout <tag>
+docker compose up -d --build
+```
+
+The second check matters because an old tag stays correctly signed: without it, someone could make the
+updater reinstall a version with known holes. If there is no signed tag for the version you want, review the
+commits and sign a tag yourself.
 
 ### Host updater handshake (opt-in)
 
@@ -400,13 +460,18 @@ safely without races or duplicate runs:
 1. **Serialize all runs with a host-private lock**: acquire a non-blocking exclusive lock
    (`flock -n`) on a lock file outside the container mounts (for example `/run/brain-updater/updater.lock`).
    If another run already holds the lock, exit `0` cleanly — the active run will handle updates.
-2. **Ignore temporary files**: only watch or inspect the exact file `<UPDATER_REQUEST_DIR>/request.json`
-   (never `.request.*.tmp` dot-files). Verify it is a regular file (`!isSymlink`), <= 4 KiB, and
-   valid JSON before reading `requestId`.
+2. **Watch one file, and do not read it in place**: only watch for the exact file
+   `<UPDATER_REQUEST_DIR>/request.json` (never `.request.*.tmp` dot-files). The container can write to this
+   directory, so it can replace the file between a check and a read. Move it away first (step 3).
 3. **Consume before fetching/building**: after acquiring the lock, atomically record `state: "checking"`
    in `status.json` (write a temp file in `UPDATER_STATUS_DIR`, fsync, `rename()` over `status.json`),
-   then immediately consume `request.json` by atomically `rename()`ing it to a host-private scratch
-   path on the same filesystem or `unlink()`ing it **before** fetching or building.
+   then immediately consume `request.json` **before** fetching or building:
+   - `rename()` it into a private directory on the same filesystem, outside both mounts, that only the
+     updater can write to.
+   - Open the moved file with `O_RDONLY | O_NOFOLLOW | O_NONBLOCK`. On that open descriptor, check with
+     `fstat` that it is a regular file, read at most 4 KiB plus one byte, and refuse anything longer or not
+     valid JSON. Only then use `requestId`, and only as a UUID. Never open the path a second time.
+   - Delete the moved file. A refused file is still consumed.
    - Consuming up front prevents `systemd.path` / file watchers from re-triggering in a tight loop
      if a build or verification fails.
    - Because `status.json` is already `"checking"` or `"updating"`, any **Update now** clicks during

@@ -55,6 +55,7 @@ describe("MCP access page", () => {
           name: "Claude Code laptop",
           prefix: secret.slice(0, MCP_TOKEN_PREFIX.length + 6),
           allowPrivate: true,
+          readOnly: true,
           createdAt: "2026-12-20T20:00:00.000Z",
           lastUsedAt: null,
           expiresAt: "2027-03-20T20:00:00.000Z",
@@ -92,12 +93,23 @@ describe("MCP access page", () => {
     });
     await chooseOption("Expires", "In 90 days");
     fireEvent.click(screen.getByRole("switch", { name: "Allow private items" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Read only" }));
     fireEvent.click(screen.getByRole("button", { name: "Create key" }));
 
     expect(await screen.findByText("Copy your new key now")).toBeTruthy();
+    const sent = fetcher.mock.calls.find(([, init]) => init?.method === "POST")?.[1]?.body;
+    expect(sent).toBe(
+      JSON.stringify({
+        name: "Claude Code laptop",
+        allowPrivate: true,
+        readOnly: true,
+        expiresInDays: 90,
+      }),
+    );
     expect(screen.getByText(secret)).toBeTruthy();
     expect(screen.getByText(/\$\{BRAIN_MCP_TOKEN\}/)).toBeTruthy();
     expect(await screen.findByText("Private items")).toBeTruthy();
+    expect(screen.getByText("Read only", { selector: "[data-slot=badge]" })).toBeTruthy();
 
     // Dismissing removes the one-time secret banner.
     fireEvent.click(screen.getByRole("button", { name: "Hide the key" }));

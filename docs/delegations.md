@@ -4,11 +4,11 @@ The **Delegations** view (`/delegations`) is a single, read-only view across all
 
 ## Discovery and configuration
 
-By default, Brain App discovers any Markdown file in the vault whose slug is `delegations` (for example `work/polinetwork/delegations.md`). You can also declare one or more explicit register paths in `.brain/schema.json`:
+By default, Brain App discovers any Markdown file in the vault whose slug is `delegations` (for example `work/team/delegations.md`). You can also declare one or more explicit register paths in `.brain/schema.json`:
 
 ```json
 {
-  "delegations": "work/polinetwork/delegations.md"
+  "delegations": "work/team/delegations.md"
 }
 ```
 
@@ -16,7 +16,7 @@ or with multiple register files:
 
 ```json
 {
-  "delegations": ["work/polinetwork/delegations.md", "work/polinetwork/admin-delegations.md"]
+  "delegations": ["work/team/delegations.md", "work/team/admin-delegations.md"]
 }
 ```
 
@@ -53,7 +53,7 @@ Columns are matched by header name and can appear in any order.
 
 ### Backward compatibility with existing 10-column tables
 
-Existing registers without an `Assigned by` column (such as current rows in `work/polinetwork/delegations.md`) continue to parse without changes and without warnings:
+Existing registers without an `Assigned by` column continue to parse without changes and without warnings:
 
 ```md
 | ID       | Team   | Title                    | Lead              | Contributors     | Status  | Due        | Next step       | Result | Result link |

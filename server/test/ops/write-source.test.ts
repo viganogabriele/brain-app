@@ -172,6 +172,37 @@ describe("writeSource", () => {
       expect(await fixture.status()).toBe("");
     });
 
+    it("a file with a link that was shown as a placeholder, so it cannot be destroyed", async () => {
+      const path = "notes/scratch.md";
+      await fixture.seed(path, "# Scratch\n`[[jonas-weber]]`\n");
+      const shown = fixture.index.item(path, PUBLIC);
+      expect(shown?.body).toBe("# Scratch\n`…`\n");
+
+      const request = {
+        path,
+        content: `${shown?.body}More.\n`,
+        baseHash: await fixture.hash(path),
+      };
+
+      expect(await fixture.ops.writeSource(request, PUBLIC)).toMatchObject({
+        ok: false,
+        status: 422,
+        error: { code: "invalid" },
+      });
+      expect(await fixture.read(path)).toBe("# Scratch\n`[[jonas-weber]]`\n");
+      expectOk(await fixture.ops.writeSource(request, PRIVATE));
+    });
+
+    it("content above the size cap", async () => {
+      const result = await fixture.ops.writeSource(
+        { path: PATH, content: "é".repeat(300_000), baseHash: await fixture.hash(PATH) },
+        PRIVATE,
+      );
+
+      expect(result).toMatchObject({ ok: false, status: 422, error: { code: "invalid" } });
+      expect(await fixture.status()).toBe("");
+    });
+
     it("unknown paths, templates and paths outside the vault", async () => {
       for (const path of [
         "notes/nothing.md",
@@ -211,7 +242,7 @@ describe("writeSource", () => {
     expectOk(
       await fixture.ops.writeSource(
         { path, content: `${before}\nMore words.\n`, baseHash: await fixture.hash(path) },
-        PUBLIC,
+        PRIVATE,
       ),
     );
 
@@ -222,7 +253,7 @@ describe("writeSource", () => {
           content: "---\ntitle: Fixed\nstatus: draft\n---\n\nFixed.\n",
           baseHash: await fixture.hash(path),
         },
-        PUBLIC,
+        PRIVATE,
       ),
     );
   });

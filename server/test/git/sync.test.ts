@@ -60,6 +60,15 @@ it("supports a remote URL without upstream configuration", async () => {
   expect(queue.status().ahead).toBe(0);
 });
 
+it.each(["http", "git"])("says that a remote over %s is not allowed", async (scheme) => {
+  await command(repo.root, ["remote", "set-url", "origin", `${scheme}://host.invalid/vault.git`]);
+  expect(await queue.pull()).toEqual({ ok: false });
+  expect(queue.status()).toMatchObject({
+    state: "error",
+    message: expect.stringContaining(`The vault's remote uses ${scheme}, which the app does not`),
+  });
+});
+
 it("counts unpushed commits with a remote URL before the first pull", async () => {
   await command(repo.root, ["branch", "--unset-upstream"]);
   queue = new GitQueue({ root: repo.root, author: null, remote: repo.remote });
@@ -179,7 +188,8 @@ it("retries failed pushes three times with 1s and 3s backoff and reports ahead",
   await writeFile(join(repo.root, "entry.md"), "unpushed\n");
   await queue.commitPaths(["entry.md"], "app: unpushed");
   const attempts = join(repo.dir, "attempts");
-  const hook = join(repo.root, ".git/hooks/pre-push");
+  // The remote refuses the push: the clone's own hooks never run.
+  const hook = join(repo.remote, "hooks/pre-receive");
   await writeFile(hook, `#!/bin/sh\necho attempt >> '${attempts}'\necho retry-test >&2\nexit 1\n`, {
     mode: 0o755,
   });

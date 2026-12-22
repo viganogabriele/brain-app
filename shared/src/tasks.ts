@@ -44,6 +44,8 @@ export const AppTaskSchema = TaskInputSchema.extend({
   createdAt: z.string(),
   updatedAt: z.string(),
   sourcePath: z.string().nullable(),
+  /** Made from something private: MCP tokens without private access never see it. */
+  private: z.boolean().optional(),
   share: TaskShareSchema.nullish(),
 });
 

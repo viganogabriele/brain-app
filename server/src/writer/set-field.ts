@@ -36,7 +36,7 @@ function trailingComment(text: string): string {
     return "";
   }
 
-  const space = text.slice(0, comment.offset).match(/[\t ]*$/)?.[0] ?? "";
+  const space = text.slice(0, comment.offset).match(/(?<![\t ])[\t ]*$/)?.[0] ?? "";
 
   return space + comment.source;
 }

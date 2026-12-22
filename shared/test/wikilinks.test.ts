@@ -2,6 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { linkKey, parseWikilinks, slugOf } from "../src/wikilinks.ts";
 
+const targets = (text: string) => parseWikilinks(text).map((link) => link.target);
+
 describe("parseWikilinks", () => {
   it("reads the four link forms", () => {
     const text = "[[a]] [[b|Bee]] [[c#Part two]] [[dir/sub/d]] [[dir/e.md#H|Alias]]";
@@ -19,6 +21,26 @@ describe("parseWikilinks", () => {
     const text = "see `[[not-a-link]]`\n```\n[[nor-this]]\n```\nbut [[this]]";
 
     expect(parseWikilinks(text).map((link) => link.target)).toEqual(["this"]);
+  });
+
+  it("closes a fence only with the same mark, at least as long and with nothing after it", () => {
+    expect(targets("```\n~~~\n[[in]]\n```\n[[out]]")).toEqual(["out"]);
+    expect(targets("````\n```\n[[in]]\n````\n[[out]]")).toEqual(["out"]);
+    expect(targets("~~~\n~~~ text\n[[in]]\n~~~~  \n[[out]]")).toEqual(["out"]);
+    expect(targets("```ts\n```ts\n[[in]]\n```\r\n[[out]]")).toEqual(["out"]);
+    expect(targets("  ```\n[[in]]\n   ```\n[[out]]")).toEqual(["out"]);
+    expect(targets("``` a`b\n[[out]]")).toEqual(["out"]);
+    expect(targets("```\n[[in]]\n``\n[[in-too]]")).toEqual([]);
+  });
+
+  it("finds links inside code when asked", () => {
+    const text = "`[[a]]`\n```\n[[b]]\n```\n[[c]]";
+
+    expect(parseWikilinks(text, { code: true }).map((link) => link.target)).toEqual([
+      "a",
+      "b",
+      "c",
+    ]);
   });
 
   it("ignores empty and unclosed links", () => {

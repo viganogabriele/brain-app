@@ -260,7 +260,7 @@ Variables set in your shell win over `.env`. Without `AUTH_MODE` the server list
 | `AUTH_MODE`                           | `none`              | `oidc`, `tailscale` or `none` (loopback only)                                                        |
 | `PORT`, `HOST`                        | `3000`, `127.0.0.1` | where the server listens                                                                             |
 | `TZ`                                  | system              | timezone for Today and the agenda                                                                    |
-| `BRAIN_CHECK_COMMAND`                 | none                | server-configured check command (preferred over vault `check`)                                       |
+| `BRAIN_CHECK_COMMAND`                 | none                | check command, run in the vault's folder; keep its script outside the vault                          |
 | `ALLOW_VAULT_CHECK`                   | `false`             | opt-in to run `.brain/schema.json`'s `check` command (grants server code execution to vault pushers) |
 | `GH_TOKEN`                            | none                | read-only token for private repositories on project pages                                            |
 

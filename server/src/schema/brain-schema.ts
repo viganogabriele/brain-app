@@ -33,6 +33,9 @@ const CollectionSchema = z.object({
 
 export type CollectionDeclaration = z.infer<typeof CollectionSchema>;
 
+/** picomatch throws on a glob longer than 65,536 characters. */
+const GlobsSchema = z.array(z.string().max(1000));
+
 export interface BrainSchema {
   collections?: Record<string, CollectionDeclaration>;
   order?: string[];
@@ -46,9 +49,9 @@ export interface BrainSchema {
 export const BrainSchemaSchema: z.ZodType<BrainSchema> = z.object({
   collections: z.record(z.string(), CollectionSchema).optional(),
   order: z.array(z.string()).optional(),
-  ignore: z.array(z.string()).optional(),
-  private: z.array(z.string()).optional(),
-  readonly: z.array(z.string()).optional(),
+  ignore: GlobsSchema.optional(),
+  private: GlobsSchema.optional(),
+  readonly: GlobsSchema.optional(),
   check: z.string().optional(),
   delegations: z.union([z.string(), z.array(z.string())]).optional(),
 });
@@ -81,6 +84,29 @@ export function parseBrainSchema(text: string | null): BrainSchemaResult {
       schema: null,
       error: (error instanceof Error ? error.message : "Invalid JSON").replace(/[\r\n]+/g, " "),
     };
+  }
+}
+
+const RulesSchema = z.object({
+  ignore: GlobsSchema.default([]),
+  private: GlobsSchema.default([]),
+  readonly: GlobsSchema.default([]),
+});
+
+/** What holds while nobody knows which files are private: all of them are, and none can be written. */
+export const LOCKED_RULES: VaultRules = { ignore: [], private: ["**"], readonly: ["**"] };
+
+/**
+ * The glob lists on their own, so that a mistake anywhere else in the schema does not make private files
+ * public. Null when they cannot be read.
+ */
+export function parseVaultRules(text: string | null): VaultRules | null {
+  if (text === null) return rulesOf(null);
+
+  try {
+    return RulesSchema.safeParse(JSON.parse(text)).data ?? null;
+  } catch {
+    return null;
   }
 }
 

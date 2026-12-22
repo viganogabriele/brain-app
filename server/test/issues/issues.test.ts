@@ -74,6 +74,8 @@ async function setupVault() {
   await git(root, ["init", "-q"]);
   await git(root, ["config", "user.name", "Test User"]);
   await git(root, ["config", "user.email", "test@example.com"]);
+  // A developer's own signing setup can take seconds per commit.
+  await git(root, ["config", "commit.gpgsign", "false"]);
   await git(root, ["add", "."]);
   await git(root, ["commit", "-q", "-m", "initial"]);
 
@@ -110,6 +112,57 @@ async function setupVault() {
 
   return { root, index, queue, tasks, hub, events, service, app };
 }
+
+describe("tasks of private issues", () => {
+  it("remembers them at startup and when the issue is deleted, but not while the schema is broken", async () => {
+    const { root, index, tasks, service } = await setupVault();
+    const base = { notes: "", due: null, priority: "normal", listId: null } as const;
+    await mkdir(join(root, ".brain/issues/a"), { recursive: true });
+
+    const convert = async (title: string, project: string) => {
+      const { id } = tasks.create({ ...base, title });
+      await writeFile(
+        join(root, `.brain/issues/a/${title}.md`),
+        `---\nid: ${title}\ntitle: ${title}\nproject: ${project}\ntaskId: ${id}\n---\n`,
+      );
+    };
+
+    const marked = () =>
+      tasks
+        .list()
+        .flatMap((task) => (task.private ? [task.title] : []))
+        .toSorted();
+
+    await convert("open", "work/alpha.md");
+    await convert("secret", "work/secret-app.md");
+    const schema = await readFile(join(root, ".brain/schema.json"), "utf8");
+    await writeFile(join(root, ".brain/schema.json"), "{ broken");
+    const locked = await VaultIndex.open(root, { timezone: "UTC" });
+    indexes.push(locked);
+    const queue = new GitQueue({ root, author: null, remote: null });
+    await createIssuesService({ root, index: locked, queue, tasks }).rememberPrivateTasks();
+    expect(marked()).toEqual([]);
+
+    await writeFile(join(root, ".brain/schema.json"), schema);
+    await index.reload();
+    await service.rememberPrivateTasks();
+    expect(marked()).toEqual(["secret"]);
+
+    await convert("later", "work/secret-app.md");
+    await git(root, ["add", "-A"]);
+    await git(root, ["commit", "-q", "-m", "external: issue"]);
+    const issue = (await service.list({ includePrivate: true })).find(({ id }) => id === "later");
+
+    const removed = await service.remove(
+      "later",
+      { baseHash: issue?.hash ?? "" },
+      { includePrivate: true },
+    );
+
+    expect(removed.ok).toBe(true);
+    expect(marked()).toEqual(["later", "secret"]);
+  });
+});
 
 describe("internal issue service and HTTP routes", () => {
   it("creates, updates, archives, unarchives and deletes issues as git-committed markdown files", async () => {
@@ -373,6 +426,81 @@ describe("internal issue service and HTTP routes", () => {
     expect(privateList.find((entry) => entry.id === publicIssue.id)?.description).toContain(
       "Secret token [private]",
     );
+  });
+
+  it("marks a task made from a private or partly hidden issue as private", async () => {
+    const { root, service, tasks } = await setupVault();
+    const everything = { includePrivate: true };
+
+    const convert = async (projectPath: string, title: string, description: string) => {
+      const created = await service.create(
+        { projectPath, title, description, type: "bug", priority: "normal" },
+        everything,
+      );
+
+      if (!created.ok) throw new Error(created.message);
+      const { id, hash, path } = created.data;
+      const converted = await service.convertToTask(id, { baseHash: hash }, everything);
+
+      if (!converted.ok) throw new Error(converted.message);
+
+      return { task: tasks.list().find((task) => task.id === converted.data.task.id), path };
+    };
+
+    const secret = await convert("work/secret-app.md", "Roadmap", "Sell it.");
+    expect(secret.task?.private).toBe(true);
+    expect(await readFile(join(root, secret.path), "utf8")).toContain("private: true");
+
+    expect((await convert("work/alpha.md", "Lines", "Code 1 [private]")).task?.private).toBe(true);
+    expect((await convert("work/alpha.md", "Links", "[[secret-app]]")).task?.private).toBe(true);
+    const plain = await convert("work/alpha.md", "Plain", "See [[missing]].");
+    expect(plain.task?.private).toBe(false);
+    expect(await readFile(join(root, plain.path), "utf8")).not.toContain("private: true");
+
+    // Editing the task does not make it public.
+    tasks.update(secret.task?.id ?? "", { version: 1, done: true });
+    expect(tasks.list().find((task) => task.id === secret.task?.id)).toMatchObject({
+      done: true,
+      private: true,
+    });
+  });
+
+  it("refuses to write over hidden links or titles, or to convert them, with Show private off", async () => {
+    const { root, service } = await setupVault();
+    await mkdir(join(root, ".brain/issues/alpha"), { recursive: true });
+
+    const write = (name: string, title: string, body: string) =>
+      writeFile(
+        join(root, `.brain/issues/alpha/${name}.md`),
+        `---\nid: ${name}\nproject: work/alpha.md\ntitle: ${title}\n---\n\n${body}\n`,
+      );
+
+    await write("link", "Link", "Part of [[secret-app]].");
+    await write("marked", "Layoffs # [private]", "Soon.");
+
+    const issues = await service.list({ includePrivate: false });
+    expect(JSON.stringify(issues)).not.toMatch(/secret-app|layoffs/i);
+
+    for (const { id, hash } of issues) {
+      const off = { includePrivate: false };
+      expect(await service.update(id, { baseHash: hash, title: "New" }, off)).toMatchObject({
+        status: 422,
+      });
+      expect(await service.convertToTask(id, { baseHash: hash }, off)).toMatchObject({
+        status: 422,
+      });
+    }
+
+    // The mark is a comment and gets lost when the owner edits: the issue must stay hidden.
+    const marked = issues.find((issue) => issue.id === "marked");
+    await service.update(
+      "marked",
+      { baseHash: marked?.hash ?? "", status: "done" },
+      { includePrivate: true },
+    );
+    expect((await service.list({ includePrivate: false })).map((issue) => issue.id)).toEqual([
+      "link",
+    ]);
   });
 
   it("notifies the watcher when an external file is written under .brain/issues", async () => {

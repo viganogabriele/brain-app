@@ -149,6 +149,116 @@ describe("privacy across every index query", () => {
       "contacts/plans.md",
     );
   });
+  it("redacts links inside code, whatever the state of the fences", async () => {
+    const path = "notes/code.md";
+    await writeFile(
+      join(root, path),
+      "# Code\n`[[diary]]`\n```\n~~~\n[[jonas-weber]]\n```\n[[jonas-weber|J]]\n````\n```\n[[diary#x]] [[jonas-weber`x`]]\n",
+    );
+    await index.reload([path]);
+    const item = index.item(path, { includePrivate: false });
+    expect(item?.body).toBe("# Code\n`…`\n```\n~~~\n…\n```\nJ\n````\n```\n… [[jonas-weber`x`]]\n");
+    expect(item?.source).toBeNull();
+    expect(index.item(path, { includePrivate: true })?.links.map((link) => link.raw)).toEqual([
+      "[[jonas-weber|J]]",
+    ]);
+  });
+  it("redacts a link that code starts inside of", async () => {
+    await writeFile(join(root, "notes/code.md"), "See [[jonas-weber`x`]].\n");
+    await index.reload(["notes/code.md"]);
+    expect(index.item("notes/code.md", { includePrivate: false })?.body).toBe("See ….\n");
+  });
+  it("redacts other text as it does page bodies, and unresolved links when asked", () => {
+    const text = "[[diary]] [[jonas-weber|J]] [[marta-quiroga]] [[nobody-here]] [[nobody-here|N]]";
+    expect(index.redact(text)).toBe("… J [[marta-quiroga]] [[nobody-here]] [[nobody-here|N]]");
+    expect(index.redact(text, { unresolved: true })).toBe("… J [[marta-quiroga]] … N");
+  });
+  it("remembers private paths across restarts, also of files deleted in between", async () => {
+    let stored: string[] = [];
+
+    const privatePaths = {
+      load: () => stored,
+      hadRules: () => null,
+      save: (paths: string[]) => {
+        stored = paths;
+      },
+    };
+
+    const reopen = async () => {
+      index.close();
+      index = await VaultIndex.open(root, { timezone: "UTC", privatePaths });
+    };
+
+    await writeFile(join(root, "notes/linked.md"), "[[jonas-weber]] [[diary]] [[scratch]]\n");
+    await reopen();
+    expect(stored).toContain("contacts/jonas-weber.md");
+    expect(stored).not.toContain("notes/scratch.md");
+
+    await unlink(join(root, "contacts/jonas-weber.md"));
+    await index.reload(["contacts/jonas-weber.md"]);
+    await reopen();
+    index.close();
+    await unlink(join(root, "journal/diary.md"));
+    await unlink(join(root, "notes/scratch.md"));
+    await reopen();
+    expect(index.item("notes/linked.md", { includePrivate: false })?.body).toBe(
+      "… … [[scratch]]\n",
+    );
+    expect(index.isPrivatePath("contacts/jonas-weber.md")).toBe(true);
+    expect(index.isPrivatePath("notes/scratch.md")).toBe(false);
+  });
+  it("hides a page whose frontmatter does not parse, with its name and what it says", async () => {
+    await writeFile(
+      join(root, "notes/slipped.md"),
+      "---\nprivate: true\ntitle: [unclosed\n---\nSequesteredtoken\n",
+    );
+    await writeFile(join(root, "notes/linked.md"), "See [[slipped]].\n");
+    await index.reload(["notes/slipped.md", "notes/linked.md"]);
+    const text = JSON.stringify(everyQuery(index, { includePrivate: false }));
+    expect(text).not.toContain("slipped");
+    expect(text).not.toContain("Sequesteredtoken");
+    expect(index.problems({ includePrivate: true })).toContainEqual(
+      expect.objectContaining({ kind: "frontmatter", path: "notes/slipped.md" }),
+    );
+  });
+  it("tells the owner how many files are hidden because they cannot be read, and tokens nothing", async () => {
+    const owner = { includePrivate: false };
+    const token = { includePrivate: false, hideUnresolved: true };
+    const all = { includePrivate: true };
+
+    const notice = () =>
+      index.problems(owner).flatMap((entry) => (entry.path === null ? [entry.message] : []));
+
+    // The example vault has one broken note of its own.
+    await unlink(join(root, "notes/broken-frontmatter.md"));
+    await index.reload();
+    const hiddenBefore = index.hiddenCount(owner);
+    const contactsBefore = index.hiddenCount(owner, "contacts");
+    const tokenBefore = JSON.stringify(everyQuery(index, token));
+    expect(notice()).toEqual([]);
+
+    await writeFile(join(root, "contacts/oversized.md"), "a".repeat(1024 * 1024 + 1));
+    await index.reload(["contacts/oversized.md"]);
+    expect(notice()).toEqual([
+      "1 file is hidden because it cannot be read. Turn on Show private to see it.",
+    ]);
+    expect(index.hiddenCount(owner, "contacts")).toBe(contactsBefore + 1);
+
+    await writeFile(join(root, "notes/slipped.md"), "---\ntitle: [unclosed\n---\n");
+    await index.reload(["notes/slipped.md"]);
+    expect(notice()).toEqual([
+      "2 files are hidden because they cannot be read. Turn on Show private to see them.",
+    ]);
+    expect(index.hiddenCount(owner)).toBe(hiddenBefore + 2);
+    expect(JSON.stringify(everyQuery(index, owner))).not.toMatch(/oversized|slipped/);
+
+    expect(JSON.stringify(everyQuery(index, token))).toBe(tokenBefore);
+    expect(index.hiddenCount(token)).toBe(0);
+    expect(index.problems(all).map((entry) => entry.path)).toEqual(
+      expect.arrayContaining(["contacts/oversized.md", "notes/slipped.md"]),
+    );
+    expect(index.problems(all).some((entry) => entry.path === null)).toBe(false);
+  });
   it("drops whole marked fields, including continuation lines, titles and links", async () => {
     await writeFile(
       join(root, "notes/marked.md"),

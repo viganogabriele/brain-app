@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 
 import { expect, test } from "@playwright/test";
 
-const REGISTER_REL = "work/polinetwork/delegations.md";
+const REGISTER_REL = "work/team/delegations.md";
 
 const INITIAL_REGISTER = `# Synthetic team delegation register
 

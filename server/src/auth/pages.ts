@@ -33,12 +33,15 @@ export function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-function copyFor(kind: AuthPageKind, signIn: string, appName: string): PageCopy {
+/** Not the name in `.brain/theme.md`: that one comes from the vault, and anyone can open these pages. */
+const NEUTRAL_NAME = "Brain";
+
+function copyFor(kind: AuthPageKind, signIn: string): PageCopy {
   const pages: Record<AuthPageKind, PageCopy> = {
     denied: {
       status: 403,
       eyebrow: "Access denied",
-      title: `This account cannot open ${appName}`,
+      title: `This account cannot open ${NEUTRAL_NAME}`,
       body: "You signed in, but this account is not on the list of accounts allowed here. Sign out of the identity provider and try another account, or ask the owner to add you.",
       action: { label: "Try another account", href: signIn },
     },
@@ -88,13 +91,8 @@ const ORB =
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7c9cff"/><stop offset=".5" stop-color="#c084fc"/><stop offset="1" stop-color="#5ee7f2"/></linearGradient></defs><circle cx="32" cy="32" r="30" fill="url(#g)"/></svg>',
   );
 
-export function renderAuthPage(
-  kind: AuthPageKind,
-  nonce: string,
-  signInHref: string,
-  appName: string,
-): AuthPage {
-  const copy = copyFor(kind, signInHref, appName);
+export function renderAuthPage(kind: AuthPageKind, nonce: string, signInHref: string): AuthPage {
+  const copy = copyFor(kind, signInHref);
 
   const action = copy.action
     ? `<a class="button" href="${escapeHtml(copy.action.href)}">${escapeHtml(copy.action.label)}</a>`
@@ -109,7 +107,7 @@ export function renderAuthPage(
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#05060a">
-<title>${escapeHtml(copy.eyebrow)} · ${escapeHtml(appName)}</title>
+<title>${escapeHtml(copy.eyebrow)} · ${NEUTRAL_NAME}</title>
 <link rel="icon" href="${ORB}">
 <style nonce="${escapeHtml(nonce)}">
 :root{color-scheme:dark;--fg:#eef0f6;--muted:#a9aec0;--accent:#7c9cff;--ink:#05060a}
@@ -127,7 +125,7 @@ p{margin:0;color:var(--muted)}
 </head>
 <body>
 <main>
-<div class="brand"><img src="${ORB}" alt="" width="32" height="32">${escapeHtml(appName)}</div>
+<div class="brand"><img src="${ORB}" alt="" width="32" height="32">${NEUTRAL_NAME}</div>
 <p class="eyebrow">${escapeHtml(copy.eyebrow)}</p>
 <h1>${escapeHtml(copy.title)}</h1>
 <p>${escapeHtml(copy.body)}</p>

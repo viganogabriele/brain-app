@@ -15,6 +15,7 @@ export interface AuthenticatedMcpToken {
   id: string;
   name: string;
   allowPrivate: boolean;
+  readOnly: boolean;
 }
 
 export interface McpTokenStoreOptions {
@@ -34,6 +35,7 @@ const TokenRowSchema = z.object({
   prefix: z.string(),
   token_hash: z.string(),
   allow_private: z.union([z.literal(0), z.literal(1)]),
+  read_only: z.union([z.literal(0), z.literal(1)]),
   created_at: z.number(),
   last_used_at: z.number().nullable(),
   expires_at: z.number().nullable(),
@@ -52,6 +54,7 @@ function toSummary(row: TokenRow): McpTokenSummary {
     name: row.name,
     prefix: row.prefix,
     allowPrivate: row.allow_private === 1,
+    readOnly: row.read_only === 1,
     createdAt: new Date(row.created_at).toISOString(),
     lastUsedAt: row.last_used_at === null ? null : new Date(row.last_used_at).toISOString(),
     expiresAt: row.expires_at === null ? null : new Date(row.expires_at).toISOString(),
@@ -73,7 +76,7 @@ export function openMcpTokenStore(path: string, options: McpTokenStoreOptions = 
   function list(): McpTokenSummary[] {
     return db
       .prepare(
-        "SELECT id, name, prefix, token_hash, allow_private, created_at, last_used_at, expires_at, revoked_at FROM mcp_tokens ORDER BY created_at DESC, rowid DESC",
+        "SELECT id, name, prefix, token_hash, allow_private, read_only, created_at, last_used_at, expires_at, revoked_at FROM mcp_tokens ORDER BY created_at DESC, rowid DESC",
       )
       .all()
       .map((row) => toSummary(TokenRowSchema.parse(row)));
@@ -92,10 +95,11 @@ export function openMcpTokenStore(path: string, options: McpTokenStoreOptions = 
         : null;
 
     const allowPrivate = input.allowPrivate ? 1 : 0;
+    const readOnly = input.readOnly ? 1 : 0;
 
     db.prepare(
-      "INSERT INTO mcp_tokens (id, name, prefix, token_hash, allow_private, created_at, last_used_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?, NULL, ?, NULL)",
-    ).run(id, input.name, prefix, tokenHash, allowPrivate, createdAt, expiresAt);
+      "INSERT INTO mcp_tokens (id, name, prefix, token_hash, allow_private, read_only, created_at, last_used_at, expires_at, revoked_at) VALUES (?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL)",
+    ).run(id, input.name, prefix, tokenHash, allowPrivate, readOnly, createdAt, expiresAt);
 
     return {
       token,
@@ -105,6 +109,7 @@ export function openMcpTokenStore(path: string, options: McpTokenStoreOptions = 
         prefix,
         token_hash: tokenHash,
         allow_private: allowPrivate,
+        read_only: readOnly,
         created_at: createdAt,
         last_used_at: null,
         expires_at: expiresAt,
@@ -127,7 +132,7 @@ export function openMcpTokenStore(path: string, options: McpTokenStoreOptions = 
     const parsed = TokenRowSchema.safeParse(
       db
         .prepare(
-          "SELECT id, name, prefix, token_hash, allow_private, created_at, last_used_at, expires_at, revoked_at FROM mcp_tokens WHERE token_hash = ?",
+          "SELECT id, name, prefix, token_hash, allow_private, read_only, created_at, last_used_at, expires_at, revoked_at FROM mcp_tokens WHERE token_hash = ?",
         )
         .get(digest),
     );
@@ -152,6 +157,7 @@ export function openMcpTokenStore(path: string, options: McpTokenStoreOptions = 
       id: row.id,
       name: row.name,
       allowPrivate: row.allow_private === 1,
+      readOnly: row.read_only === 1,
     };
   }
 

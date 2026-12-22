@@ -16,6 +16,9 @@ const exec = promisify(execFile);
 export const PUBLIC = { includePrivate: false };
 export const PRIVATE = { includePrivate: true };
 
+/** An MCP client without private access. */
+export const TOKEN = { includePrivate: false, hideUnresolved: true };
+
 export async function git(root: string, args: string[]): Promise<string> {
   return (await exec("git", args, { cwd: root })).stdout;
 }

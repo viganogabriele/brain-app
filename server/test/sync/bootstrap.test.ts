@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { git } from "../../src/git/run.ts";
 import { GitQueue } from "../../src/git/queue.ts";
@@ -14,6 +14,8 @@ const run = promisify(execFile);
 const cleanups: string[] = [];
 
 afterEach(async () => {
+  vi.unstubAllEnvs();
+
   for (const path of cleanups.splice(0)) await rm(path, { recursive: true, force: true });
 });
 
@@ -106,5 +108,26 @@ describe("vault bootstrap", () => {
     await expect(
       ensureVaultClone(vault, join(await temp(), "missing.git"), "origin"),
     ).rejects.toThrow("Could not clone the vault");
+  });
+
+  it("never shows the token of the vault's URL when git fails", async () => {
+    // A stand-in for ssh prints git's own message for a token used as the user name.
+    vi.stubEnv(
+      "GIT_SSH_COMMAND",
+      "echo \"fatal: could not read Password for 'https://hunter2@host.invalid'\" >&2; exit 128; ssh",
+    );
+    const remote = "git@host.invalid:you/vault.git";
+    const vault = join(await temp(), "vault");
+
+    await expect(ensureVaultClone(vault, remote, "origin")).rejects.toThrow(
+      "could not read Password for 'https://***@host.invalid'",
+    );
+
+    const clone = await temp();
+    await run("git", ["init", "-q", "-b", "main", clone]);
+    const queue = new GitQueue({ root: clone, author: null, remote });
+    expect((await queue.pull()).ok).toBe(false);
+    expect(queue.status().message).toContain("https://***@host.invalid");
+    expect(JSON.stringify(queue.status())).not.toContain("hunter2");
   });
 });

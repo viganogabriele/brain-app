@@ -14,6 +14,7 @@ import {
   readVaultFile,
   toVaultFile,
 } from "../../src/vault/read-file.ts";
+import { MAX_VAULT_FILE_BYTES } from "../../src/vault/safe-path.ts";
 import { scanVault } from "../../src/vault/scan.ts";
 import { copyExampleVault } from "../helpers/example-vault.ts";
 
@@ -68,6 +69,34 @@ describe("compileRules", () => {
     expect(rules.isIgnored("secret.md")).toBe(false);
     expect(rules.isIgnored("locked.md")).toBe(false);
     expect(rules.isPrivatePath("locked.md")).toBe(false);
+  });
+
+  it.each(["journal", "journal/", "/journal", "./journal/", "journal/**", "jour*"])(
+    "covers everything inside a folder named by %s",
+    (glob) => {
+      const rules = compileRules({ ignore: [], private: [glob], readonly: [glob] });
+
+      for (const path of ["journal/a.md", "journal/2026/deep/a.md"]) {
+        expect(rules.isPrivatePath(path)).toBe(true);
+        expect(rules.isReadonly(path)).toBe(true);
+      }
+
+      expect(rules.isPrivatePath("notes/a.md")).toBe(false);
+      expect(rules.isReadonly("notes/a.md")).toBe(false);
+    },
+  );
+
+  it("anchors a folder written with its parents, and tests a negated glob on the whole path", () => {
+    const rules = compileRules({
+      ignore: [],
+      private: ["work/orgs/", ""],
+      readonly: ["!journal/*.md"],
+    });
+
+    expect(rules.isPrivatePath("work/orgs/a/b.md")).toBe(true);
+    expect(rules.isPrivatePath("notes/work/orgs/a.md")).toBe(false);
+    expect(rules.isReadonly("journal/a.md")).toBe(false);
+    expect(rules.isReadonly("notes/a.md")).toBe(true);
   });
 
   it("matches dot segments with dot: true and handles empty rule lists", () => {
@@ -130,6 +159,7 @@ describe("scanVault", () => {
     expect(result.items.filter((file) => file.isPrivate).map((file) => file.path)).toEqual([
       "contacts/jonas-weber.md",
       "journal/diary.md",
+      "notes/broken-frontmatter.md",
     ]);
     expect(result.items.filter((file) => file.isReadonly).map((file) => file.path)).toEqual([
       "notes/manifesto.md",
@@ -186,6 +216,9 @@ describe("scanVault", () => {
   });
 });
 
+const isPrivate = (content: string) =>
+  toVaultFile("a.md", Buffer.from(content), 0, noRules).isPrivate;
+
 describe("readVaultFile", () => {
   it("returns null for ignored, non-markdown, hidden and missing paths", async () => {
     const { root, rules } = await fixture();
@@ -214,12 +247,31 @@ describe("readVaultFile", () => {
     });
   });
 
-  it("only treats boolean true as a frontmatter privacy flag", () => {
-    expect(
-      toVaultFile("a.md", Buffer.from('---\nprivate: "true"\n---'), 0, noRules).isPrivate,
-    ).toBe(false);
-    expect(toVaultFile("a.md", Buffer.from("---\nprivate: true\n---"), 0, noRules).isPrivate).toBe(
-      true,
+  it.each(["true", '"true"', "TRUE", "yes", "Yes", "on", "1", '" yes "', "true # for now"])(
+    "takes private: %s as private",
+    (value) => expect(isPrivate(`---\nprivate: ${value}\n---`)).toBe(true),
+  );
+
+  it.each(["false", "no", "", "0", "later", "[]"])("takes private: %s as public", (value) =>
+    expect(isPrivate(`---\nprivate: ${value}\n---`)).toBe(false),
+  );
+
+  it("treats a frontmatter that does not parse as private, and a file without one as public", () => {
+    expect(isPrivate("---\nprivate: true\ntitle: [unclosed\n---\nBody")).toBe(true);
+    expect(isPrivate("---\nprivate: true\nprivate: true\n---\nBody")).toBe(true);
+    expect(isPrivate("---\nprivate: true\n\nNever closed")).toBe(true);
+    expect(isPrivate("---\n- private\n---\n")).toBe(true);
+    expect(isPrivate("private: true\n")).toBe(false);
+    expect(isPrivate("---\n---\nBody")).toBe(false);
+  });
+
+  it("throws for a file above the size cap instead of reading it", async () => {
+    const { root, rules } = await fixture();
+    await writeFile(join(root, "notes/large.md"), "x".repeat(MAX_VAULT_FILE_BYTES + 1));
+    await expect(readVaultFile(root, "notes/large.md", rules)).rejects.toThrow(/larger than/);
+    await writeFile(join(root, "notes/large.md"), "x".repeat(MAX_VAULT_FILE_BYTES));
+    expect((await readVaultFile(root, "notes/large.md", rules))?.content).toHaveLength(
+      MAX_VAULT_FILE_BYTES,
     );
   });
 

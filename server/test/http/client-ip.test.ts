@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { expect, it } from "vite-plus/test";
-import { clientAddress, connectionAddress } from "../../src/http/client-ip.ts";
+import { clientAddress, clientNetwork, connectionAddress } from "../../src/http/client-ip.ts";
 
 it("ignores X-Forwarded-For unless TRUST_PROXY is enabled", async () => {
   const app = new Hono();
@@ -27,4 +27,21 @@ it("falls back to unknown when connection info is unavailable", async () => {
 
   const response = await app.request("/ip");
   expect(await response.text()).toBe("unknown");
+});
+
+it("groups IPv6 addresses by /64 and leaves everything else alone", () => {
+  const cases = {
+    "203.0.113.9": "203.0.113.9",
+    "::ffff:203.0.113.9": "203.0.113.9",
+    "2001:db8:1:2:3:4:5:6": "2001:db8:1:2::/64",
+    "2001:DB8:1:2::9": "2001:db8:1:2::/64",
+    "2001:db8::1": "2001:db8:0:0::/64",
+    "fe80::1%eth0": "fe80:0:0:0::/64",
+    "::1": "0:0:0:0::/64",
+    unknown: "unknown",
+    "50%-token": "50%-token",
+  };
+
+  for (const [address, network] of Object.entries(cases))
+    expect(clientNetwork(address)).toBe(network);
 });

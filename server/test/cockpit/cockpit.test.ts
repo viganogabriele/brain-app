@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { promisify } from "node:util";
 
@@ -181,6 +181,21 @@ describe("cockpit files", () => {
     expect(days.reduce((sum, day) => sum + day.count, 0)).toBeGreaterThanOrEqual(1);
   });
 
+  it("does not count a change to an issue without private items", async () => {
+    const { cockpit, root } = await fixture();
+
+    const count = async (includePrivate: boolean) =>
+      (await cockpit.activity(1, includePrivate)).reduce((sum, day) => sum + day.count, 0);
+
+    const before = [await count(false), await count(true)];
+    await mkdir(join(root, ".brain/issues/a"), { recursive: true });
+    await writeFile(join(root, ".brain/issues/a/secret-plan.md"), "---\nproject: gone\n---\n");
+    await git(root, ["add", "-A"]);
+    await git(root, ["commit", "-m", "app: create issue"]);
+
+    expect([await count(false), await count(true)]).toEqual([before[0], (before[1] ?? 0) + 1]);
+  });
+
   it("counts activity per day in the vault's time zone", async () => {
     // UTC+14: its date differs from UTC's for most of the day.
     const timezone = "Pacific/Kiritimati";
@@ -196,5 +211,60 @@ describe("cockpit files", () => {
       todayIn(timezone),
     ]);
     expect(days.at(-1)?.count).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe("symlinks planted in the vault", () => {
+  const HOME = ".brain/dashboards/home.md";
+  const THEME = ".brain/theme.md";
+
+  it("does not read a dashboard or the theme through a symlink", async () => {
+    const { cockpit, root } = await fixture();
+    await writeFile(join(root, "secret.txt"), "name: Leaked\n");
+    await rm(join(root, HOME));
+    await rm(join(root, THEME));
+    await symlink("/dev/zero", join(root, HOME));
+    await symlink(join(root, "secret.txt"), join(root, ".brain/dashboards/leak.md"));
+    await symlink(join(root, "secret.txt"), join(root, THEME));
+
+    const files = await cockpit.read();
+    expect(files.dashboards.map((file) => file.path)).toEqual([".brain/dashboards/kitchen.md"]);
+    expect(files.theme.exists).toBe(false);
+    expect(JSON.stringify(files)).not.toContain("Leaked");
+    expect(await readAppName(root, "Ada Lovelace")).toBe(
+      await readAppName(join(root, "none"), "Ada"),
+    );
+  });
+
+  it("does not list or write a dashboard in a folder that is a symlink", async () => {
+    const { cockpit, root } = await fixture();
+    const outside = join(root, "notes");
+    await rm(join(root, ".brain/dashboards"), { recursive: true });
+    await symlink(outside, join(root, ".brain/dashboards"));
+
+    const files = await cockpit.read();
+    expect(files.dashboards).toEqual([expect.objectContaining({ path: HOME, exists: false })]);
+
+    const result = await cockpit.write({ path: HOME, content: "x\n", baseHash: null });
+    expect(result).toMatchObject({ ok: false, status: 422 });
+    await expect(readFile(join(outside, "home.md"))).rejects.toThrow();
+  });
+
+  it("neither overwrites nor removes a dashboard that is a symlink", async () => {
+    const { cockpit, root } = await fixture();
+    await rm(join(root, HOME));
+    await symlink(join(root, "notes/scratch.md"), join(root, HOME));
+    const before = await readFile(join(root, "notes/scratch.md"), "utf8");
+
+    for (const baseHash of [null, sha256(before)])
+      expect(await cockpit.write({ path: HOME, content: "x\n", baseHash })).toMatchObject({
+        ok: false,
+        status: 422,
+      });
+    expect(await cockpit.remove({ path: HOME, baseHash: sha256(before) })).toMatchObject({
+      ok: false,
+      status: 422,
+    });
+    expect(await readFile(join(root, "notes/scratch.md"), "utf8")).toBe(before);
   });
 });

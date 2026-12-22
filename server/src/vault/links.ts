@@ -15,20 +15,24 @@ function isRaw(value: FieldValue | undefined): value is { raw: string } {
 export function extractLinks(frontmatter: ParsedFrontmatter, body: string): FileLink[] {
   const links: FileLink[] = [];
 
+  const add = (text: string, field: string | null) => {
+    for (const link of parseWikilinks(text)) links.push({ ...link, field });
+  };
+
   for (const entry of frontmatter.entries) {
     const value = frontmatter.fields[entry.key];
     const texts = Array.isArray(value) ? value : [value];
 
     for (const text of texts) {
       if (isText(text)) {
-        links.push(...parseWikilinks(text).map((link) => ({ ...link, field: entry.key })));
+        add(text, entry.key);
       } else if (isRaw(text)) {
-        links.push(...parseWikilinks(text.raw).map((link) => ({ ...link, field: entry.key })));
+        add(text.raw, entry.key);
       }
     }
   }
 
-  links.push(...parseWikilinks(body).map((link) => ({ ...link, field: null })));
+  add(body, null);
 
   return links;
 }

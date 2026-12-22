@@ -6,7 +6,7 @@ import {
   type McpTokenSummary,
 } from "@brain/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Copy, KeyRound, Lock, ShieldAlert, Trash2, X } from "lucide-react";
+import { Check, Copy, Eye, KeyRound, Lock, ShieldAlert, Trash2, X } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
@@ -153,9 +153,11 @@ export function McpAccessPage() {
   const nameId = useId();
   const expiryId = useId();
   const privateId = useId();
+  const readOnlyId = useId();
 
   const [name, setName] = useState("");
   const [allowPrivate, setAllowPrivate] = useState(false);
+  const [readOnly, setReadOnly] = useState(false);
   const [expiryDays, setExpiryDays] = useState("");
   const [createdToken, setCreatedToken] = useState<McpTokenCreateResult | null>(null);
 
@@ -169,12 +171,17 @@ export function McpAccessPage() {
   });
 
   const createMutation = useMutation({
-    mutationFn: (input: { name: string; allowPrivate: boolean; expiresInDays: number | null }) =>
-      api.post("/api/mcp-tokens", input, McpTokenCreateResultSchema),
+    mutationFn: (input: {
+      name: string;
+      allowPrivate: boolean;
+      readOnly: boolean;
+      expiresInDays: number | null;
+    }) => api.post("/api/mcp-tokens", input, McpTokenCreateResultSchema),
     onSuccess: (result) => {
       setCreatedToken(result);
       setName("");
       setAllowPrivate(false);
+      setReadOnly(false);
       setExpiryDays("");
       void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
       toast.success(`Key for "${result.record.name}" created`);
@@ -224,6 +231,7 @@ export function McpAccessPage() {
     createMutation.mutate({
       name: trimmed,
       allowPrivate,
+      readOnly,
       expiresInDays: Number.isFinite(parsedExpiry) ? parsedExpiry : null,
     });
   }
@@ -330,6 +338,27 @@ export function McpAccessPage() {
                   checked={allowPrivate}
                   onCheckedChange={setAllowPrivate}
                   aria-label="Allow private items"
+                />
+              </div>
+
+              <div className="flex items-start justify-between gap-4 rounded-2xl border bg-raised p-4">
+                <div className="space-y-1">
+                  <label
+                    htmlFor={readOnlyId}
+                    className="flex items-center gap-2 text-sm font-medium"
+                  >
+                    <Eye aria-hidden="true" className="size-4 text-muted-foreground" />
+                    Read only
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    When on, this assistant can look things up but not change or delete anything.
+                  </p>
+                </div>
+                <Switch
+                  id={readOnlyId}
+                  checked={readOnly}
+                  onCheckedChange={setReadOnly}
+                  aria-label="Read only"
                 />
               </div>
 
@@ -455,6 +484,7 @@ export function McpAccessPage() {
                         ) : (
                           <Badge variant="outline">No private items</Badge>
                         )}
+                        {token.readOnly && <Badge variant="outline">Read only</Badge>}
                       </div>
                       <p className="text-xs text-muted-foreground">
                         Created {formatDate(token.createdAt)} · Last used{" "}

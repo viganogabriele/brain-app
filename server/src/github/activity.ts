@@ -1,9 +1,10 @@
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 import { z } from "zod";
-import { GithubActivitySchema, type GithubRepository } from "@brain/shared";
+import { GithubActivitySchema, GithubUrlSchema, type GithubRepository } from "@brain/shared";
 
 const exec = promisify(execFile);
+const MAX_RESPONSE = 16 * 1024 * 1024;
 
 const SearchResult = z.object({
   total_count: z.number(),
@@ -11,7 +12,7 @@ const SearchResult = z.object({
     z.object({
       number: z.number(),
       title: z.string(),
-      html_url: z.url(),
+      html_url: GithubUrlSchema,
       draft: z.boolean().optional(),
     }),
   ),
@@ -22,6 +23,20 @@ export class GithubActivityError extends Error {
     super(message);
     this.name = "GithubActivityError";
   }
+}
+
+async function readJson(response: Response) {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+
+  for await (const chunk of response.body ?? []) {
+    size += chunk.length;
+
+    if (size > MAX_RESPONSE) throw new GithubActivityError("GitHub sent too much data.");
+    chunks.push(chunk);
+  }
+
+  return z.json().parse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
 }
 
 let cachedToken: Promise<string | null> | undefined;
@@ -65,6 +80,7 @@ export async function githubActivity(
 
     const response = await fetcher(`https://api.github.com/search/issues?${query.toString()}`, {
       headers,
+      redirect: "error",
       signal: AbortSignal.timeout(10_000),
     });
 
@@ -77,7 +93,7 @@ export async function githubActivity(
             : "Could not load GitHub activity.",
       );
 
-    return SearchResult.parse(await response.json());
+    return SearchResult.parse(await readJson(response));
   }
 
   const [pulls, issues] = await Promise.all([search("pr"), search("issue")]);
@@ -101,12 +117,16 @@ export async function myPulls(credential?: string | null, fetcher: typeof fetch 
   const signal = AbortSignal.timeout(20000);
 
   async function get(path: string) {
-    const response = await fetcher("https://api.github.com/" + path, { headers, signal });
+    const response = await fetcher("https://api.github.com/" + path, {
+      headers,
+      redirect: "error",
+      signal,
+    });
 
     if (!response.ok)
       throw new GithubActivityError("GitHub unavailable. Check token permissions and rate limits.");
 
-    return response.json();
+    return readJson(response);
   }
 
   const { login } = z.object({ login: z.string().regex(/^[\w-]+$/) }).parse(await get("user"));

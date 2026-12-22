@@ -38,7 +38,7 @@ describe("vault index", () => {
     expect(
       index.collections(publicView).find((collection) => collection.name === "contacts")?.count,
     ).toBe(5);
-    expect(index.notesCount(full)).toBe(index.notesCount(publicView) + 1);
+    expect(index.notesCount(full)).toBe(index.notesCount(publicView) + 2);
     expect(index.notes(full).map((item) => item.path)).toContain("notes/sourdough.md");
     expect(index.items("unknown", full)).toBeNull();
     const titles = index.items("books", full)?.map((item) => item.title);

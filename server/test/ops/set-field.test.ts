@@ -400,7 +400,7 @@ describe("setField", () => {
 
       const result = await fixture.ops.setField(
         { path, key: "status", value: "ready", baseHash: await fixture.hash(path) },
-        PUBLIC,
+        PRIVATE,
       );
 
       expect(result).toMatchObject({ ok: false, status: 422, error: { code: "invalid" } });

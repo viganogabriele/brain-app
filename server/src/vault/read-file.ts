@@ -1,13 +1,12 @@
 import { createHash } from "node:crypto";
-import { lstat, open, realpath } from "node:fs/promises";
-import { constants } from "node:fs";
-import { join, posix, relative, resolve, isAbsolute } from "node:path";
+import { posix } from "node:path";
 
 import { slugOf } from "@brain/shared";
-import { z } from "zod";
 
 import { parseFrontmatter } from "./frontmatter.ts";
 import { extractLinks } from "./links.ts";
+import { isPrivateFrontmatter } from "./privacy.ts";
+import { readVaultBytes, VaultFileTooLarge, VaultPathError } from "./safe-path.ts";
 
 import type { CompiledRules } from "./globs.ts";
 import type { VaultFile } from "./types.ts";
@@ -48,15 +47,14 @@ export function toVaultFile(
     frontmatter,
     body,
     links: extractLinks(frontmatter, body),
-    isPrivate: frontmatter.fields.private === true || rules.isPrivatePath(path),
+    isPrivate: isPrivateFrontmatter(frontmatter) || rules.isPrivatePath(path),
     isReadonly: rules.isReadonly(path),
     isTemplate: isTemplatePath(path),
     mtimeMs,
   };
 }
 
-const MissingFileSchema = z.object({ code: z.enum(["ENOENT", "ENOTDIR", "ELOOP"]) });
-
+/** Null when there is no such regular file. Throws when it is there but cannot be read or is too large. */
 export async function readVaultFile(
   root: string,
   path: string,
@@ -66,38 +64,12 @@ export async function readVaultFile(
     return null;
   }
 
-  const full = join(root, path);
-
   try {
-    const parts = path.split("/");
+    const file = await readVaultBytes(root, path);
 
-    for (let at = root, index = 0; index < parts.length; index++) {
-      at = join(at, parts[index] ?? "");
-
-      if ((await lstat(at)).isSymbolicLink()) return null;
-    }
-
-    const [boundary, actual] = await Promise.all([realpath(root), realpath(full)]);
-    const local = relative(boundary, actual);
-
-    if (isAbsolute(local) || local === ".." || local.startsWith("../")) return null;
-
-    if (resolve(root, path) !== full) return null;
-    const handle = await open(full, constants.O_RDONLY | constants.O_NOFOLLOW);
-
-    try {
-      const info = await handle.stat();
-
-      if (!info.isFile()) return null;
-
-      return toVaultFile(path, await handle.readFile(), info.mtimeMs, rules);
-    } finally {
-      await handle.close();
-    }
+    return file && toVaultFile(path, file.bytes, file.mtimeMs, rules);
   } catch (error) {
-    if (MissingFileSchema.safeParse(error).success) {
-      return null;
-    }
+    if (error instanceof VaultPathError && !(error instanceof VaultFileTooLarge)) return null;
 
     throw error;
   }

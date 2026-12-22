@@ -1,4 +1,5 @@
-import { isAbsolute, relative, resolve } from "node:path";
+import { existsSync, realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
 import { RevisionSchema } from "@brain/shared";
 import { z } from "zod";
@@ -20,7 +21,7 @@ const EnvSchema = z.object({
   WEB_DIST: z.string().optional(),
   /** How requests are authenticated; defaults to `tailscale` when ALLOWED_USER is set, else `none`. */
   AUTH_MODE: z.enum(["oidc", "tailscale", "none"]).optional(),
-  /** The address the app is reached at, e.g. https://brain.example.com (required for `oidc`). */
+  /** The address the app is reached at, e.g. https://brain.example.com (required for `oidc` and `tailscale`). */
   PUBLIC_URL: z.string().optional(),
   OIDC_ISSUER_URL: z.string().optional(),
   OIDC_CLIENT_ID: z.string().optional(),
@@ -107,6 +108,72 @@ function list(value: string): string[] {
     .filter((entry) => entry !== "");
 }
 
+/** The path with the symbolic links in its existing part resolved. */
+function realPath(path: string): string {
+  if (existsSync(path)) return realpathSync(path);
+
+  return dirname(path) === path ? path : join(realPath(dirname(path)), basename(path));
+}
+
+function isWithin(directory: string, path: string): boolean {
+  const from = relative(directory, path);
+
+  return from !== ".." && !from.startsWith(`..${sep}`) && !isAbsolute(from);
+}
+
+/** Everything in the vault is committed and pushed by the sync, whatever wrote it. */
+function vaultProblems(parsed: ParsedEnv, updater: UpdaterConfig | null): string[] {
+  const vault = realPath(resolve(parsed.VAULT_PATH));
+
+  const directories = {
+    DATA_PATH: resolve(parsed.DATA_PATH),
+    UPDATER_STATUS_DIR: updater?.statusDir,
+    UPDATER_REQUEST_DIR: updater?.requestDir,
+  };
+
+  const problems = Object.entries(directories).flatMap(([name, path]) =>
+    path !== undefined && isWithin(vault, realPath(path))
+      ? [
+          `${name} must be outside VAULT_PATH: the app commits and pushes every file in the vault, app.db included`,
+        ]
+      : [],
+  );
+
+  for (const name of ["VAULT_REPO", "GIT_REMOTE"] as const) {
+    const address = parsed[name]?.trim() ?? "";
+
+    if (/^https?:\/\/[^/]*@/i.test(address))
+      problems.push(
+        `${name} must not contain a user name, password or token: they would end up in the logs and in .git/config. Use an SSH deploy key (git@…) or a git credential helper`,
+      );
+
+    // `scheme://…`, or `helper::…` for a remote helper. Git knows the schemes only in lower case.
+    const scheme = /^[a-z][a-z0-9+.-]*:(?:\/\/|:)/i.exec(address)?.[0];
+
+    if (scheme !== undefined && !["ssh://", "https://", "file://"].includes(scheme))
+      problems.push(
+        `${name} must start with ssh://, https:// or file://, or be written like git@host:path. The app does not let git use anything else`,
+      );
+  }
+
+  return problems;
+}
+
+/** Whether the shell command names a file or folder in the vault (it runs from the vault's root). */
+export function runsVaultFile(command: string, vaultPath: string): boolean {
+  return command.split(/[\s;|&()<>"'`=]+/).some((word) => {
+    const path = resolve(vaultPath, word);
+
+    return (
+      path !== vaultPath && isWithin(vaultPath, path) && (word.includes("/") || existsSync(path))
+    );
+  });
+}
+
+function isLoopbackUrl(value: string): boolean {
+  return URL.canParse(value) && isLoopbackHost(new URL(value).hostname.replace(/^\[|\]$/g, ""));
+}
+
 function httpsUrl(name: string, value: string | undefined, problems: string[]): URL | null {
   if (!value?.trim()) {
     problems.push(`${name} is required with AUTH_MODE=oidc`);
@@ -184,13 +251,34 @@ function authConfig(parsed: ParsedEnv): AuthConfig {
       problems.push(
         `HOST=${parsed.HOST} is not a loopback address: set AUTH_MODE=oidc (or tailscale with ALLOWED_USER). Without authentication the app only listens on 127.0.0.1`,
       );
+
+    // These describe a server that others can reach. A forgotten AUTH_MODE must not open it to everyone.
+    const published = [
+      parsed.PUBLIC_URL?.trim() && !isLoopbackUrl(parsed.PUBLIC_URL.trim())
+        ? "a PUBLIC_URL that is not a loopback address"
+        : null,
+      isTrue(parsed.TRUST_PROXY) ? "TRUST_PROXY=true" : null,
+      ...(["OIDC_ISSUER_URL", "OIDC_CLIENT_ID", "OIDC_CLIENT_SECRET"] as const).filter((name) =>
+        emptyToNull(parsed[name]),
+      ),
+    ].filter((setting) => setting !== null);
+
+    if (published.length > 0)
+      problems.push(
+        `AUTH_MODE is ${parsed.AUTH_MODE ? "none" : "not set, so there is no sign-in"}, but the configuration has ${published.join(", ")}: set AUTH_MODE=oidc (or tailscale with ALLOWED_USER), or remove them`,
+      );
     auth = { mode: "none" };
   } else if (mode === "tailscale") {
     if (!allowedUser) problems.push("ALLOWED_USER is required with AUTH_MODE=tailscale");
 
+    if (!emptyToNull(parsed.PUBLIC_URL))
+      problems.push(
+        "PUBLIC_URL is required with AUTH_MODE=tailscale: the address Tailscale Serve gives the app, e.g. https://machine.tailnet.ts.net",
+      );
+
     // Only Tailscale Serve may set Tailscale-User-Login. Behind another proxy (Caddy) anyone on the
     // internet could send it.
-    if (parsed.TRUST_PROXY === "true" || parsed.TRUST_PROXY === "1")
+    if (isTrue(parsed.TRUST_PROXY))
       problems.push(
         "AUTH_MODE=tailscale cannot be used with TRUST_PROXY=true: behind a public proxy the Tailscale-User-Login header can be forged. Use AUTH_MODE=oidc, or the Tailscale setup (deploy/compose.tailscale.yaml)",
       );
@@ -206,6 +294,10 @@ function authConfig(parsed: ParsedEnv): AuthConfig {
     throw new Error(`Invalid configuration:\n- ${problems.join("\n- ")}`);
 
   return auth;
+}
+
+function isTrue(value: string): boolean {
+  return value === "true" || value === "1";
 }
 
 function emptyToNull(value: string | undefined): string | null {
@@ -307,6 +399,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const updater = updaterConfig(parsed, extraProblems);
   const revision = parseRevision(parsed, extraProblems);
 
+  extraProblems.push(...vaultProblems(parsed, updater));
+
   let publicUrl: URL | null = null;
 
   if (auth.mode === "oidc") {
@@ -334,9 +428,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     webDist: emptyToNull(parsed.WEB_DIST),
     auth,
     publicUrl,
-    trustProxy: parsed.TRUST_PROXY === "true" || parsed.TRUST_PROXY === "1",
+    trustProxy: isTrue(parsed.TRUST_PROXY),
     checkCommand: emptyToNull(parsed.BRAIN_CHECK_COMMAND),
-    allowVaultCheck: parsed.ALLOW_VAULT_CHECK === "true" || parsed.ALLOW_VAULT_CHECK === "1",
+    allowVaultCheck: isTrue(parsed.ALLOW_VAULT_CHECK),
     githubToken: emptyToNull(parsed.GH_TOKEN) ?? emptyToNull(parsed.GITHUB_TOKEN),
     updater,
     revision,

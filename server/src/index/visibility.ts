@@ -5,6 +5,9 @@ import { hasPrivateLines, stripPrivateLines } from "../vault/privacy.ts";
 import type { VaultFile } from "../vault/types.ts";
 import { linkResolver } from "./links.ts";
 
+/** Shown when nothing of a title may be read. */
+export const HIDDEN_TITLE = "Hidden title";
+
 function isString(value: FieldValue): value is string {
   return typeof value === "string";
 }
@@ -13,27 +16,32 @@ export function isRaw(value: FieldValue): value is { raw: string } {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+/**
+ * Replaces links to private files, and to `hiddenPaths`, with their alias or "…". `isUnresolved` says which
+ * other links point to nothing: they are replaced as well, so that the two cannot be told apart.
+ */
 export function publicRedactor(
   files: VaultFile[],
   hiddenPaths: string[] = [],
   resolve = linkResolver(files.filter((file) => !file.isTemplate)),
+  isUnresolved: (target: string) => boolean = () => false,
 ): (text: string) => string {
   const hidden = new Set(files.flatMap((file) => (file.isPrivate ? [file.path] : [])));
   const deletedPaths = new Set(hiddenPaths.map(linkKey));
   const deletedSlugs = new Set(hiddenPaths.map((path) => linkKey(slugOf(path))));
 
-  return (text) => {
+  const redactLinks = (text: string, code: boolean) => {
     let result = "";
     let cursor = 0;
 
-    for (const link of parseWikilinks(text)) {
+    for (const link of parseWikilinks(text, { code })) {
       const path = resolve(link.target);
       const key = linkKey(link.target);
 
       const isHidden =
         path !== null
           ? hidden.has(path)
-          : (key.includes("/") ? deletedPaths : deletedSlugs).has(key);
+          : (key.includes("/") ? deletedPaths : deletedSlugs).has(key) || isUnresolved(link.target);
 
       if (!isHidden) continue;
       result += text.slice(cursor, link.index) + (link.alias ?? "…");
@@ -42,6 +50,10 @@ export function publicRedactor(
 
     return result + text.slice(cursor);
   };
+
+  // A name is no less private inside code. The two readings can see different links in the same text (code
+  // may start inside a link), so both are redacted.
+  return (text) => redactLinks(redactLinks(text, false), true);
 }
 
 export function publicFile(file: VaultFile, redact: (text: string) => string): VaultFile {

@@ -1,22 +1,24 @@
 import { registerShareRoutes } from "./http/share.ts";
 import { z } from "zod";
 import { Server } from "node:http";
-import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
+import { createDataDirectory } from "./database.ts";
 import { openPreferences } from "./preferences.ts";
 import { openStudyStore } from "./study/store.ts";
 import { openTaskStore } from "./tasks/store.ts";
-import { isLoopbackHost, loadConfig } from "./config.ts";
+import { isLoopbackHost, loadConfig, runsVaultFile } from "./config.ts";
 import { ensureVaultClone, vaultHasRepository } from "./sync/bootstrap.ts";
-import { createOidcProvider } from "./auth/oidc.ts";
+import { accessPolicy, createOidcProvider } from "./auth/oidc.ts";
 import { sessionFor } from "./auth/routes.ts";
 import { SessionStore } from "./auth/sessions.ts";
 import { EventHub, publishIndexChanges } from "./events/hub.ts";
 import { readLog } from "./git/log.ts";
 import { createApp } from "./http/app.ts";
 import { registerAppRoutes, registerMcpAppEndpoint } from "./http/routes/all.ts";
+import { openPrivatePaths } from "./index/private-paths.ts";
 import { VaultIndex } from "./index/vault-index.ts";
+import { createIssuesService } from "./issues/service.ts";
 import { openMcpTokenStore } from "./mcp/tokens.ts";
 import { watchVault } from "./index/watcher.ts";
 import { GitQueue } from "./git/queue.ts";
@@ -44,15 +46,27 @@ const cloned = await ensureVaultClone(
 
 if (cloned !== "existing") console.info(`Vault cloned from VAULT_REPO (${cloned})`);
 
+if (config.checkCommand && runsVaultFile(config.checkCommand, config.vaultPath)) {
+  console.warn(
+    "BRAIN_CHECK_COMMAND names a file inside the vault. Anyone with push access to the vault repository can change it and run code as this process. Keep the check outside the vault and use its absolute path.",
+  );
+}
+
 const isRepository = await vaultHasRepository(config.vaultPath);
 const fixedNow = config.fixedNow;
 const now = fixedNow ? () => fixedNow : undefined;
+
+// The index reads the private paths it knew when the server last ran.
+createDataDirectory(config.dataPath);
+
+const privatePaths = openPrivatePaths(join(config.dataPath, "app.db"));
 
 const index = await VaultIndex.open(config.vaultPath, {
   timezone: config.timezone,
   now,
   checkCommand: config.checkCommand,
   allowVaultCheck: config.allowVaultCheck,
+  privatePaths,
 });
 
 const hub = new EventHub();
@@ -79,8 +93,6 @@ const stopSync = isRepository ? startSyncLoop(queue, { intervalMs: 30_000 }) : (
 
 if (isRepository) void tick();
 
-await mkdir(config.dataPath, { recursive: true });
-
 const store = openPreferences(join(config.dataPath, "app.db"));
 const tasks = openTaskStore(join(config.dataPath, "app.db"));
 const study = openStudyStore(join(config.dataPath, "app.db"), { timezone: config.timezone, now });
@@ -95,6 +107,9 @@ const sessions =
         absoluteMs: auth.sessionAbsoluteMs,
       })
     : null;
+
+if (auth.mode === "oidc" && sessions?.applyPolicy(accessPolicy(auth)))
+  console.info("The sign-in rules are new or have changed: everyone has to sign in again.");
 
 const purgeSessions = sessions ? setInterval(() => sessions.purge(), 15 * 60_000) : null;
 
@@ -117,6 +132,11 @@ if (!store.getPreference("legacyTasksImported", z.boolean())) {
   store.setPreference("legacyTasksImported", z.boolean(), true);
 }
 
+// Tasks made from an issue before tasks remembered that, or whose project became private since.
+await createIssuesService({ root: config.vaultPath, index, queue, tasks })
+  .rememberPrivateTasks()
+  .catch((error) => console.error("Could not mark the tasks of private issues", error));
+
 const appServices = {
   config,
   index,
@@ -134,7 +154,8 @@ const appServices = {
 };
 
 const app = createApp({
-  guestRoutes: (routes) => registerShareRoutes(routes, tasks, hub),
+  guestRoutes: (routes) =>
+    registerShareRoutes(routes, tasks, hub, { trustProxy: config.trustProxy }),
   mcpRoutes: (routes) => registerMcpAppEndpoint(routes, appServices),
   config,
   index,
@@ -182,6 +203,7 @@ async function close() {
   sessions?.close();
   store.close();
   index.close();
+  privatePaths.close();
   clearTimeout(deadline);
 }
 

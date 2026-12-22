@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
 import {
@@ -23,6 +23,12 @@ import type { GitQueue } from "../git/queue.ts";
 import type { VaultIndex } from "../index/vault-index.ts";
 
 import { git } from "../git/run.ts";
+import {
+  checkWriteTarget,
+  readVaultBytes,
+  vaultEntry,
+  VaultPathError,
+} from "../vault/safe-path.ts";
 import { guessedName } from "./app-name.ts";
 
 export type CockpitQueue = Pick<GitQueue, "blocked" | "pull" | "push" | "runAtomic">;
@@ -45,15 +51,7 @@ export type CockpitOutcome =
 
 const sha256 = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
 
-async function readIfPresent(full: string): Promise<Buffer | null> {
-  try {
-    return await readFile(full);
-  } catch {
-    return null;
-  }
-}
-
-async function writeAtomic(full: string, content: string): Promise<void> {
+async function writeAtomic(full: string, content: string | Buffer): Promise<void> {
   await mkdir(dirname(full), { recursive: true });
   const temporary = join(dirname(full), `.${basename(full)}.${randomBytes(6).toString("hex")}.tmp`);
 
@@ -79,8 +77,12 @@ class Refused extends Error {
 export function createCockpitService(deps: CockpitDeps) {
   const { root, index, queue } = deps;
 
+  async function readIfPresent(path: string): Promise<Buffer | null> {
+    return (await readVaultBytes(root, path))?.bytes ?? null;
+  }
+
   async function file(path: string, fallback: () => string): Promise<CockpitFile> {
-    const bytes = await readIfPresent(join(root, path));
+    const bytes = await readIfPresent(path).catch(() => null);
 
     return bytes
       ? { path, source: bytes.toString("utf8"), hash: sha256(bytes), exists: true }
@@ -93,9 +95,11 @@ export function createCockpitService(deps: CockpitDeps) {
     let names: string[] = [];
 
     try {
-      names = (await readdir(join(root, DASHBOARD_DIR)))
-        .filter((name) => name.endsWith(".md"))
-        .map((name) => `${DASHBOARD_DIR}/${name}`)
+      await vaultEntry(root, DASHBOARD_DIR);
+      names = (await readdir(join(root, DASHBOARD_DIR), { withFileTypes: true }))
+        .flatMap((entry) =>
+          entry.isFile() && entry.name.endsWith(".md") ? [`${DASHBOARD_DIR}/${entry.name}`] : [],
+        )
         .filter(isCockpitPath)
         .toSorted();
     } catch {
@@ -149,6 +153,9 @@ export function createCockpitService(deps: CockpitDeps) {
       if (error instanceof Refused)
         return { ok: false, status: error.status, message: error.message };
 
+      if (error instanceof VaultPathError)
+        return { ok: false, status: 422, message: error.message };
+
       throw error;
     }
   }
@@ -160,7 +167,7 @@ export function createCockpitService(deps: CockpitDeps) {
 
     return attempt("cockpit write", async (queueCommit) => {
       const full = join(root, request.path);
-      const current = await readIfPresent(full);
+      const current = await readIfPresent(request.path);
       const currentHash = current ? sha256(current) : null;
 
       if (currentHash !== request.baseHash) {
@@ -173,13 +180,14 @@ export function createCockpitService(deps: CockpitDeps) {
         return { commit: null, path: request.path, hash: currentHash };
       }
 
+      await checkWriteTarget(root, request.path);
       await writeAtomic(full, content);
       let commit: string | null = null;
 
       try {
         commit = await queueCommit(request.path, current ? "customize" : "create");
       } catch (error) {
-        if (current) await writeFile(full, current);
+        if (current) await writeAtomic(full, current);
         else await rm(full, { force: true });
 
         throw error;
@@ -196,7 +204,7 @@ export function createCockpitService(deps: CockpitDeps) {
 
     return attempt("cockpit remove", async (queueCommit) => {
       const full = join(root, request.path);
-      const current = await readIfPresent(full);
+      const current = await readIfPresent(request.path);
 
       if (!current) throw new Refused(404, "Dashboard not found");
 
@@ -210,7 +218,7 @@ export function createCockpitService(deps: CockpitDeps) {
       try {
         commit = await queueCommit(request.path, "remove");
       } catch (error) {
-        await writeFile(full, current);
+        await writeAtomic(full, current);
 
         throw error;
       }

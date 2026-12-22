@@ -1,18 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
-import {
-  lstat,
-  chmod,
-  mkdir,
-  readdir,
-  readFile,
-  rename,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, mkdir, readdir, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 
-import { slugOf } from "@brain/shared";
+import { MAX_DOCUMENT_BYTES, slugOf } from "@brain/shared";
 import { z } from "zod";
 
 import type {
@@ -34,13 +24,20 @@ import type { VaultFile } from "../vault/types.ts";
 import type { WriteOutcome } from "../writer/set-field.ts";
 
 import { genericProblems } from "../index/problems.ts";
+import { isPublicToken } from "../index/vault-index.ts";
 import { isRaw } from "../index/visibility.ts";
 import { parseBrainSchema } from "../schema/brain-schema.ts";
 import { compileRules } from "../vault/globs.ts";
 import { isCandidatePath, toVaultFile } from "../vault/read-file.ts";
+import {
+  checkWriteTarget,
+  MAX_VAULT_FILE_BYTES,
+  readVaultBytes,
+  VaultPathError,
+} from "../vault/safe-path.ts";
 import { createItemContent } from "../writer/create-item.ts";
 import { setField } from "../writer/set-field.ts";
-import { slugify } from "../writer/slug.ts";
+import { slugify, withRandomSuffix } from "../writer/slug.ts";
 
 export type OpsQueue = Pick<GitQueue, "blocked" | "pull" | "push" | "runAtomic">;
 
@@ -84,8 +81,6 @@ const WRITE_PROBLEMS: ProblemKind[] = [
   "enum-value",
 ];
 
-const MissingSchema = z.object({ code: z.literal("ENOENT") });
-const MissingFile = z.object({ code: z.enum(["ENOENT", "ENOTDIR"]) });
 const SyncBlocked = z.object({ status: z.literal(423) });
 
 const syncBlocked = () => new Refused(423, "Sync conflict: resolve it before writing");
@@ -106,6 +101,11 @@ function listOf(value: FieldValue | undefined): (string | number | boolean | nul
   if (value === null || value === undefined || value === "") return [];
 
   return [isRaw(value) ? value.raw : value];
+}
+
+function checkSize(content: string) {
+  if (Buffer.byteLength(content) > MAX_DOCUMENT_BYTES)
+    throw new Refused(422, "Content is larger than 512 KiB");
 }
 
 function sha256(bytes: Buffer): string {
@@ -136,28 +136,25 @@ async function writeAtomic(full: string, bytes: Buffer, mode: number): Promise<v
   }
 }
 
-async function readIfPresent(full: string): Promise<Buffer | null> {
-  try {
-    return await readFile(full);
-  } catch (error) {
-    if (MissingFile.safeParse(error).success) return null;
-
-    throw error;
-  }
-}
-
-async function slugsOnDisk(root: string, directory = ""): Promise<Set<string>> {
-  const slugs = new Set<string>();
-
+/** Every slug of the vault, lowercase, with the paths that have it. */
+async function slugsOnDisk(
+  root: string,
+  directory = "",
+  slugs = new Map<string, string[]>(),
+): Promise<Map<string, string[]>> {
   for (const entry of await readdir(join(root, directory), { withFileTypes: true })) {
     const path = directory ? `${directory}/${entry.name}` : entry.name;
 
     if (entry.name.startsWith(".") || entry.name === "node_modules") continue;
 
     if (entry.isDirectory()) {
-      for (const slug of await slugsOnDisk(root, path)) slugs.add(slug);
+      await slugsOnDisk(root, path, slugs);
     } else if (entry.name.endsWith(".md")) {
-      slugs.add(slugOf(path).toLowerCase());
+      const slug = slugOf(path).toLowerCase();
+      const paths = slugs.get(slug);
+
+      if (paths) paths.push(path);
+      else slugs.set(slug, [path]);
     }
   }
 
@@ -200,6 +197,9 @@ export function createOpsService(deps: OpsDeps): OpsService {
         };
       }
 
+      if (error instanceof VaultPathError)
+        return { ok: false, status: 422, error: { code: CODES[422], message: error.message } };
+
       throw error;
     }
   }
@@ -216,17 +216,9 @@ export function createOpsService(deps: OpsDeps): OpsService {
     if (queue.blocked) throw syncBlocked();
   }
 
-  async function problemsOf(file: VaultFile | null): Promise<Map<string, string>> {
+  function problemsOf(file: VaultFile | null): Map<string, string> {
     if (!file) return new Map();
-    let schemaText: string | null = null;
-
-    try {
-      schemaText = await readFile(join(root, ".brain/schema.json"), "utf8");
-    } catch (error) {
-      if (!MissingSchema.safeParse(error).success) throw error;
-    }
-
-    const { schema } = parseBrainSchema(schemaText);
+    const { schema } = parseBrainSchema(index.schemaSource);
 
     const problems = genericProblems([file], index.model, schema, (target) => target).filter(
       (problem) => problem.path === file.path && WRITE_PROBLEMS.includes(problem.kind),
@@ -242,10 +234,10 @@ export function createOpsService(deps: OpsDeps): OpsService {
     );
   }
 
-  async function validate(previous: VaultFile | null, path: string, content: string) {
+  function validate(previous: VaultFile | null, path: string, content: string) {
     const rules = compileRules(index.model.rules);
-    const known = await problemsOf(previous);
-    const next = await problemsOf(toVaultFile(path, Buffer.from(content), 0, rules));
+    const known = problemsOf(previous);
+    const next = problemsOf(toVaultFile(path, Buffer.from(content), 0, rules));
     const added = [...next].flatMap(([id, message]) => (known.has(id) ? [] : [message]));
 
     if (added.length > 0) throw new Refused(422, added.join("; "));
@@ -258,20 +250,21 @@ export function createOpsService(deps: OpsDeps): OpsService {
       throw notFound();
     }
 
-    const full = join(root, path);
-    const info = await stat(full).catch(() => null);
-    const bytes = info?.isFile() ? await readIfPresent(full) : null;
+    const stored = await readVaultBytes(root, path).catch((error) => {
+      if (error instanceof VaultPathError) return null;
 
-    if (!info || !bytes) throw notFound();
+      throw error;
+    });
 
-    if (!index.item(path, visibility)) throw notFound();
-    const file = toVaultFile(path, bytes, info.mtimeMs, rules);
+    if (!stored || !index.item(path, visibility)) throw notFound();
+    const { bytes, mode } = stored;
+    const file = toVaultFile(path, bytes, stored.mtimeMs, rules);
 
     if (file.isTemplate || (!visibility.includePrivate && file.isPrivate)) throw notFound();
 
     if (file.isReadonly) throw new Refused(403, "This file is read-only");
 
-    return { file, bytes, mode: info.mode & 0o777 };
+    return { file, bytes, mode };
   }
 
   async function restore(
@@ -294,6 +287,10 @@ export function createOpsService(deps: OpsDeps): OpsService {
   ): Promise<WriteResult> {
     const full = join(root, path);
     const bytes = Buffer.from(content);
+
+    // A larger file would no longer be indexed, and so could not be edited back.
+    if (bytes.length > MAX_VAULT_FILE_BYTES) throw new Refused(422, "The file would be too large");
+    await checkWriteTarget(root, path);
     await mkdir(dirname(full), { recursive: true });
     await writeAtomic(full, bytes, previous?.mode ?? 0o644);
     let commit: string | null;
@@ -344,7 +341,7 @@ export function createOpsService(deps: OpsDeps): OpsService {
     const content = compute(current.file.content);
 
     if (content === current.file.content) throw new Refused(422, "Nothing to change");
-    await validate(current.file, path, content);
+    validate(current.file, path, content);
 
     return land(transaction, path, content, current, operation);
   }
@@ -381,6 +378,71 @@ export function createOpsService(deps: OpsDeps): OpsService {
     return next;
   }
 
+  /** Whether new content makes a file private. One that does not parse is refused later, saying why. */
+  function marksPrivate(path: string, content: string): boolean {
+    const file = toVaultFile(path, Buffer.from(content), 0, compileRules(index.model.rules));
+
+    return file.isPrivate && file.frontmatter.error === null;
+  }
+
+  /**
+   * Where a client without private access may create documents: only next to one it can see. A category it
+   * cannot see is refused in the same words whether it is private or does not exist.
+   */
+  function refuseUnseenLocation(category: string, path: string, visibility: Visibility) {
+    const rules = compileRules(index.model.rules);
+
+    const isSeen = index.graphNodes(visibility).some((node) => {
+      const [folder, name, ...rest] = node.id.split("/");
+
+      return folder === "documents" && rest.length > 0 && slugify(name ?? "") === category;
+    });
+
+    if (
+      !isSeen ||
+      !isCandidatePath(path, rules) ||
+      rules.isReadonly(path) ||
+      rules.isPrivatePath(path)
+    )
+      throw new Refused(
+        403,
+        "This document location is unavailable: use a category that already has documents you can see",
+      );
+  }
+
+  /**
+   * The name itself, or the same with a number when only a file hidden from the owner has it. A client
+   * without private access always gets a random suffix instead: a number, or a refusal, would tell it which
+   * names are taken.
+   */
+  async function freeSlug(name: string, visibility: Visibility): Promise<string> {
+    const used = await slugsOnDisk(root);
+
+    if (isPublicToken(visibility)) {
+      let unguessable = withRandomSuffix(name);
+
+      while (used.has(unguessable)) unguessable = withRandomSuffix(name);
+
+      return unguessable;
+    }
+
+    if (
+      used
+        .get(name)
+        ?.some((path) => visibility.includePrivate || index.item(path, visibility) !== null)
+    )
+      throw new Refused(
+        422,
+        "This name is in use. Choose another name or attach the existing file.",
+      );
+
+    let slug = name;
+
+    for (let suffix = 2; used.has(slug); suffix += 1) slug = `${name}-${suffix}`;
+
+    return slug;
+  }
+
   return {
     setField: (request, visibility) =>
       attempt([request.path], (transaction) =>
@@ -415,15 +477,17 @@ export function createOpsService(deps: OpsDeps): OpsService {
             throw new Refused(422, "This file has private lines: turn on Show private to edit it");
           }
 
-          if (
-            !visibility.includePrivate &&
-            toVaultFile(
-              request.path,
-              Buffer.from(request.content),
-              0,
-              compileRules(index.model.rules),
-            ).isPrivate
-          ) {
+          // What they were shown had placeholders in place of the links it would overwrite.
+          if (index.item(request.path, visibility)?.source === null) {
+            throw new Refused(
+              422,
+              "This file links to something private: turn on Show private to edit it",
+            );
+          }
+
+          checkSize(request.content);
+
+          if (!visibility.includePrivate && marksPrivate(request.path, request.content)) {
             throw new Refused(403, "Turn on Show private to mark a file private");
           }
 
@@ -434,44 +498,24 @@ export function createOpsService(deps: OpsDeps): OpsService {
     createDocument: (request, visibility) =>
       attempt([], async (transaction) => {
         const category = slugify(request.category);
-        const slug = slugify(request.name.replace(/\.md$/i, ""));
+        const name = slugify(request.name.replace(/\.md$/i, ""));
 
-        if (!category || !slug || slug === "template")
+        if (!category || !name || name === "template")
           throw new Refused(422, "Choose a usable category and file name");
-        const path = `documents/${category}/${slug}.md`;
+        const path = `documents/${category}/${await freeSlug(name, visibility)}.md`;
         const rules = compileRules(index.model.rules);
+
+        if (isPublicToken(visibility)) refuseUnseenLocation(category, path, visibility);
 
         if (!isCandidatePath(path, rules) || rules.isReadonly(path))
           throw new Refused(403, "This document location is unavailable");
 
-        if (
-          !visibility.includePrivate &&
-          toVaultFile(path, Buffer.from(request.content), 0, rules).isPrivate
-        )
+        checkSize(request.content);
+
+        if (!visibility.includePrivate && marksPrivate(path, request.content))
           throw new Refused(403, "Turn on Show private to create this document");
 
-        for (const part of ["documents", `documents/${category}`]) {
-          const info = await lstat(join(root, part)).catch((error) => {
-            if (error.code !== "ENOENT") throw error;
-
-            return null;
-          });
-
-          if (info && !info.isDirectory()) throw new Refused(422, "Invalid document folder");
-        }
-
-        const existingTarget = await lstat(join(root, path)).catch((error) => {
-          if (error.code !== "ENOENT") throw error;
-
-          return null;
-        });
-
-        if (existingTarget || (await slugsOnDisk(root)).has(slug))
-          throw new Refused(
-            422,
-            "This name is in use. Choose another name or attach the existing file.",
-          );
-        await validate(null, path, request.content);
+        validate(null, path, request.content);
 
         return land(transaction, path, request.content, null, "createDocument");
       }),
@@ -508,7 +552,7 @@ export function createOpsService(deps: OpsDeps): OpsService {
         }
 
         const template = collection.template
-          ? await readIfPresent(join(root, collection.template))
+          ? await readVaultBytes(root, collection.template)
           : null;
 
         const declared = collection.fields
@@ -516,10 +560,10 @@ export function createOpsService(deps: OpsDeps): OpsService {
           .map((field) => field.name);
 
         const content = fromOutcome(
-          createItemContent(template?.toString("utf8") ?? null, request.fields, declared),
+          createItemContent(template?.bytes.toString("utf8") ?? null, request.fields, declared),
         );
 
-        await validate(null, path, content);
+        validate(null, path, content);
 
         return land(transaction, path, content, null, "createItem");
       }),

@@ -1,7 +1,13 @@
 import { PALETTE, maskCode } from "@brain/shared";
 import type { FieldDef, FieldValue, PaletteColor, View } from "@brain/shared";
 
-import type { CollectionModel, ScanResult, VaultFile, VaultModel } from "../vault/types.ts";
+import type {
+  CollectionModel,
+  ScanResult,
+  VaultFile,
+  VaultModel,
+  VaultRules,
+} from "../vault/types.ts";
 import type { BrainSchema, CollectionDeclaration } from "./brain-schema.ts";
 import { rulesOf } from "./brain-schema.ts";
 import { inferFieldType, isNonEmpty } from "./infer.ts";
@@ -132,6 +138,7 @@ export function buildVaultModel(
   scan: ScanResult,
   schema: BrainSchema | null,
   schemaError: string | null,
+  rules: VaultRules = rulesOf(schema),
 ): VaultModel {
   const items = scan.items.toSorted((left, right) => left.path.localeCompare(right.path));
 
@@ -299,9 +306,9 @@ export function buildVaultModel(
         }
       }
 
-      return /^# +(.+?)\s*$/m.exec(maskCode(file.body))?.[1] ?? readableSlug(file.slug);
+      return /^# +(\S.*)$/m.exec(maskCode(file.body))?.[1]?.trimEnd() ?? readableSlug(file.slug);
     },
-    rules: rulesOf(schema),
+    rules,
     check: schema?.check ?? null,
     schemaError,
   };

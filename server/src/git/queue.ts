@@ -25,6 +25,13 @@ export interface GitQueueTransaction {
 }
 
 function failure(result: GitResult): Error {
+  const refused = /transport '([^']*)' not allowed/.exec(result.stderr)?.[1];
+
+  if (refused !== undefined)
+    return new Error(
+      `The vault's remote uses ${refused}, which the app does not allow. Give it an ssh, https or file address with: git remote set-url`,
+    );
+
   return new Error(`git failed (${result.code}): ${result.stderr.trim() || result.stdout.trim()}`);
 }
 

@@ -1,7 +1,6 @@
-import { readFile } from "node:fs/promises";
-import { isAbsolute, join, relative, resolve } from "node:path";
+import { isAbsolute, relative, resolve } from "node:path";
 import { z } from "zod";
-import { todayIn, linkKey, isFieldString } from "@brain/shared";
+import { ISSUE_DIR, todayIn, linkKey, isFieldString } from "@brain/shared";
 import type {
   Collection,
   DelegationRegister,
@@ -11,12 +10,19 @@ import type {
   LinkRef,
   Problem,
 } from "@brain/shared";
-import { parseBrainSchema, rulesOf } from "../schema/brain-schema.ts";
+import {
+  LOCKED_RULES,
+  parseBrainSchema,
+  parseVaultRules,
+  rulesOf,
+} from "../schema/brain-schema.ts";
 import type { BrainSchema } from "../schema/brain-schema.ts";
 import { buildVaultModel } from "../schema/model.ts";
 import { compileRules } from "../vault/globs.ts";
 import { isTemplatePath } from "../vault/read-file.ts";
-import type { VaultFile, VaultModel } from "../vault/types.ts";
+import { isPrivateFrontmatter, stripPrivateLines } from "../vault/privacy.ts";
+import { readVaultBytes } from "../vault/safe-path.ts";
+import type { VaultFile, VaultModel, VaultRules } from "../vault/types.ts";
 import { agendaEntries, staleEntries, todayEntries } from "./agenda.ts";
 import { createShellCheckRunner } from "./check-runner.ts";
 import type { CheckRunner } from "./check-runner.ts";
@@ -27,6 +33,15 @@ import { checkProblems, genericProblems, problem } from "./problems.ts";
 import { readIndexFile, scanIndexFiles } from "./read.ts";
 import { VaultSearch } from "./search.ts";
 import { publicFile, publicRedactor } from "./visibility.ts";
+
+/** Keeps the private paths between runs of the server. */
+export interface PathStore {
+  load(): string[];
+  /** `hasRules`: whether the schema had `private` globs when they were saved. */
+  save(paths: string[], hasRules: boolean): void;
+  /** What `save` was last told; null when nothing was saved yet. */
+  hadRules(): boolean | null;
+}
 
 export interface IndexOptions {
   timezone: string;
@@ -39,6 +54,11 @@ export interface IndexOptions {
   checkCommand?: string | null;
   /** Opt-in: allow executing `.brain/schema.json` `check` command. */
   allowVaultCheck?: boolean;
+  /**
+   * Remembers which paths are private, so that references to a private file stay hidden when it is deleted
+   * or renamed, also while the server is down. Without it they are forgotten at every restart.
+   */
+  privatePaths?: PathStore;
 }
 
 export interface IndexChange {
@@ -48,6 +68,16 @@ export interface IndexChange {
 
 export interface Visibility {
   includePrivate: boolean;
+  /**
+   * Without private items: also hides links that point to nothing, for a reader who must not learn which
+   * names exist. The owner, who only has private items turned off, keeps seeing them.
+   */
+  hideUnresolved?: boolean;
+}
+
+/** Whether this is an MCP client without private access: it must not learn which private names exist. */
+export function isPublicToken(v: Visibility): boolean {
+  return !v.includePrivate && v.hideUnresolved === true;
 }
 
 interface View {
@@ -65,11 +95,12 @@ function makeView(
   templates: VaultFile[],
   schema: BrainSchema | null,
   schemaError: string | null,
+  rules: VaultRules,
   resolveLink: (target: string) => string | null,
   sources?: Map<string, VaultFile>,
   problemResolver = resolveLink,
 ): View {
-  const model = buildVaultModel({ items: files, templates }, schema, schemaError);
+  const model = buildVaultModel({ items: files, templates }, schema, schemaError, rules);
 
   const aliases = (file: VaultFile) => {
     const collection = model.collections.find((c) => c.name === model.collectionOf(file.path));
@@ -184,12 +215,22 @@ export class VaultIndex {
   private schema: BrainSchema | null = null;
   private schemaText: string | null = null;
   private schemaError: string | null = null;
-  private full: View = makeView([], [], null, null, () => null);
+  private schemaUnreadable = false;
+  /** The last glob lists that could be read; null before the first. */
+  private rules: VaultRules | null = null;
+  private full: View = makeView([], [], null, null, rulesOf(null), () => null);
   private visible: View = this.full;
+  /** The visible view and its search with unresolved links hidden too, built when first asked for. */
+  private guarded: View | null = null;
+  private guardedSearch: VaultSearch | null = null;
+  private guardView: () => View = () => this.visible;
   private searchIndex = new VaultSearch(new Map(), new Map(), new Map(), new Map());
   private checks: Problem[] = [];
   private readErrors = new Map<string, Problem>();
   private readonly deletedPrivate = new Set<string>();
+  private storedPrivate = "";
+  private hideLinks: (text: string) => string = (text) => text;
+  private hideUnresolvedLinks: (text: string) => string = (text) => text;
   private readonly listeners = new Set<(change: IndexChange) => void>();
   private checkTimer: ReturnType<typeof setTimeout> | undefined;
   private checkGeneration = 0;
@@ -206,7 +247,12 @@ export class VaultIndex {
   static async open(root: string, options: IndexOptions): Promise<VaultIndex> {
     const index = new VaultIndex(root, options);
     await index.scan();
+
+    for (const path of options.privatePaths?.load() ?? [])
+      if (!index.files.has(path)) index.deletedPrivate.add(path);
+
     index.rebuild();
+    index.storePrivatePaths();
     index.scheduleCheck();
 
     return index;
@@ -220,17 +266,72 @@ export class VaultIndex {
   get model() {
     return this.full.model;
   }
+  /** Every file counts as private because the schema's rules are not known. */
+  get locked() {
+    return this.rules === null;
+  }
   private view(v: Visibility) {
-    return v.includePrivate ? this.full : this.visible;
+    if (v.includePrivate) return this.full;
+
+    if (!v.hideUnresolved) return this.visible;
+    this.guarded ??= this.guardView();
+
+    return this.guarded;
   }
   private day() {
     return todayIn(this.options.timezone, this.options.now?.() ?? new Date());
   }
-  private redactor() {
-    return publicRedactor(
-      [...this.files.values()],
-      [...this.deletedPrivate].filter((path) => !this.files.has(path)),
-      this.full.resolveTarget,
+  /** Paths that are not indexed and must not be named: private files that are gone, files nobody could read. */
+  private withheldPaths(): string[] {
+    return [
+      ...[...this.deletedPrivate].filter((path) => !this.files.has(path)),
+      ...this.readErrors.keys(),
+    ];
+  }
+  /** Every path known to be private, saved whenever the set changes. */
+  private storePrivatePaths() {
+    const store = this.options.privatePaths;
+
+    if (!store || !this.rules) return;
+
+    const paths = [
+      ...new Set([
+        ...this.withheldPaths(),
+        ...[...this.files.values()].flatMap((file) => (file.isPrivate ? [file.path] : [])),
+      ]),
+    ].toSorted();
+
+    const hasRules = this.rules.private.length > 0;
+    const next = JSON.stringify([hasRules, paths]);
+
+    if (next === this.storedPrivate) return;
+
+    try {
+      store.save(paths, hasRules);
+      this.storedPrivate = next;
+    } catch (error) {
+      console.error("Could not save the private paths", error);
+    }
+  }
+  /**
+   * `text` with its links to private pages replaced exactly as in the public body of a page. Links that
+   * point to nothing stay, since the owner reads them too when private items are hidden; `unresolved`
+   * replaces them as well, for a reader who must not learn which names exist. It does not remove
+   * `[private]` lines.
+   */
+  redact(text: string, options: { unresolved?: boolean } = {}): string {
+    return options.unresolved ? this.hideUnresolvedLinks(text) : this.hideLinks(text);
+  }
+  /** Text kept outside the pages (a task, an issue) as this visibility may read it. */
+  textFor(text: string, v: Visibility): string {
+    return v.includePrivate
+      ? text
+      : this.redact(stripPrivateLines(text), { unresolved: v.hideUnresolved });
+  }
+  /** Whether this visibility reads the whole file, with nothing left out or replaced. */
+  isWhole(path: string, v: Visibility): boolean {
+    return (
+      v.includePrivate || this.files.get(path)?.content === this.view(v).files.get(path)?.content
     );
   }
   collections(v: Visibility): Collection[] {
@@ -241,15 +342,45 @@ export class VaultIndex {
       count: [...view.items.values()].filter((item) => item.collection === collection.name).length,
     }));
   }
-  /** How many items (of one collection, or of the whole vault) this visibility leaves out. */
-  hiddenCount(v: Visibility, collection?: string): number {
-    if (v.includePrivate) return 0;
+  /** The files and folders that could not be read, without the templates. */
+  private unread(): Problem[] {
+    return [...this.readErrors.values()].filter(
+      (entry) => entry.path !== null && !isTemplatePath(entry.path),
+    );
+  }
+  /** Tells the owner, with private items turned off, about files that are hidden only by a mistake. */
+  private hiddenUnread(): Problem[] {
+    const broken = [...this.full.files.values()].filter(
+      (file) => file.isPrivate && file.frontmatter.error !== null,
+    );
 
-    return [...this.full.items.values()].filter(
-      (item) =>
-        !this.visible.items.has(item.path) &&
-        (collection === undefined || item.collection === collection),
-    ).length;
+    const count = this.unread().length + broken.length;
+
+    if (count === 0) return [];
+
+    return [
+      problem(
+        "frontmatter",
+        null,
+        count === 1
+          ? "1 file is hidden because it cannot be read. Turn on Show private to see it."
+          : `${count} files are hidden because they cannot be read. Turn on Show private to see them.`,
+      ),
+    ];
+  }
+  /**
+   * How many items (of one collection, or of the whole vault) the owner does not see while private items are
+   * turned off, with the files that could not be read.
+   */
+  hiddenCount(v: Visibility, collection?: string): number {
+    if (v.includePrivate || isPublicToken(v)) return 0;
+
+    return [
+      ...[...this.full.items.values()].flatMap((item) =>
+        this.visible.items.has(item.path) ? [] : [item.collection],
+      ),
+      ...this.unread().map((entry) => this.model.collectionOf(entry.path ?? "")),
+    ].filter((name) => collection === undefined || name === collection).length;
   }
   notesCount(v: Visibility) {
     return this.notes(v).length;
@@ -279,10 +410,11 @@ export class VaultIndex {
 
     if (!item || !file || !raw) return null;
     const refs = view.links.get(path) ?? [];
+    const targets = new Set(refs.map((ref) => ref.resolved));
 
     const linked = [...view.items.values()]
       .flatMap((candidate) => {
-        const outgoing = refs.some((ref) => ref.resolved === candidate.path);
+        const outgoing = targets.has(candidate.path);
 
         const incoming =
           view.links.get(candidate.path)?.some((ref) => ref.resolved === path) ?? false;
@@ -307,7 +439,7 @@ export class VaultIndex {
     return {
       ...item,
       body: file.body,
-      source: v.includePrivate || raw.content === file.content ? raw.content : null,
+      source: this.isWhole(path, v) ? raw.content : null,
       frontmatterError: file.frontmatter.error,
       links: refs,
       linked,
@@ -346,7 +478,13 @@ export class VaultIndex {
     };
   }
   search(query: string, limit: number, v: Visibility) {
-    return this.searchIndex.search(query, limit, this.view(v).items, v.includePrivate);
+    const { items, files } = this.view(v);
+
+    if (v.includePrivate || !v.hideUnresolved)
+      return this.searchIndex.search(query, limit, items, v.includePrivate);
+    this.guardedSearch ??= new VaultSearch(items, items, files, files);
+
+    return this.guardedSearch.search(query, limit, items, false);
   }
   agenda(from: string, to: string, v: Visibility) {
     const view = this.view(v);
@@ -377,20 +515,18 @@ export class VaultIndex {
     };
   }
   problems(v: Visibility): Problem[] {
-    const redact = this.redactor();
-
     const privatePaths = v.includePrivate
       ? []
       : [
           ...[...this.files.values()].flatMap((file) => (file.isPrivate ? [file.path] : [])),
-          ...this.deletedPrivate,
+          ...this.withheldPaths(),
         ];
 
     const checks = v.includePrivate
       ? this.checks
       : this.checks.flatMap((entry) => {
           if (entry.path && this.isPrivatePath(entry.path)) return [];
-          const message = redact(entry.message);
+          const message = this.redact(entry.message, { unresolved: v.hideUnresolved });
 
           if (message !== entry.message || /\[private\]/i.test(message)) return [];
 
@@ -401,12 +537,7 @@ export class VaultIndex {
 
     return [
       ...this.view(v).problems,
-      ...[...this.readErrors.values()].filter(
-        (entry) =>
-          entry.path !== null &&
-          !isTemplatePath(entry.path) &&
-          (v.includePrivate || !this.isPrivatePath(entry.path)),
-      ),
+      ...(v.includePrivate ? this.unread() : isPublicToken(v) ? [] : this.hiddenUnread()),
       ...checks,
     ];
   }
@@ -414,21 +545,22 @@ export class VaultIndex {
     return this.files.get(path);
   }
   isPrivatePath(path: string) {
+    // The file name of an issue is its title, and whether that is private depends on a project that may be
+    // gone by now: outside the issues themselves none of them is named.
+    if (path.startsWith(`${ISSUE_DIR}/`)) return true;
+
     return (
       this.files.get(path)?.isPrivate ??
-      (this.deletedPrivate.has(path) || compileRules(this.model.rules).isPrivatePath(path))
+      (this.deletedPrivate.has(path) ||
+        this.readErrors.has(path) ||
+        compileRules(this.model.rules).isPrivatePath(path))
     );
   }
   async refresh(paths: string[]): Promise<IndexChange | null> {
-    let text: string | null = null;
+    const { text, unreadable } = await this.readSchema();
+    const same = text === this.schemaText && unreadable === this.schemaUnreadable;
 
-    try {
-      text = await readFile(join(this.root, ".brain/schema.json"), "utf8");
-    } catch (error) {
-      if (!z.object({ code: z.literal("ENOENT") }).safeParse(error).success) throw error;
-    }
-
-    return this.reload(text === this.schemaText ? paths : undefined);
+    return this.reload(same ? paths : undefined);
   }
   reload(paths?: string[]): Promise<IndexChange | null> {
     const next = this.pending.then(() => this.performReload(paths));
@@ -462,30 +594,61 @@ export class VaultIndex {
     this.checkTimer = undefined;
     this.listeners.clear();
   }
-  private async scan() {
-    let readError: string | null = null;
+  private async readSchema(): Promise<{ text: string | null; unreadable: boolean }> {
+    if (this.options.trustedSchema !== undefined)
+      return { text: this.options.trustedSchema, unreadable: false };
 
     try {
-      this.schemaText =
-        this.options.trustedSchema !== undefined
-          ? this.options.trustedSchema
-          : await readFile(join(this.root, ".brain/schema.json"), "utf8");
-    } catch (error) {
-      this.schemaText = null;
+      const file = await readVaultBytes(this.root, ".brain/schema.json");
 
-      if (!z.object({ code: z.literal("ENOENT") }).safeParse(error).success)
-        readError = "Could not read schema";
+      return { text: file?.bytes.toString("utf8") ?? null, unreadable: false };
+    } catch {
+      return { text: null, unreadable: true };
     }
+  }
+  /** Whether there were `private` globs to lose, now that the schema is not there. */
+  private hadPrivateRules(): boolean {
+    if (this.rules) return this.rules.private.length > 0;
 
-    const parsed = parseBrainSchema(this.schemaText);
+    // Already locked: deleting a schema that could not be read does not open the vault.
+    if (this.schemaError !== null) return true;
+    const store = this.options.privatePaths;
+
+    return store ? (store.hadRules() ?? store.load().length > 0) : false;
+  }
+  /** The rules in force. A schema that is broken or gone never makes a private file public. */
+  private currentRules(): VaultRules {
+    return this.rules ?? LOCKED_RULES;
+  }
+  private async scan() {
+    const { text, unreadable } = await this.readSchema();
+
+    const missing =
+      text === null &&
+      !unreadable &&
+      this.options.trustedSchema === undefined &&
+      this.hadPrivateRules();
+
+    this.schemaText = text;
+    this.schemaUnreadable = unreadable;
+    this.rules = (unreadable || missing ? null : parseVaultRules(text)) ?? this.rules;
+
+    const parsed = parseBrainSchema(text);
+
+    const error = unreadable
+      ? "Could not read schema"
+      : missing
+        ? "The schema is missing, but it had privacy rules. Put it back, or save one that only contains {} to drop them"
+        : parsed.error;
+
     this.schema = parsed.schema;
-    this.schemaError = readError ?? parsed.error;
-    this.readErrors = new Map();
-    this.files = await scanIndexFiles(
-      this.root,
-      compileRules(rulesOf(this.schema)),
-      this.readErrors,
-    );
+    this.schemaError =
+      error && !this.rules
+        ? `${error}. Every file is private and read-only until this is fixed`
+        : error;
+    const errors = new Map<string, Problem>();
+    this.files = await scanIndexFiles(this.root, compileRules(this.currentRules()), errors);
+    this.readErrors = errors;
   }
   private rebuild() {
     const files = [...this.files.values()]
@@ -494,33 +657,40 @@ export class VaultIndex {
 
     const templates = [...this.files.values()].filter((file) => file.isTemplate);
     const resolveLink = linkResolver(files);
-    this.full = makeView(files, templates, this.schema, this.schemaError, resolveLink);
-    const redact = this.redactor();
-    const publicFiles = files.flatMap((file) => (file.isPrivate ? [] : [publicFile(file, redact)]));
-    const publicPaths = new Set(publicFiles.map((file) => file.path));
-    this.visible = makeView(
-      publicFiles,
-      templates.flatMap((file) => (file.isPrivate ? [] : [publicFile(file, redact)])),
-      this.schema,
-      this.schemaError,
-      (target) => {
-        const path = resolveLink(target);
+    const rules = this.currentRules();
+    this.full = makeView(files, templates, this.schema, this.schemaError, rules, resolveLink);
+    const withheld = this.withheldPaths();
+    const redact = publicRedactor([...this.files.values()], withheld, this.full.resolveTarget);
+    const publicPaths = new Set(files.flatMap((file) => (file.isPrivate ? [] : [file.path])));
 
-        return path && publicPaths.has(path) ? path : null;
-      },
-      this.files,
-      resolveLink,
-    );
-    this.visible.problems = this.visible.problems.filter((entry) => {
-      if (!entry.path || !entry.field) return true;
-      const raw = this.files.get(entry.path);
-      const projected = this.visible.files.get(entry.path);
+    const publicView = (hide: (text: string) => string) =>
+      makeView(
+        files.flatMap((file) => (file.isPrivate ? [] : [publicFile(file, hide)])),
+        templates.flatMap((file) => (file.isPrivate ? [] : [publicFile(file, hide)])),
+        this.schema,
+        this.schemaError,
+        rules,
+        (target) => {
+          const path = resolveLink(target);
 
-      return (
-        JSON.stringify(raw?.frontmatter.fields[entry.field]) ===
-        JSON.stringify(projected?.frontmatter.fields[entry.field])
+          return path && publicPaths.has(path) ? path : null;
+        },
+        this.files,
+        resolveLink,
       );
-    });
+
+    this.visible = publicView(redact);
+    this.hideLinks = redact;
+    this.hideUnresolvedLinks = publicRedactor(
+      [...this.files.values()],
+      withheld,
+      this.full.resolveTarget,
+      (target) => this.visible.resolveTarget(target) === null,
+    );
+    this.guarded = null;
+    this.guardedSearch = null;
+    this.guardView = () => this.withoutHiddenProblems(publicView(this.hideUnresolvedLinks));
+    this.withoutHiddenProblems(this.visible);
     this.searchIndex = new VaultSearch(
       this.full.items,
       this.visible.items,
@@ -528,29 +698,67 @@ export class VaultIndex {
       this.visible.files,
     );
   }
+  /** Drops the problems of a public view about fields it does not show as they are. */
+  private withoutHiddenProblems(view: View): View {
+    // Many problems can be about one field, and comparing a long one takes time.
+    const sameField = new Map<string, boolean>();
+
+    view.problems = view.problems.filter((entry) => {
+      if (!entry.path || !entry.field) return true;
+      const key = JSON.stringify([entry.path, entry.field]);
+      const known = sameField.get(key);
+
+      if (known !== undefined) return known;
+      const raw = this.files.get(entry.path);
+      const projected = view.files.get(entry.path);
+
+      const same =
+        JSON.stringify(raw?.frontmatter.fields[entry.field]) ===
+        JSON.stringify(projected?.frontmatter.fields[entry.field]);
+
+      sameField.set(key, same);
+
+      return same;
+    });
+
+    return view;
+  }
   private async performReload(paths?: string[]): Promise<IndexChange | null> {
     if (this.closed) return null;
     const previous = this.files;
     const previousSchema = this.schemaText;
     const previousSchemaError = this.schemaError;
     const previousErrors = this.readErrors;
+    const wasLocked = this.rules === null;
 
     if (!paths || paths.includes(".brain/schema.json")) await this.scan();
     else {
-      this.files = new Map(previous);
-      this.readErrors = new Map(previousErrors);
+      // Assigned at the end: a private file that is gone must not count as public while the rest is read.
+      const files = new Map(previous);
+      const errors = new Map(previousErrors);
       const rules = compileRules(this.model.rules);
 
       for (const path of new Set(paths)) {
         const local = relative(this.root, resolve(this.root, path));
 
         if (isAbsolute(path) || local.startsWith("..")) continue;
-        const file = await readIndexFile(this.root, path, rules, this.readErrors);
+        const file = await readIndexFile(this.root, path, rules, errors);
 
-        if (file) this.files.set(path, file);
-        else this.files.delete(path);
+        if (file) files.set(path, file);
+        else files.delete(path);
       }
+
+      this.files = files;
+      this.readErrors = errors;
     }
+
+    const nextRules = compileRules(this.currentRules());
+
+    // While the schema could not be read every file counted as private, also the ones it ignores.
+    const wasPrivate = (file: VaultFile) =>
+      wasLocked
+        ? isPrivateFrontmatter(file.frontmatter) || nextRules.isPrivatePath(file.path)
+        : file.isPrivate;
 
     const changed: IndexChange["changed"] = [];
 
@@ -571,8 +779,15 @@ export class VaultIndex {
       )
         continue;
 
-      if (before?.isPrivate) this.deletedPrivate.add(path);
-      changed.push({ path, private: before?.isPrivate === true || after?.isPrivate === true });
+      if (before && !after && wasPrivate(before)) this.deletedPrivate.add(path);
+      changed.push({
+        path,
+        private:
+          before?.isPrivate === true ||
+          after?.isPrivate === true ||
+          previousErrors.has(path) ||
+          this.readErrors.has(path),
+      });
     }
 
     if (previousSchema !== this.schemaText || previousSchemaError !== this.schemaError)
@@ -581,6 +796,7 @@ export class VaultIndex {
     if (!changed.length) return null;
     this.checkGeneration += 1;
     this.rebuild();
+    this.storePrivatePaths();
 
     if (!this.activeCheckCommand()) this.checks = [];
     const change = this.emit(changed);
