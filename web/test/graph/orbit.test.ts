@@ -1,11 +1,19 @@
-import { expect, it, vi } from "vite-plus/test";
+import { expect, it, onTestFinished, vi } from "vite-plus/test";
 
 import { orbit } from "../../src/components/graph/orbit.ts";
+
+const space = (type: string, target: EventTarget = document.body) => {
+  const event = new KeyboardEvent(type, { code: "Space", bubbles: true, cancelable: true });
+  target.dispatchEvent(event);
+
+  return event.defaultPrevented;
+};
 
 function setup() {
   const canvas = document.createElement("canvas");
   canvas.setPointerCapture = () => undefined;
   const abort = new AbortController();
+  onTestFinished(() => abort.abort());
 
   const calls = {
     rotate: vi.fn(),
@@ -92,4 +100,51 @@ it("answers the keyboard and stops listening once aborted", () => {
   abort.abort();
   press("Home");
   expect(calls.reset).toHaveBeenCalledOnce();
+});
+
+it("moves the view while Space is held over it, and leaves Space alone elsewhere", () => {
+  const { canvas, abort, calls, send } = setup();
+
+  const field = document.createElement("input");
+  document.body.append(field);
+
+  expect(space("keydown")).toBe(false);
+  send("pointerenter", 1, 10, 10, 0);
+  expect(space("keydown", field)).toBe(false);
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab" }));
+  expect(space("keydown")).toBe(false);
+  send("pointermove", 1, 10, 10, 0);
+  expect(space("keydown")).toBe(true);
+
+  // A press that does not move is no click, and the drag outlives the key.
+  send("pointerdown", 1, 10, 10, 0);
+  send("pointermove", 1, 13, 14, 16);
+  space("keyup");
+  send("pointermove", 1, 15, 14, 32);
+  send("pointerup", 1, 15, 14, 40);
+  expect(calls.pan.mock.calls).toEqual([
+    [3, 4],
+    [2, 0],
+  ]);
+  expect(calls.rotate).not.toHaveBeenCalled();
+  expect(calls.fling).not.toHaveBeenCalled();
+  expect(calls.click).not.toHaveBeenCalled();
+
+  // Released: a drag turns the view again.
+  send("pointerdown", 1, 10, 10, 100);
+  send("pointermove", 1, 40, 10, 116);
+  expect(calls.rotate).toHaveBeenCalledOnce();
+
+  // Pressed halfway through a drag, it takes over.
+  space("keydown");
+  send("pointermove", 1, 50, 10, 132);
+  expect(calls.pan).toHaveBeenLastCalledWith(10, 0);
+  send("pointerup", 1, 50, 10, 140);
+  expect(calls.fling).not.toHaveBeenCalled();
+
+  window.dispatchEvent(new Event("blur"));
+  expect(canvas.hasAttribute("data-space")).toBe(false);
+  field.remove();
+  abort.abort();
+  expect(space("keydown")).toBe(false);
 });

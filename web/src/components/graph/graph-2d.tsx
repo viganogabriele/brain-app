@@ -10,6 +10,7 @@ import {
 } from "react";
 
 import type { GraphLayout, PlacedNode } from "./graph-model.ts";
+import { holdSpace } from "./hold-space.ts";
 import {
   adjacency,
   reducedMotion,
@@ -105,6 +106,7 @@ export default function Graph2D({
     distance: null,
   });
 
+  const space = useRef<() => boolean>(() => false);
   const touched = useRef(false);
   const frame = useRef<number | null>(null);
 
@@ -150,7 +152,11 @@ export default function Graph2D({
     const preventScroll = (event: WheelEvent) => event.preventDefault();
     element.addEventListener("wheel", preventScroll, { passive: false });
 
+    const abort = new AbortController();
+    space.current = holdSpace(element, abort.signal);
+
     return () => {
+      abort.abort();
       observer.disconnect();
       element.removeEventListener("wheel", preventScroll);
 
@@ -262,8 +268,10 @@ export default function Graph2D({
     stopFlight();
     pointers.current.set(event.pointerId, localPoint(event));
 
-    if (pointers.current.size === 1) gesture.current = { moved: false, distance: null };
-    else {
+    if (pointers.current.size === 1) {
+      // With Space the press only moves the view: it selects nothing.
+      gesture.current = { moved: space.current(), distance: null };
+    } else {
       const [a, b] = [...pointers.current.values()];
 
       if (a && b) gesture.current = { moved: true, distance: Math.hypot(a.x - b.x, a.y - b.y) };
@@ -350,7 +358,7 @@ export default function Graph2D({
       onDoubleClick={(event) => {
         const id = nodeIdAt(event.target);
 
-        if (id) onOpen(id);
+        if (id && !space.current()) onOpen(id);
       }}
     >
       <svg

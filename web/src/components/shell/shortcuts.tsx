@@ -41,6 +41,10 @@ const GROUPS: Array<{ title: string; keys: Array<[string, string]> }> = [
     keys: [["Space", "Start or pause the timer"]],
   },
   {
+    title: "On the graph",
+    keys: [["Space", "Hold and drag to move the view"]],
+  },
+  {
     title: "On a dashboard",
     keys: [
       ["e", "Edit the layout"],

@@ -435,7 +435,7 @@ export function GraphPage({ focus }: { focus?: string }) {
               </div>
               <p data-graph-hint>
                 {mode === "3d"
-                  ? "Drag to orbit · right-drag or two fingers to move · scroll or pinch to zoom"
+                  ? "Drag to orbit · Space and drag to move · scroll or pinch to zoom"
                   : "Drag to pan · scroll or pinch to zoom · double-click opens a page"}
               </p>
             </div>

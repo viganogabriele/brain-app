@@ -166,6 +166,12 @@
 [data-graph-3d-host] canvas.clickable {
   cursor: pointer;
 }
+[data-graph-3d-host] canvas[data-space] {
+  cursor: grab;
+}
+[data-graph-3d-host] canvas[data-space]:active {
+  cursor: grabbing;
+}
 [data-graph-3d-host] canvas:focus-visible {
   outline: 2px solid var(--accent-color);
   outline-offset: -3px;
@@ -256,6 +262,9 @@
 [data-graph-nodes] > g {
   cursor: pointer;
   transition: opacity 180ms ease-out;
+}
+[data-graph-stage][data-space] [data-graph-nodes] > g {
+  cursor: inherit;
 }
 [data-graph-nodes] > g[data-dim] {
   opacity: 0.22;

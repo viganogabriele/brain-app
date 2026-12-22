@@ -4,6 +4,7 @@ import {
   pick,
   project,
   shifted,
+  steepest,
   turned,
   type Star,
 } from "./constellation.ts";
@@ -27,7 +28,6 @@ interface Box {
 
 const home: Pose = { yaw: -0.2, pitch: 0.13, zoom: 1, x: 0, y: 0, z: 0 };
 const poseKeys = ["yaw", "pitch", "zoom", "x", "y", "z"] as const;
-const steepest = 1.35;
 const wakeTime = 1100;
 const pulseTime = 950;
 const labelHeight = 26;
@@ -257,9 +257,7 @@ export class GraphScene {
   private turn(x: number, y: number) {
     // Up close the same angle sweeps much further across the screen.
     const ease = Math.max(1, this.pose.zoom);
-    const next = turned(this.pose, x / ease, y / ease);
-    this.pose.yaw = next.yaw;
-    this.pose.pitch = clamp(next.pitch, -steepest, steepest);
+    Object.assign(this.pose, turned(this.pose, x / ease, y / ease));
   }
 
   private shift(x: number, y: number) {

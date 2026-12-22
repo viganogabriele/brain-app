@@ -1,3 +1,5 @@
+import { holdSpace } from "./hold-space.ts";
+
 /** Time constant, in milliseconds, of a fling's decay. */
 export const glide = 220;
 
@@ -37,6 +39,7 @@ export function orbit(canvas: HTMLCanvasElement, g: Gesture, signal: AbortSignal
   let start: PointerEvent | undefined;
   let velocity = { x: 0, y: 0 };
   let panning = false;
+  const space = holdSpace(canvas, signal);
 
   const onCanvas = (x: number, y: number) => {
     const box = canvas.getBoundingClientRect();
@@ -67,7 +70,7 @@ export function orbit(canvas: HTMLCanvasElement, g: Gesture, signal: AbortSignal
 
       canvas.setPointerCapture(e.pointerId);
       points.set(e.pointerId, e);
-      panning = e.button !== 0 || e.shiftKey;
+      panning = e.button !== 0 || e.shiftKey || space();
       start = points.size === 1 && !panning ? e : undefined;
       velocity = { x: 0, y: 0 };
       g.hover();
@@ -88,6 +91,13 @@ export function orbit(canvas: HTMLCanvasElement, g: Gesture, signal: AbortSignal
 
       if (start && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) < 5) return;
       start = undefined;
+
+      // Space can also join a drag under way; the drag then keeps moving the view until it ends.
+      if (space() && !panning) {
+        panning = true;
+        velocity = { x: 0, y: 0 };
+      }
+
       const before = pinch();
       points.set(e.pointerId, e);
 

@@ -211,3 +211,40 @@ it("moves the camera across the screen, so what was under the pointer can be kep
   expect(star.sx).toBeCloseTo(400 - 20);
   expect(star.sy).toBeCloseTo(300 + 10);
 });
+
+it("turns the cortex about its own centre, even when the camera looks at a page on its surface", () => {
+  const [page] = constellation(layoutGraph(graph, "3d").nodes);
+
+  if (!page) throw new Error("No stars");
+
+  const centre = (pose: Parameters<typeof turned>[0]) => {
+    const star = { ...page, x: 0, y: 0, z: 0 };
+    project([star], { pose, width: 800, height: 600, scale: 100 });
+
+    return star;
+  };
+
+  const from = { yaw: 0.7, pitch: -0.4, zoom: 1.5, x: 0.6, y: 0.5, z: 0.2 };
+  const before = centre(from);
+
+  // Sideways, all the way round, and against the steepest pitch.
+  for (const [x, y] of [
+    [1.2, 0.3],
+    [Math.PI, 0],
+    [0.4, 9],
+  ] as const) {
+    const to = { ...from, ...turned(from, x, y) };
+    const after = centre(to);
+    expect(after.sx).toBeCloseTo(before.sx);
+    expect(after.sy).toBeCloseTo(before.sy);
+    expect(after.depth).toBeCloseTo(before.depth);
+  }
+
+  // Moving after a turn at the limit of the view does not jump.
+  const edge = { ...from, ...shifted(from, 9, 9) };
+  const turnedEdge = { ...edge, ...turned(edge, 0.8, 0.2) };
+  const still = shifted(turnedEdge, 0, 0);
+  expect(still.x).toBeCloseTo(turnedEdge.x);
+  expect(still.y).toBeCloseTo(turnedEdge.y);
+  expect(still.z).toBeCloseTo(turnedEdge.z);
+});
