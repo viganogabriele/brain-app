@@ -306,6 +306,8 @@ export class GraphScene {
   }
 
   private invalidate = () => {
+    // Still moving, even if a busy GPU holds the next frame back.
+    clearTimeout(this.settle);
     this.dirty = true;
     this.request();
   };
