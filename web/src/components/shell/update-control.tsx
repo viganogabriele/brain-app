@@ -19,7 +19,7 @@ const HEX_SHA_PATTERN = /^[0-9a-f]{12,64}$/i;
 const OUTCOME_LABELS: Record<UpdaterOutcome, string> = {
   "up-to-date": "Up to date",
   updated: "Updated",
-  skipped: "Skipped (checks pending)",
+  skipped: "Skipped",
   failed: "Failed",
   "rolled-back": "Rolled back",
 };
@@ -158,6 +158,10 @@ export function UpdateControl({ enabled = true }: { enabled?: boolean }) {
     requestUpdate.isPending || status.state === "checking" || status.state === "updating";
 
   const disabled = requestUpdate.isPending || !status.canRequest || active;
+
+  const updateAvailable =
+    status.targetRevision !== null && status.targetRevision !== status.runningRevision;
+
   const failedOutcome = status.lastOutcome === "failed" || status.lastOutcome === "rolled-back";
 
   return (
@@ -185,9 +189,9 @@ export function UpdateControl({ enabled = true }: { enabled?: boolean }) {
         </button>
       </PopoverTrigger>
       <PopoverContent align="start">
-        <div role="status" aria-live="polite" className="flex w-72 flex-col gap-3 text-sm">
+        <div role="status" aria-live="polite" className="flex flex-col gap-3 text-sm wrap-anywhere">
           <p className="font-medium">{headingFor(status)}</p>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
             <dt className="text-muted-foreground">Running version</dt>
             <dd className="font-mono" data-tip={status.runningRevision ?? undefined}>
               {formatRevision(status.runningRevision)}
@@ -198,10 +202,10 @@ export function UpdateControl({ enabled = true }: { enabled?: boolean }) {
                 <dd className="font-mono">{status.releaseBranch}</dd>
               </>
             )}
-            {status.targetRevision && status.targetRevision !== status.runningRevision && (
+            {updateAvailable && (
               <>
                 <dt className="text-muted-foreground">Candidate</dt>
-                <dd className="font-mono" data-tip={status.targetRevision}>
+                <dd className="font-mono" data-tip={status.targetRevision ?? undefined}>
                   {formatRevision(status.targetRevision)}
                 </dd>
               </>
@@ -257,7 +261,7 @@ export function UpdateControl({ enabled = true }: { enabled?: boolean }) {
             </p>
           )}
           <Button
-            variant="outline"
+            variant={updateAvailable ? "default" : "outline"}
             size="sm"
             disabled={disabled}
             aria-busy={busy}
