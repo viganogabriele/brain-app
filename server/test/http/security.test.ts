@@ -93,7 +93,12 @@ it("requires authentication for a non-loopback bind and validates PUBLIC_URL out
     "Invalid configuration",
   );
   expect(
-    loadConfig({ VAULT_PATH: "/tmp", HOST: "0.0.0.0", ALLOWED_USER: "user@example.test" }).host,
+    loadConfig({
+      VAULT_PATH: "/tmp",
+      HOST: "0.0.0.0",
+      ALLOWED_USER: "user@example.test",
+      PUBLIC_URL: "https://brain.test",
+    }).host,
   ).toBe("0.0.0.0");
 });
 
@@ -110,6 +115,7 @@ it("accepts same-origin writes behind Tailscale Serve, which forwards HTTPS as p
       VAULT_PATH: vault.root,
       HOST: "0.0.0.0",
       ALLOWED_USER: "ada@example.test",
+      PUBLIC_URL: "https://brain.tail1234.ts.net",
     }),
     index,
     hub: new EventHub(),
@@ -139,6 +145,27 @@ it("accepts same-origin writes behind Tailscale Serve, which forwards HTTPS as p
 
     expect(same.status).toBe(200);
     expect(other.status).toBe(403);
+
+    // DNS rebinding: evil.example now resolves to the published 127.0.0.1 port, so its page is same-origin
+    // with the server and can set any header. Nothing it sends may be believed.
+    for (const [path, method] of [
+      ["/api/meta", "GET"],
+      ["/api/probe", "POST"],
+      ["/mcp", "POST"],
+    ] as const) {
+      const rebound = await app.request(`http://evil.example${path}`, {
+        method,
+        headers: { ...headers, Origin: "https://evil.example" },
+      });
+
+      expect(rebound.status).toBe(403);
+    }
+
+    for (const host of ["127.0.0.1:3000", "localhost:3000"])
+      expect((await app.request(`http://${host}/api/meta`, { headers })).status).toBe(403);
+
+    const loopback = { incoming: { socket: { remoteAddress: "127.0.0.1" } } };
+    expect((await app.request("http://127.0.0.1:3000/api/health", {}, loopback)).status).toBe(200);
   } finally {
     index.close();
     await vault.cleanup();
@@ -157,7 +184,11 @@ it("serves the isolated guest page without granting access to the owner API", as
 
   try {
     const app = createApp({
-      config: loadConfig({ VAULT_PATH: vault.root, ALLOWED_USER: "owner@example.com" }),
+      config: loadConfig({
+        VAULT_PATH: vault.root,
+        ALLOWED_USER: "owner@example.com",
+        PUBLIC_URL: "https://brain.test",
+      }),
       index,
       hub,
       sync: localSyncStatus(false),
@@ -166,14 +197,14 @@ it("serves the isolated guest page without granting access to the owner API", as
       register: (routes) => registerTaskRoutes(routes, store, hub),
     });
 
-    const page = await app.request("/share");
+    const page = await app.request("https://brain.test/share");
     expect(page.status).toBe(200);
     expect(await page.text()).not.toContain('nonce="undefined"');
-    expect((await app.request("/share/app.js")).status).toBe(200);
-    expect((await app.request("/api/tasks")).status).toBe(401);
+    expect((await app.request("https://brain.test/share/app.js")).status).toBe(200);
+    expect((await app.request("https://brain.test/api/tasks")).status).toBe(401);
     expect(
       (
-        await app.request("/share/task", {
+        await app.request("https://brain.test/share/task", {
           method: "POST",
           headers: { Origin: "https://other.example" },
         })

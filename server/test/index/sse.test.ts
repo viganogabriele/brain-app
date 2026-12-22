@@ -301,3 +301,33 @@ it("disconnects a client when its event backlog exceeds the bound", async () => 
     await vault.cleanup();
   }
 });
+
+it("counts the streams of a whole IPv6 network together", async () => {
+  const { root, cleanup } = await copyExampleVault();
+  const index = await VaultIndex.open(root, { timezone: "UTC" });
+  const app = new Hono();
+  const abort = new AbortController();
+
+  app.get(
+    "/events",
+    eventsHandler({ hub: new EventHub(), index, trustProxy: true, maxStreamsPerClient: 1 }),
+  );
+
+  const open = async (address: string) =>
+    (
+      await app.request("/events", {
+        headers: { "X-Forwarded-For": address },
+        signal: abort.signal,
+      })
+    ).status;
+
+  try {
+    expect(await open("2001:db8:1:2::1")).toBe(200);
+    expect(await open("2001:db8:1:2::2")).toBe(429);
+    expect(await open("2001:db8:1:3::1")).toBe(200);
+  } finally {
+    abort.abort();
+    index.close();
+    await cleanup();
+  }
+});

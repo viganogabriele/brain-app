@@ -1,10 +1,15 @@
 #!/usr/bin/env python3
-"""Example vault check: every contact should say where they work. Standard library only."""
+"""Example vault check: every contact should say where they work. Standard library only.
+
+Run it from the vault's root. The script itself can live anywhere, also outside the vault."""
 import pathlib
 import re
 import sys
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent
+ROOT = pathlib.Path.cwd()
+if not (ROOT / ".brain").is_dir():
+    print(f"{ROOT} is not a vault: run the check from the vault's root")
+    sys.exit(2)
 problems = []
 for path in sorted((ROOT / "contacts").glob("*.md")):
     if path.name.startswith("_"):

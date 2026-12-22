@@ -1,3 +1,5 @@
+import { chmodSync, closeSync, mkdirSync, openSync } from "node:fs";
+
 import Database from "better-sqlite3";
 import { AppTaskSchema } from "@brain/shared";
 import { z } from "zod";
@@ -114,6 +116,18 @@ const MIGRATIONS: Array<(db: Database.Database) => void> = [
   );
   CREATE INDEX IF NOT EXISTS study_sessions_day ON study_sessions(day);`);
   },
+  (db) => {
+    // Pending sign-ins now travel sealed in the browser's own cookie.
+    db.exec("DROP TABLE IF EXISTS auth_login_flows");
+  },
+  (db) => {
+    // The paths known to be private, so that a file deleted while the server is down stays hidden.
+    db.exec("CREATE TABLE private_paths (path TEXT PRIMARY KEY)");
+    // A task made from a private issue, which only clients with private access may see.
+    db.exec("ALTER TABLE app_tasks ADD COLUMN private INTEGER NOT NULL DEFAULT 0");
+    // A token that can only call the tools that change nothing.
+    db.exec("ALTER TABLE mcp_tokens ADD COLUMN read_only INTEGER NOT NULL DEFAULT 0");
+  },
 ];
 
 const assignmentRow = z.object({
@@ -186,7 +200,39 @@ function migrate(db: Database.Database): void {
   }
 }
 
+/** The data holds share links, sessions and private tasks: other users of the machine must not read it. */
+function restrictToOwner(path: string, mode: number): void {
+  try {
+    chmodSync(path, mode);
+  } catch (error) {
+    // `-wal` and `-shm` exist only while the database is in use.
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return;
+
+    console.warn(`Cannot make ${path} private to the server's user; check who owns it.`, error);
+  }
+}
+
+export function createDataDirectory(path: string): void {
+  mkdirSync(path, { recursive: true, mode: 0o700 });
+  restrictToOwner(path, 0o700);
+}
+
+/** SQLite creates `-wal` and `-shm` with the mode of the database file. */
+function createDatabaseFile(path: string): void {
+  try {
+    // Only ever opened when it does not exist yet: closing a descriptor of a database that another
+    // connection of this process has open would drop that connection's locks.
+    closeSync(openSync(path, "wx", 0o600));
+  } catch (error) {
+    if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error;
+  }
+
+  for (const file of [path, `${path}-wal`, `${path}-shm`]) restrictToOwner(file, 0o600);
+}
+
 export function openAppDatabase(path: string): Database.Database {
+  if (path !== ":memory:") createDatabaseFile(path);
+
   const db = new Database(path);
 
   try {

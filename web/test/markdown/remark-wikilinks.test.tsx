@@ -64,6 +64,12 @@ describe("wikilink markdown", () => {
     expect(screen.queryByRole("link")).toBeNull();
   });
 
+  it("shows a wikilink address that cannot be decoded as an unresolved link", async () => {
+    setup("Before [x](#wikilink:%FF) after.");
+    expect((await screen.findByLabelText("Unresolved link")).textContent).toBe("%FF");
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
   it("leaves inline and fenced code untouched", async () => {
     const { container } = setup("`[[the-quiet-garden]]`\n\n```md\n[[the-quiet-garden]]\n```");
     await screen.findAllByText("[[the-quiet-garden]]");

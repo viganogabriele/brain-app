@@ -1,4 +1,5 @@
 import {
+  DocumentContentSchema,
   DocumentRequestSchema,
   IssueCreateInputSchema,
   IssueStatusSchema,
@@ -12,7 +13,8 @@ import { z } from "zod";
 
 import type { EventHub } from "../events/hub.ts";
 import type { VaultIndex, Visibility } from "../index/vault-index.ts";
-import type { IssuesService } from "../issues/service.ts";
+import { HIDDEN_TITLE } from "../index/visibility.ts";
+import type { IssuesService, VisibleIssue } from "../issues/service.ts";
 import type { OpsService } from "../ops/service.ts";
 import type { TaskStore } from "../tasks/store.ts";
 import { hasPrivateLines } from "../vault/privacy.ts";
@@ -57,6 +59,8 @@ export type McpToolCallOutcome =
 
 export interface McpToolContext {
   visibility: Visibility;
+  /** Only the tools that change nothing can be called. */
+  readOnly?: boolean;
 }
 
 export interface McpToolsDeps {
@@ -132,15 +136,20 @@ const ReadVaultItemInputSchema = z.object({
 const UpdateDocumentInputSchema = z.object({
   path: VaultPathSchema,
   baseHash: z.string().min(1),
-  content: z
-    .string()
-    .refine((value) => !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value), "Invalid content"),
+  content: DocumentContentSchema.refine(
+    (value) => !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value),
+    "Invalid content",
+  ),
 });
 
 const AttachDocumentInputSchema = z.object({
   itemPath: VaultPathSchema,
   documentPath: VaultPathSchema,
-  baseHash: z.string().min(1),
+  baseHash: z
+    .string()
+    .min(1)
+    .nullable()
+    .describe("The item's hash as last read; null when it was read as null"),
   action: z.enum(["attach", "detach"]).default("attach"),
 });
 
@@ -225,10 +234,40 @@ function defineTool<Schema extends z.ZodType>(config: {
   };
 }
 
-function isPrivateSourceTask(task: AppTask, index: VaultIndex, visibility: Visibility): boolean {
+/** A task made from a private item or issue; `hiddenIds` are those of issues this visibility cannot read. */
+function isPrivateSourceTask(
+  task: AppTask,
+  index: VaultIndex,
+  visibility: Visibility,
+  hiddenIds: Set<string>,
+): boolean {
   return (
-    !visibility.includePrivate && task.sourcePath !== null && index.isPrivatePath(task.sourcePath)
+    !visibility.includePrivate &&
+    (task.private === true ||
+      hiddenIds.has(task.id) ||
+      (task.sourcePath !== null && index.isPrivatePath(task.sourcePath)))
   );
+}
+
+/** Whether part of a task's text is hidden, so that writing back what was shown would destroy it. */
+function hasWithheldText(task: AppTask, index: VaultIndex, visibility: Visibility): boolean {
+  return [task.title, task.notes].some((text) => index.textFor(text, visibility) !== text);
+}
+
+/**
+ * The hash of a file as a client may know it: null when part of the file is hidden, since the hash of the
+ * whole would confirm a guess of that part.
+ */
+function shownHash(
+  item: { path: string; hash: string },
+  index: VaultIndex,
+  visibility: Visibility,
+): string | null {
+  return index.isWhole(item.path, visibility) ? item.hash : null;
+}
+
+function shownIssue({ withheld, ...issue }: VisibleIssue) {
+  return { ...issue, hash: withheld ? null : issue.hash };
 }
 
 function sanitizeTask(task: AppTask, index: VaultIndex, visibility: Visibility): AppTask {
@@ -241,6 +280,8 @@ function sanitizeTask(task: AppTask, index: VaultIndex, visibility: Visibility):
 
   return {
     ...task,
+    title: index.textFor(task.title, visibility).trim() || HIDDEN_TITLE,
+    notes: index.textFor(task.notes, visibility),
     attachments,
     sourcePath,
     // Who a task is shared with, and what they answered, is personal.
@@ -361,9 +402,10 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
         }
 
         const needle = input.query?.toLowerCase();
+        const hiddenIds = await issues.hiddenTaskIds(context.visibility);
 
         const filtered = tasks.list().flatMap((raw) => {
-          if (isPrivateSourceTask(raw, index, context.visibility)) return [];
+          if (isPrivateSourceTask(raw, index, context.visibility, hiddenIds)) return [];
 
           const task = sanitizeTask(raw, index, context.visibility);
 
@@ -449,14 +491,22 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
           return fail("not-found", "Task list not found");
         }
 
+        const hiddenIds = await issues.hiddenTaskIds(context.visibility);
         const current = tasks.list().find((entry) => entry.id === id);
 
-        if (!current || isPrivateSourceTask(current, index, context.visibility)) {
+        if (!current || isPrivateSourceTask(current, index, context.visibility, hiddenIds)) {
           return fail("not-found", "Task not found");
         }
 
         if (current.version !== patch.version) {
           return fail("conflict", "Task changed elsewhere. Reread it before retrying.");
+        }
+
+        if (hasWithheldText(current, index, context.visibility)) {
+          return fail(
+            "forbidden",
+            "This task has text or links hidden from this token and cannot be changed without private access",
+          );
         }
 
         const addedPaths = [...(patch.attachments ?? []), ...(addAttachments ?? [])];
@@ -523,9 +573,10 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
         openWorldHint: false,
       },
       async run(input, context) {
+        const hiddenIds = await issues.hiddenTaskIds(context.visibility);
         const current = tasks.list().find((entry) => entry.id === input.id);
 
-        if (!current || isPrivateSourceTask(current, index, context.visibility)) {
+        if (!current || isPrivateSourceTask(current, index, context.visibility, hiddenIds)) {
           return fail(
             "conflict",
             "Task changed or was already deleted. Reread before trying again.",
@@ -539,6 +590,13 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
           return fail(
             "forbidden",
             "This task has private attachments hidden from this token and cannot be deleted without private access",
+          );
+        }
+
+        if (hasWithheldText(current, index, context.visibility)) {
+          return fail(
+            "forbidden",
+            "This task has text or links hidden from this token and cannot be deleted without private access",
           );
         }
 
@@ -623,7 +681,7 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
       name: "read_vault_item",
       title: "Read vault item or document",
       description:
-        "Read a vault Markdown file (document, note, or collection item) by vault-relative path. Returns frontmatter fields, body, source, and hash (for baseHash locking).",
+        "Read a vault Markdown file (document, note, or collection item) by vault-relative path. Returns frontmatter fields, body, source, and hash (for baseHash locking). source and hash are null when part of the file, or a link in it, is hidden from this token.",
       schema: ReadVaultItemInputSchema,
       annotations: {
         readOnlyHint: true,
@@ -645,7 +703,7 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
             fields: item.fields,
             body: item.body,
             source: item.source,
-            hash: item.hash,
+            hash: shownHash(item, index, context.visibility),
             readonly: item.readonly,
             private: item.private,
             linked: item.linked.map((entry) => ({
@@ -664,7 +722,7 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
       name: "create_document",
       title: "Create vault document",
       description:
-        "Create a new Markdown document under documents/<category>/<slug>.md and commit it to the vault git repository with an agent: commit message.",
+        "Create a new Markdown document under documents/<category>/<slug>.md and commit it to the vault git repository with an agent: commit message. Without private access the category must be one that list_documents returns, and the file name gets a random suffix, so use the path in the result.",
       schema: DocumentRequestSchema,
       annotations: {
         readOnlyHint: false,
@@ -704,6 +762,17 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
           return fail("forbidden", "update_document only edits Markdown files inside documents/");
         }
 
+        // Before the hash, so that comparing it does not tell whether the hidden part was guessed.
+        if (
+          index.item(input.path, context.visibility) &&
+          !index.isWhole(input.path, context.visibility)
+        ) {
+          return fail(
+            "invalid",
+            "This document has text or links hidden from this token and cannot be replaced without private access",
+          );
+        }
+
         const outcome = await ops.writeSource(
           { path: input.path, baseHash: input.baseHash, content: input.content },
           context.visibility,
@@ -738,8 +807,11 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
 
         if (!item) return fail("not-found", "Target item not found");
 
-        if (item.hash !== input.baseHash) {
-          return fail("conflict", "The file changed since it was read");
+        if (shownHash(item, index, context.visibility) !== input.baseHash) {
+          return fail(
+            "conflict",
+            "The file changed since it was read. Read it again and pass the hash it has now, or null.",
+          );
         }
 
         if (input.action === "attach" && !index.item(input.documentPath, context.visibility)) {
@@ -784,7 +856,7 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
         );
 
         const seen = new Set<string>();
-        const currentEntries: Array<{ raw: string; path: string; isPrivate: boolean }> = [];
+        const currentEntries: Array<{ raw: string; path: string; isHidden: boolean }> = [];
 
         for (const raw of parsedLinks.data) {
           const docPath = extractDocumentPath(raw, resolvedByRaw);
@@ -794,7 +866,10 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
           currentEntries.push({
             raw,
             path: docPath,
-            isPrivate: !context.visibility.includePrivate && index.isPrivatePath(docPath),
+            // Also a link to a page that is gone, which only its raw text tells.
+            isHidden:
+              !context.visibility.includePrivate &&
+              (index.isPrivatePath(docPath) || index.textFor(raw, context.visibility) !== raw),
           });
         }
 
@@ -807,15 +882,13 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
                   {
                     raw: `[[${input.documentPath}]]`,
                     path: input.documentPath,
-                    isPrivate: false,
+                    isHidden: false,
                   },
                 ]
-            : currentEntries.filter(
-                (entry) => entry.isPrivate || entry.path !== input.documentPath,
-              );
+            : currentEntries.filter((entry) => entry.isHidden || entry.path !== input.documentPath);
 
         const visibleDocuments = nextEntries
-          .filter((entry) => !entry.isPrivate)
+          .filter((entry) => !entry.isHidden)
           .map((entry) => entry.path);
 
         if (
@@ -826,7 +899,7 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
             JSON.stringify({
               path: item.path,
               commit: null,
-              hash: item.hash,
+              hash: input.baseHash,
               documents: visibleDocuments,
               unchanged: true,
             }),
@@ -837,8 +910,8 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
           {
             path: item.path,
             key: "brain_documents",
-            baseHash: input.baseHash,
-            value: nextEntries.map((entry) => (entry.isPrivate ? entry.raw : `[[${entry.path}]]`)),
+            baseHash: item.hash,
+            value: nextEntries.map((entry) => (entry.isHidden ? entry.raw : `[[${entry.path}]]`)),
           },
           context.visibility,
         );
@@ -849,7 +922,7 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
           JSON.stringify({
             path: outcome.result.path,
             commit: outcome.result.commit,
-            hash: outcome.result.hash,
+            hash: index.isWhole(item.path, context.visibility) ? outcome.result.hash : null,
             documents: visibleDocuments,
             unchanged: false,
           }),
@@ -889,7 +962,11 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
         if (input.collection) {
           const collectionItems = index.items(input.collection, context.visibility);
 
-          if (collectionItems === null) return fail("not-found", "Collection not found");
+          if (
+            collectionItems === null ||
+            (collectionItems.length === 0 && !context.visibility.includePrivate)
+          )
+            return fail("not-found", "Collection not found");
 
           return okJson(
             JSON.stringify({
@@ -899,7 +976,7 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
                 title: item.title,
                 collection: item.collection,
                 fields: item.fields,
-                hash: item.hash,
+                hash: shownHash(item, index, context.visibility),
                 readonly: item.readonly,
               })),
               total: collectionItems.length,
@@ -907,16 +984,21 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
           );
         }
 
-        return okJson(
-          JSON.stringify({
-            collections: index.collections(context.visibility).map((collection) => ({
-              name: collection.name,
-              label: collection.label,
-              folder: collection.folder,
-              count: collection.count,
-            })),
-          }),
+        // An empty collection looks like one with only private items, so neither is named without access.
+        const collections = index.collections(context.visibility).flatMap((collection) =>
+          collection.count === 0 && !context.visibility.includePrivate
+            ? []
+            : [
+                {
+                  name: collection.name,
+                  label: collection.label,
+                  folder: collection.folder,
+                  count: collection.count,
+                },
+              ],
         );
+
+        return okJson(JSON.stringify({ collections }));
       },
     }),
 
@@ -943,7 +1025,7 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
           return true;
         });
 
-        return okJson(JSON.stringify({ issues: filtered, total: filtered.length }));
+        return okJson(JSON.stringify({ issues: filtered.map(shownIssue), total: filtered.length }));
       },
     }),
 
@@ -964,7 +1046,7 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
 
         if (!outcome.ok) return fail(ISSUE_ERROR_CODES[outcome.status], outcome.message);
 
-        return okJson(JSON.stringify({ issue: outcome.data }));
+        return okJson(JSON.stringify({ issue: shownIssue(outcome.data) }));
       },
     }),
 
@@ -986,7 +1068,7 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
 
         if (!outcome.ok) return fail(ISSUE_ERROR_CODES[outcome.status], outcome.message);
 
-        return okJson(JSON.stringify({ issue: outcome.data }));
+        return okJson(JSON.stringify({ issue: shownIssue(outcome.data) }));
       },
     }),
   ];
@@ -994,8 +1076,10 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
   const byName = new Map(tools.map((tool) => [tool.definition.name, tool]));
 
   return {
-    list(): McpToolDefinition[] {
-      return tools.map((tool) => tool.definition);
+    list(context: McpToolContext): McpToolDefinition[] {
+      return tools.flatMap(({ definition }) =>
+        context.readOnly && !definition.annotations.readOnlyHint ? [] : [definition],
+      );
     },
 
     has(name: string): boolean {
@@ -1011,6 +1095,10 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
 
       if (!tool) {
         return Promise.resolve(fail("unknown-tool", `Unknown tool: ${name}`));
+      }
+
+      if (context.readOnly && !tool.definition.annotations.readOnlyHint) {
+        return Promise.resolve(fail("forbidden", "This token is read-only"));
       }
 
       return tool.execute(rawArguments, context);

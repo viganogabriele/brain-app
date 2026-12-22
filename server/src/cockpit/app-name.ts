@@ -1,9 +1,7 @@
-import { readFile } from "node:fs/promises";
-import { join } from "node:path";
-
 import { appNameOf, defaultThemeSource, parseTheme, THEME_PATH } from "@brain/shared";
 
 import { git } from "../git/run.ts";
+import { readVaultBytes } from "../vault/safe-path.ts";
 
 /**
  * What `name` starts as before `.brain/theme.md` exists: the first name of whoever the vault's commits are
@@ -19,9 +17,10 @@ export async function guessedName(root: string, author: string | null): Promise<
 
 /** The name the app goes by (`name` in `.brain/theme.md`), read afresh so an edit shows on the next page. */
 export async function readAppName(root: string, author: string | null): Promise<string> {
-  const source = await readFile(join(root, THEME_PATH), "utf8").catch(async () =>
-    defaultThemeSource(await guessedName(root, author)),
-  );
+  const file = await readVaultBytes(root, THEME_PATH).catch(() => null);
+
+  const source =
+    file?.bytes.toString("utf8") ?? defaultThemeSource(await guessedName(root, author));
 
   return appNameOf(parseTheme(source).theme);
 }

@@ -32,18 +32,46 @@ const DATA_CATEGORIES: RegExp[] = [
   /["'`]events["'`]/,
 ];
 
+/** Shared by the whole repository: here only the owner's identifiers matter, not the categories. */
+const DOCUMENTS = [
+  "docs",
+  "e2e",
+  "README.md",
+  "SPEC.md",
+  "SECURITY.md",
+  "AGENTS.md",
+  "CONTRIBUTING.md",
+];
+
+/** The guides suggest a vault layout with these generic names; each file may use only the ones it needs. */
+const SUGGESTED_LAYOUT = new Map([
+  [
+    "docs/build-a-vault.md",
+    [
+      "linkedin",
+      "last_contact",
+      "about_me",
+      "memories",
+      String.raw`brain\.py`,
+      String.raw`\bcv\.md\b`,
+    ],
+  ],
+  ["docs/network-views.md", ["last_contact"]],
+  ["README.md", ["last_contact", String.raw`brain\.py`]],
+  [
+    "SPEC.md",
+    ["linkedin", "last_contact", "memories", String.raw`brain\.py`, String.raw`\bcv\.md\b`],
+  ],
+]);
+
 const ROOT = join(import.meta.dirname, "..", "..");
 const SOURCES = ["server/src", "server/test", "web/src", "web/test", "shared/src", "shared/test"];
 const SELF = "server/test/vocabulary.test.ts";
 
 function walk(dir: string): string[] {
-  let entries: string[];
+  if (!statSync(dir).isDirectory()) return [dir];
 
-  try {
-    entries = readdirSync(dir);
-  } catch {
-    return [];
-  }
+  const entries = readdirSync(dir);
 
   return entries.flatMap((name) => {
     const full = join(dir, name);
@@ -71,6 +99,31 @@ describe("vault vocabulary", () => {
 
       for (const [index, line] of lines.entries()) {
         for (const pattern of [...BANNED, ...(rel.startsWith("web/") ? [] : DATA_CATEGORIES)]) {
+          if (pattern.test(line)) {
+            hits.push(`${rel}:${index + 1}: ${pattern.source}: ${line.trim()}`);
+          }
+        }
+      }
+    }
+
+    expect(hits).toEqual([]);
+  });
+
+  it("keeps the owner's identifiers out of the documents and the end-to-end tests", () => {
+    const hits: string[] = [];
+
+    for (const file of DOCUMENTS.flatMap((path) => walk(join(ROOT, path)))) {
+      const rel = relative(ROOT, file);
+
+      if (!/\.(md|ts|tsx|css|html|json|mjs)$/.test(rel)) {
+        continue;
+      }
+
+      const allowed = SUGGESTED_LAYOUT.get(rel) ?? [];
+      const banned = BANNED.filter((pattern) => !allowed.includes(pattern.source));
+
+      for (const [index, line] of readFileSync(file, "utf8").split("\n").entries()) {
+        for (const pattern of banned) {
           if (pattern.test(line)) {
             hits.push(`${rel}:${index + 1}: ${pattern.source}: ${line.trim()}`);
           }

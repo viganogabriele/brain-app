@@ -158,6 +158,8 @@ export function createMcpProtocolHandler(options: McpServerOptions) {
         ? " This token has access to private vault items."
         : " This token is limited to non-private vault items.";
 
+      const accessNote = context.readOnly ? " This token can read but not change anything." : "";
+
       return {
         protocolVersion: negotiated,
         response: {
@@ -173,7 +175,7 @@ export function createMcpProtocolHandler(options: McpServerOptions) {
                 name: "brain-app",
                 version: options.serverVersion,
               },
-              instructions: `${MCP_INSTRUCTIONS}${privacyNote}`,
+              instructions: `${MCP_INSTRUCTIONS}${privacyNote}${accessNote}`,
             }),
           ),
         },
@@ -199,7 +201,7 @@ export function createMcpProtocolHandler(options: McpServerOptions) {
           id,
           result: parseJsonObject(
             JSON.stringify({
-              tools: options.tools.list(),
+              tools: options.tools.list(context),
             }),
           ),
         },

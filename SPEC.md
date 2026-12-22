@@ -193,8 +193,8 @@ Consistency rules:
 
 ### 4.1 What it does
 The chat answers questions about the vault, creates and edits items, and carries out multi-file work
-("I met Marco Rossi at the Fastweb Hack, he works on AI at Fastweb, add him and link the event"). It works
-the same from the desktop pane and the phone, and a run keeps going on the server if the phone locks: the
+("I met Marta Quiroga at the River City data meetup, she works on data at Lumen Labs, add her and link the
+event"). It works the same from the desktop pane and the phone, and a run keeps going on the server if the phone locks: the
 result is there when the chat is reopened.
 
 ### 4.2 Providers

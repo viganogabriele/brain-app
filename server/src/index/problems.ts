@@ -55,6 +55,32 @@ function matchesType(value: FieldValue, type: FieldType): boolean {
   return false;
 }
 
+/** The 1-based line of an offset, for many offsets of one text. */
+function lineCounter(text: string): (offset: number) => number {
+  let starts: number[] | undefined;
+
+  return (offset) => {
+    if (!starts) {
+      starts = [0];
+
+      for (let at = text.indexOf("\n"); at >= 0; at = text.indexOf("\n", at + 1))
+        starts.push(at + 1);
+    }
+
+    let low = 0;
+    let high = starts.length;
+
+    while (low < high) {
+      const middle = (low + high) >> 1;
+
+      if ((starts[middle] ?? 0) <= offset) low = middle + 1;
+      else high = middle;
+    }
+
+    return low;
+  };
+}
+
 export function genericProblems(
   files: VaultFile[],
   model: VaultModel,
@@ -88,22 +114,26 @@ export function genericProblems(
     if (duplicates.length > 1)
       add("duplicate-slug", `Slug "${file.slug}" is used by ${duplicates.length} files`);
 
-    const cursors = new Map<string | null, number>();
+    const entries = new Map(file.frontmatter.entries.map((entry) => [entry.key, entry]));
+    const lineAt = lineCounter(source.content);
+    const cursors = new Map<string | null, { text: string; start: number; at: number }>();
 
     for (const link of file.links) {
       if (!link.target || resolve(link.target)) continue;
-      const entry = file.frontmatter.entries.find((candidate) => candidate.key === link.field);
+      let cursor = cursors.get(link.field);
 
-      const start =
-        cursors.get(link.field) ??
-        (link.field === null ? file.frontmatter.block.end : (entry?.range.start ?? 0));
+      if (!cursor) {
+        const range = link.field === null ? undefined : entries.get(link.field)?.range;
+        const start = link.field === null ? file.frontmatter.block.end : (range?.start ?? 0);
+        cursor = { text: source.content.slice(start, range?.end), start, at: 0 };
+        cursors.set(link.field, cursor);
+      }
 
-      const found = source.content.indexOf(link.raw, start);
-      const offset = found < 0 ? start : found;
-      cursors.set(link.field, offset + link.raw.length);
+      const found = cursor.text.indexOf(link.raw, cursor.at);
+      const offset = cursor.start + (found < 0 ? cursor.at : found);
 
-      const line = source.content.slice(0, offset).split("\n").length;
-      add("unresolved-link", `Unresolved link [[${link.target}]]`, link.field, line);
+      if (found >= 0) cursor.at = found + link.raw.length;
+      add("unresolved-link", `Unresolved link [[${link.target}]]`, link.field, lineAt(offset));
     }
 
     const name = model.collectionOf(file.path);
@@ -113,9 +143,7 @@ export function genericProblems(
     for (const field of collection?.fields ?? []) {
       const value = file.frontmatter.fields[field.name];
 
-      const line =
-        (file.frontmatter.entries.find((entry) => entry.key === field.name)?.lines.start ?? -1) +
-          1 || null;
+      const line = (entries.get(field.name)?.lines.start ?? -1) + 1 || null;
 
       if (!isNonEmpty(value)) {
         if (field.required)

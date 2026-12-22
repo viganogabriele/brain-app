@@ -3,7 +3,7 @@ import type { Context, Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
 import { RateLimiter } from "../auth/rate-limit.ts";
-import { clientAddress } from "../http/client-ip.ts";
+import { clientAddress, clientNetwork } from "../http/client-ip.ts";
 import { apiError } from "../http/errors.ts";
 import {
   DEFAULT_MCP_PROTOCOL_VERSION,
@@ -27,6 +27,7 @@ export interface McpSecurityEvent {
   tokenId?: string;
   name?: string;
   allowPrivate?: boolean;
+  readOnly?: boolean;
   expiresAt?: string | null;
   reason?: string;
 }
@@ -97,12 +98,34 @@ export function registerMcpEndpoint(app: Hono, deps: McpEndpointDeps): void {
   const log = deps.log ?? logSecurityEvent;
   const authLimiter = new RateLimiter(deps.authFailureRateLimit ?? 30, 60_000);
   const requestLimiter = new RateLimiter(deps.requestRateLimit ?? 120, 60_000);
+  // One log line per key and minute: a flood must not push the other events out of the rotating log.
+  const limitedLog = new RateLimiter(1, 60_000);
   const registry = createMcpToolRegistry(deps.tools);
 
   const protocol = createMcpProtocolHandler({
     tools: registry,
     serverVersion: deps.serverVersion,
   });
+
+  function authFailed(context: Context, ip: string, reason: string, message?: string) {
+    if (!authLimiter.take(ip)) {
+      if (limitedLog.take(`auth:${clientNetwork(ip)}`))
+        log({ event: "mcp-rate-limited", ip, reason: "auth-failures" });
+
+      return context.json(apiError("rate-limited", "Too many authentication failures"), 429);
+    }
+
+    log({ event: "mcp-auth-failed", ip, reason });
+
+    return unauthorized(context, message);
+  }
+
+  function tooManyRequests(context: Context, ip: string, tokenId: string) {
+    if (limitedLog.take(`token:${tokenId}`))
+      log({ event: "mcp-rate-limited", ip, tokenId, reason: "requests" });
+
+    return context.json(apiError("rate-limited", "Too many MCP requests"), 429);
+  }
 
   app.use(
     "/mcp",
@@ -117,37 +140,15 @@ export function registerMcpEndpoint(app: Hono, deps: McpEndpointDeps): void {
     const ip = clientAddress(context, deps.trustProxy);
     const raw = bearerToken(context);
 
-    if (!raw) {
-      if (!authLimiter.take(ip)) {
-        log({ event: "mcp-rate-limited", ip, reason: "auth-failures" });
-
-        return context.json(apiError("rate-limited", "Too many authentication failures"), 429);
-      }
-
-      log({ event: "mcp-auth-failed", ip, reason: "missing-token" });
-
-      return unauthorized(context);
-    }
+    if (!raw) return authFailed(context, ip, "missing-token");
 
     const authenticated = deps.tokens.authenticate(raw);
 
-    if (!authenticated) {
-      if (!authLimiter.take(ip)) {
-        log({ event: "mcp-rate-limited", ip, reason: "auth-failures" });
+    if (!authenticated)
+      return authFailed(context, ip, "invalid-token", "Invalid, expired, or revoked bearer token");
 
-        return context.json(apiError("rate-limited", "Too many authentication failures"), 429);
-      }
-
-      log({ event: "mcp-auth-failed", ip, reason: "invalid-token" });
-
-      return unauthorized(context, "Invalid, expired, or revoked bearer token");
-    }
-
-    if (!requestLimiter.take(authenticated.id)) {
-      log({ event: "mcp-rate-limited", ip, tokenId: authenticated.id, reason: "requests" });
-
-      return context.json(apiError("rate-limited", "Too many MCP requests"), 429);
-    }
+    if (!requestLimiter.take(authenticated.id))
+      return tooManyRequests(context, ip, authenticated.id);
 
     if (context.req.method !== "POST") {
       context.header("Allow", "POST");
@@ -215,15 +216,16 @@ export function registerMcpEndpoint(app: Hono, deps: McpEndpointDeps): void {
       validJson.data.length > 1 &&
       validJson.data.length <= MAX_MCP_BATCH_SIZE &&
       !requestLimiter.take(authenticated.id, validJson.data.length - 1)
-    ) {
-      log({ event: "mcp-rate-limited", ip, tokenId: authenticated.id, reason: "requests" });
-
-      return context.json(apiError("rate-limited", "Too many MCP requests"), 429);
-    }
+    )
+      return tooManyRequests(context, ip, authenticated.id);
 
     const result = await protocol.dispatch(
       validJson.data,
-      { visibility: { includePrivate: authenticated.allowPrivate } },
+      {
+        // Without private access, a link to nothing looks like a link to something hidden.
+        visibility: { includePrivate: authenticated.allowPrivate, hideUnresolved: true },
+        readOnly: authenticated.readOnly,
+      },
       headerVersion,
     );
 
@@ -269,6 +271,7 @@ export function registerMcpOwnerRoutes(app: Hono, deps: McpOwnerRoutesDeps): voi
       tokenId: created.record.id,
       name: created.record.name,
       allowPrivate: created.record.allowPrivate,
+      readOnly: created.record.readOnly,
       expiresAt: created.record.expiresAt,
     });
 

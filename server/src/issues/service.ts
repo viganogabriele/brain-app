@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { lstat, mkdir, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 import {
@@ -30,10 +30,18 @@ import type { GitQueue } from "../git/queue.ts";
 import type { VaultIndex, Visibility } from "../index/vault-index.ts";
 import type { TaskStore } from "../tasks/store.ts";
 
+import { isPublicToken } from "../index/vault-index.ts";
+import { HIDDEN_TITLE } from "../index/visibility.ts";
 import { parseFrontmatter } from "../vault/frontmatter.ts";
-import { hasPrivateLines, stripPrivateLines } from "../vault/privacy.ts";
+import { hasPrivateLines, isPrivateFrontmatter } from "../vault/privacy.ts";
+import {
+  checkWriteTarget,
+  readVaultBytes,
+  vaultEntry,
+  VaultPathError,
+} from "../vault/safe-path.ts";
 import { formatEntry } from "../writer/format.ts";
-import { slugify } from "../writer/slug.ts";
+import { slugify, withRandomSuffix } from "../writer/slug.ts";
 
 export type IssuesQueue = Pick<GitQueue, "blocked" | "pull" | "push" | "runAtomic">;
 
@@ -55,13 +63,24 @@ export type IssuesOutcome<T> =
   | { ok: true; data: T }
   | { ok: false; status: IssuesStatus; message: string };
 
+/** An issue as one reader may see it. */
+export type VisibleIssue = ProjectIssue & {
+  /** Part of the file was hidden from them: they cannot edit it, and its hash would let them guess that part. */
+  withheld: boolean;
+};
+
 interface StoredIssue {
   id: string;
+  /** The file has no id of its own, so `id` repeats its name, which is made from the title. */
+  idFromPath: boolean;
   path: string;
   hash: string;
+  content: string;
   projectPath: string;
   projectSlug: string;
   title: string;
+  /** The title's own line is marked `[private]`, which its value does not show. */
+  titleMarked: boolean;
   description: string;
   type: IssueType;
   priority: IssuePriority;
@@ -72,7 +91,6 @@ interface StoredIssue {
   updatedAt: string;
   taskId: string | null;
   ownPrivate: boolean;
-  hasHiddenPrivateLines: boolean;
 }
 
 const MissingError = z.object({ code: z.enum(["ENOENT", "ENOTDIR", "ELOOP"]) });
@@ -89,7 +107,9 @@ class Refused extends Error {
 
 const sha256 = (bytes: Buffer | string) => createHash("sha256").update(bytes).digest("hex");
 
-async function writeAtomic(full: string, content: string): Promise<void> {
+async function writeAtomic(root: string, path: string, content: string | Buffer): Promise<void> {
+  await checkWriteTarget(root, path);
+  const full = join(root, path);
   await mkdir(dirname(full), { recursive: true });
   const temporary = join(dirname(full), `.${basename(full)}.${randomBytes(6).toString("hex")}.tmp`);
 
@@ -103,14 +123,8 @@ async function writeAtomic(full: string, content: string): Promise<void> {
   }
 }
 
-async function readIfPresent(full: string): Promise<Buffer | null> {
-  try {
-    return await readFile(full);
-  } catch (error) {
-    if (MissingError.safeParse(error).success) return null;
-
-    throw error;
-  }
+async function readIfPresent(root: string, path: string): Promise<Buffer | null> {
+  return (await readVaultBytes(root, path))?.bytes ?? null;
 }
 
 function stringField(fields: Fields, keys: string[]): string | null {
@@ -184,6 +198,15 @@ function defaultTaskNotes(issue: Pick<ProjectIssue, "projectSlug" | "description
   const detail = issue.description.trim();
 
   return detail ? `${header}\n\n${detail}` : header;
+}
+
+/** The task of an issue whose frontmatter does not parse, and so counts as private. */
+const UNPARSED_TASK_ID = /^\s*task_?id\s*:\s*["']?([\w-]+)/im;
+
+/** What they were shown would be written over what they were not. */
+function refuseWithheld(issue: VisibleIssue): void {
+  if (issue.withheld)
+    throw new Refused(422, "Part of this issue is hidden: turn on Show private to edit it");
 }
 
 export function createIssuesService(deps: IssuesDeps) {
@@ -280,21 +303,18 @@ export function createIssuesService(deps: IssuesDeps) {
 
     if (resolve(root, relPath) !== resolve(full)) return null;
 
-    let info;
+    let file;
 
     try {
-      info = await lstat(full);
-
-      if (!info.isFile() || info.isSymbolicLink()) return null;
+      file = await readVaultBytes(root, relPath);
     } catch (error) {
-      if (MissingError.safeParse(error).success) return null;
+      if (error instanceof VaultPathError) return null;
 
       throw error;
     }
 
-    const bytes = await readIfPresent(full);
-
-    if (!bytes) return null;
+    if (!file) return null;
+    const { bytes } = file;
     const content = bytes.toString("utf8");
     const parsed = parseFrontmatter(content);
     const fields = parsed.ok ? parsed.fields : {};
@@ -308,15 +328,18 @@ export function createIssuesService(deps: IssuesDeps) {
     const segments = relInner.split("/");
     const folderSlug = segments.length === 2 ? (segments[0] ?? null) : null;
     const fileStem = slugOf(relPath);
-    const id = stringField(fields, ["id"]) ?? relInner.replace(/\.md$/i, "").replaceAll("/", "__");
+    const ownId = stringField(fields, ["id"]);
+    const id = ownId ?? relInner.replace(/\.md$/i, "").replaceAll("/", "__");
 
     const { projectPath, projectSlug } = resolveProjectReference(
       stringField(fields, ["project", "item"]),
       folderSlug,
     );
 
-    const headingTitle = /^# +(.+?)\s*$/m.exec(body)?.[1]?.trim() ?? null;
-    const title = stringField(fields, ["title"]) ?? headingTitle ?? humanizeSlug(fileStem);
+    const title =
+      stringField(fields, ["title"]) ??
+      /^# +(\S.*)$/m.exec(body)?.[1]?.trimEnd() ??
+      humanizeSlug(fileStem);
 
     const parsedType = IssueTypeSchema.safeParse(stringField(fields, ["type"]));
     const type: IssueType = parsedType.success ? parsedType.data : "idea";
@@ -335,7 +358,7 @@ export function createIssuesService(deps: IssuesDeps) {
         : defaultIssueStatus(type);
 
     const archived = fields.archived === true || statusArchived;
-    const fallbackDate = new Date(info.mtimeMs).toISOString();
+    const fallbackDate = new Date(file.mtimeMs).toISOString();
     const createdAt = stringField(fields, ["created", "createdAt", "created_at"]) ?? fallbackDate;
     const updatedAt = stringField(fields, ["updated", "updatedAt", "updated_at"]) ?? createdAt;
 
@@ -344,15 +367,24 @@ export function createIssuesService(deps: IssuesDeps) {
       : null;
 
     const taskId = stringField(fields, ["taskId", "task_id"]);
-    const ownPrivate = fields.private === true;
+
+    const marked = parsed.entries.flatMap((entry) =>
+      hasPrivateLines(content.slice(entry.range.start, entry.range.end)) ? [entry.key] : [],
+    );
+
+    // A marked field other than the title (its project, say) cannot be left out of an issue.
+    const ownPrivate = isPrivateFrontmatter(parsed) || marked.some((key) => key !== "title");
 
     return {
       id,
+      idFromPath: ownId === null,
       path: relPath,
       hash: sha256(bytes),
+      content,
       projectPath,
       projectSlug,
       title,
+      titleMarked: marked.includes("title"),
       description: body,
       type,
       priority,
@@ -363,34 +395,39 @@ export function createIssuesService(deps: IssuesDeps) {
       updatedAt,
       taskId,
       ownPrivate,
-      hasHiddenPrivateLines: hasPrivateLines(body),
     };
   }
 
-  function toVisible(stored: StoredIssue, visibility: Visibility): ProjectIssue | null {
-    const fullItem = index.item(stored.projectPath, { includePrivate: true });
-
+  function toVisible(stored: StoredIssue, visibility: Visibility): VisibleIssue | null {
+    // An issue whose project is gone or cannot be found may have been about something private.
     const isPrivate =
-      stored.ownPrivate ||
-      index.isPrivatePath(stored.projectPath) ||
-      (fullItem !== null && fullItem.private);
+      stored.ownPrivate || index.item(stored.projectPath, { includePrivate: false }) === null;
 
     if (!visibility.includePrivate && isPrivate) return null;
 
     const visibleItem = index.item(stored.projectPath, visibility);
 
+    const title = visibility.includePrivate
+      ? stored.title
+      : (!stored.titleMarked && index.textFor(stored.title, visibility).trim()) || HIDDEN_TITLE;
+
+    const titleHidden = title !== stored.title;
+
+    // The name of the file says what the title does.
+    if (titleHidden && stored.idFromPath) return null;
+
     return {
       id: stored.id,
-      path: stored.path,
+      path: titleHidden ? ISSUE_DIR : stored.path,
       hash: stored.hash,
       projectPath: stored.projectPath,
       projectSlug: visibleItem?.slug ?? stored.projectSlug,
       projectTitle: visibleItem?.title ?? humanizeSlug(stored.projectSlug),
       projectCollection: visibleItem?.collection ?? null,
-      title: stored.title,
+      title,
       description: visibility.includePrivate
         ? stored.description
-        : stripPrivateLines(stored.description).trimEnd(),
+        : index.textFor(stored.description, visibility).trimEnd(),
       type: stored.type,
       priority: stored.priority,
       status: stored.status,
@@ -400,7 +437,13 @@ export function createIssuesService(deps: IssuesDeps) {
       updatedAt: stored.updatedAt,
       taskId: stored.taskId,
       private: isPrivate,
+      withheld: titleHidden || index.textFor(stored.content, visibility) !== stored.content,
     };
+  }
+
+  /** Whether this visibility cannot read the whole issue, or any of it. */
+  function isWithheld(stored: StoredIssue, visibility: Visibility): boolean {
+    return toVisible(stored, visibility)?.withheld ?? true;
   }
 
   async function readAllStored(): Promise<StoredIssue[]> {
@@ -410,7 +453,7 @@ export function createIssuesService(deps: IssuesDeps) {
     return loaded.flatMap((entry) => (entry ? [entry] : []));
   }
 
-  async function list(visibility: Visibility, projectPath?: string): Promise<ProjectIssue[]> {
+  async function list(visibility: Visibility, projectPath?: string): Promise<VisibleIssue[]> {
     const stored = await readAllStored();
 
     const visible = stored.flatMap((entry) => {
@@ -431,26 +474,65 @@ export function createIssuesService(deps: IssuesDeps) {
     );
   }
 
-  async function findById(id: string, visibility: Visibility): Promise<StoredIssue | null> {
-    const stored = await readAllStored();
-    const match = stored.find((entry) => entry.id === id);
+  /**
+   * The tasks made from an issue that this visibility cannot read in full. The issue may have become private
+   * after the task was made, so this does not rely on what the task itself remembers.
+   */
+  async function hiddenTaskIds(visibility: Visibility): Promise<Set<string>> {
+    if (visibility.includePrivate) return new Set();
 
-    if (!match || !toVisible(match, visibility)) return null;
+    return new Set(
+      (await readAllStored()).flatMap((entry) => {
+        const taskId = entry.taskId ?? UNPARSED_TASK_ID.exec(entry.content)?.[1];
 
-    return match;
+        return taskId && isWithheld(entry, visibility) ? [taskId] : [];
+      }),
+    );
   }
 
-  async function chooseFilePath(projectSlug: string, title: string, id: string): Promise<string> {
+  /**
+   * Marks the tasks made from issues that are private now, for when those issues are gone. Not while every
+   * file counts as private because the schema cannot be read: the mark is never taken back.
+   */
+  async function rememberPrivateTasks(): Promise<void> {
+    if (!index.locked) tasks.markPrivate(await hiddenTaskIds({ includePrivate: false }));
+  }
+
+  async function findById(id: string, visibility: Visibility) {
+    const stored = (await readAllStored()).find((entry) => entry.id === id);
+    const visible = stored ? toVisible(stored, visibility) : null;
+
+    if (!stored || !visible) throw new Refused(404, "Issue not found");
+
+    return { stored, visible };
+  }
+
+  async function chooseFilePath(
+    projectSlug: string,
+    title: string,
+    id: string,
+    visibility: Visibility,
+  ): Promise<string> {
     const safeProject = slugify(projectSlug) || "item";
     const baseSlug = slugify(title) || "issue";
+
+    if (isPublicToken(visibility)) {
+      const unguessable = () => `${ISSUE_DIR}/${safeProject}/${withRandomSuffix(baseSlug)}.md`;
+      let path = unguessable();
+
+      while ((await vaultEntry(root, path)) !== null) path = unguessable();
+
+      return path;
+    }
+
     const first = `${ISSUE_DIR}/${safeProject}/${baseSlug}.md`;
 
-    if ((await readIfPresent(join(root, first))) === null) return first;
+    if ((await vaultEntry(root, first)) === null) return first;
 
     for (let suffix = 2; suffix <= 99; suffix += 1) {
       const candidate = `${ISSUE_DIR}/${safeProject}/${baseSlug}-${suffix}.md`;
 
-      if ((await readIfPresent(join(root, candidate))) === null) return candidate;
+      if ((await vaultEntry(root, candidate)) === null) return candidate;
     }
 
     return `${ISSUE_DIR}/${safeProject}/${baseSlug}-${id.slice(0, 8)}.md`;
@@ -491,6 +573,10 @@ export function createIssuesService(deps: IssuesDeps) {
         return { ok: false, status: error.status, message: error.message };
       }
 
+      if (error instanceof VaultPathError) {
+        return { ok: false, status: 422, message: error.message };
+      }
+
       throw error;
     }
   }
@@ -498,7 +584,7 @@ export function createIssuesService(deps: IssuesDeps) {
   function create(
     input: IssueCreateInput,
     visibility: Visibility,
-  ): Promise<IssuesOutcome<ProjectIssue>> {
+  ): Promise<IssuesOutcome<VisibleIssue>> {
     return attempt("create issue", async (commitPath) => {
       const target = index.item(input.projectPath, visibility);
 
@@ -507,7 +593,7 @@ export function createIssuesService(deps: IssuesDeps) {
       const id = randomUUID();
       const timestamp = nowIso();
       const status = input.status ?? defaultIssueStatus(input.type);
-      const path = await chooseFilePath(target.slug, input.title, id);
+      const path = await chooseFilePath(target.slug, input.title, id, visibility);
       const full = join(root, path);
 
       const content = serializeIssue({
@@ -523,10 +609,10 @@ export function createIssuesService(deps: IssuesDeps) {
         createdAt: timestamp,
         updatedAt: timestamp,
         taskId: null,
-        private: false,
+        private: target.private,
       });
 
-      await writeAtomic(full, content);
+      await writeAtomic(root, path, content);
 
       try {
         await commitPath(path, `${origin}: create issue ${path}`);
@@ -549,18 +635,15 @@ export function createIssuesService(deps: IssuesDeps) {
     id: string,
     patch: IssueUpdateInput,
     visibility: Visibility,
-  ): Promise<IssuesOutcome<ProjectIssue>> {
+  ): Promise<IssuesOutcome<VisibleIssue>> {
     return attempt("update issue", async (commitPath) => {
-      const current = await findById(id, visibility);
+      const { stored: current, visible: visibleBefore } = await findById(id, visibility);
 
-      if (!current) throw new Refused(404, "Issue not found");
+      // Before the hash, so that comparing it does not tell whether the hidden part was guessed.
+      refuseWithheld(visibleBefore);
 
       if (current.hash !== patch.baseHash) {
         throw new Refused(409, "The issue changed since it was read");
-      }
-
-      if (!visibility.includePrivate && current.hasHiddenPrivateLines) {
-        throw new Refused(422, "This issue has private lines: turn on Show private to edit it");
       }
 
       const timestamp = nowIso();
@@ -585,11 +668,11 @@ export function createIssuesService(deps: IssuesDeps) {
         createdAt: current.createdAt,
         updatedAt: timestamp,
         taskId: current.taskId,
-        private: current.ownPrivate,
+        // The mark on the title is a comment, which is not written back.
+        private: current.ownPrivate || current.titleMarked,
       });
 
-      const full = join(root, current.path);
-      const previousBytes = await readIfPresent(full);
+      const previousBytes = await readIfPresent(root, current.path);
 
       if (!previousBytes) throw new Refused(404, "Issue not found");
 
@@ -597,7 +680,7 @@ export function createIssuesService(deps: IssuesDeps) {
         throw new Refused(409, "The issue changed since it was read");
       }
 
-      await writeAtomic(full, content);
+      await writeAtomic(root, current.path, content);
 
       const verb =
         patch.archived !== undefined && patch.archived !== current.archived
@@ -609,7 +692,7 @@ export function createIssuesService(deps: IssuesDeps) {
       try {
         await commitPath(current.path, `${origin}: ${verb} ${current.path}`);
       } catch (error) {
-        await writeFile(full, previousBytes);
+        await writeAtomic(root, current.path, previousBytes);
 
         throw error;
       }
@@ -629,16 +712,16 @@ export function createIssuesService(deps: IssuesDeps) {
     visibility: Visibility,
   ): Promise<IssuesOutcome<{ removed: boolean }>> {
     return attempt("delete issue", async (commitPath) => {
-      const current = await findById(id, visibility);
-
-      if (!current) throw new Refused(404, "Issue not found");
+      const { stored: current } = await findById(id, visibility);
 
       if (current.hash !== input.baseHash) {
         throw new Refused(409, "The issue changed since it was read");
       }
 
+      const isPrivate = !index.locked && isWithheld(current, { includePrivate: false });
+
       const full = join(root, current.path);
-      const previousBytes = await readIfPresent(full);
+      const previousBytes = await readIfPresent(root, current.path);
 
       if (!previousBytes) throw new Refused(404, "Issue not found");
 
@@ -651,10 +734,12 @@ export function createIssuesService(deps: IssuesDeps) {
       try {
         await commitPath(current.path, `${origin}: delete issue ${current.path}`);
       } catch (error) {
-        await writeFile(full, previousBytes);
+        await writeAtomic(root, current.path, previousBytes);
 
         throw error;
       }
+
+      if (isPrivate && current.taskId) tasks.markPrivate([current.taskId]);
 
       return { data: { removed: true } };
     });
@@ -666,24 +751,18 @@ export function createIssuesService(deps: IssuesDeps) {
     visibility: Visibility,
   ): Promise<IssuesOutcome<IssueConvertToTaskResult>> {
     return attempt("convert issue to task", async (commitPath) => {
-      const current = await findById(id, visibility);
-
-      if (!current) throw new Refused(404, "Issue not found");
+      const { stored: current, visible: visibleBefore } = await findById(id, visibility);
+      refuseWithheld(visibleBefore);
 
       if (current.hash !== input.baseHash) {
         throw new Refused(409, "The issue changed since it was read");
-      }
-
-      if (!visibility.includePrivate && current.hasHiddenPrivateLines) {
-        throw new Refused(422, "This issue has private lines: turn on Show private to edit it");
       }
 
       if (input.listId && !tasks.lists().some((entry) => entry.id === input.listId)) {
         throw new Refused(400, "Task list not found");
       }
 
-      const full = join(root, current.path);
-      const previousBytes = await readIfPresent(full);
+      const previousBytes = await readIfPresent(root, current.path);
 
       if (!previousBytes) throw new Refused(404, "Issue not found");
 
@@ -691,17 +770,21 @@ export function createIssuesService(deps: IssuesDeps) {
         throw new Refused(409, "The issue changed since it was read");
       }
 
-      const visibleBefore = toVisible(current, visibility);
+      // The task keeps the text but not the link to the project, so it has to remember this itself.
+      const isPrivate = isWithheld(current, { includePrivate: false });
 
-      if (!visibleBefore) throw new Refused(404, "Issue not found");
-
-      const createdTask: AppTask = tasks.create({
-        title: input.title ?? visibleBefore.title,
-        notes: input.notes ?? defaultTaskNotes(visibleBefore),
-        due: input.due ?? null,
-        priority: input.priority ?? issuePriorityToTaskPriority(current.priority),
-        listId: input.listId ?? null,
-      });
+      const createdTask: AppTask = tasks.create(
+        {
+          title: input.title ?? visibleBefore.title,
+          notes: input.notes ?? defaultTaskNotes(visibleBefore),
+          due: input.due ?? null,
+          priority: input.priority ?? issuePriorityToTaskPriority(current.priority),
+          listId: input.listId ?? null,
+        },
+        null,
+        false,
+        isPrivate,
+      );
 
       const timestamp = nowIso();
       const nextStatus: IssueStatus = current.status === "evaluating" ? "todo" : current.status;
@@ -719,14 +802,15 @@ export function createIssuesService(deps: IssuesDeps) {
         createdAt: current.createdAt,
         updatedAt: timestamp,
         taskId: createdTask.id,
-        private: current.ownPrivate,
+        // The mark on the title is a comment, which is not written back.
+        private: current.ownPrivate || current.titleMarked,
       });
 
       try {
-        await writeAtomic(full, content);
+        await writeAtomic(root, current.path, content);
         await commitPath(current.path, `${origin}: convert issue to task ${current.path}`);
       } catch (error) {
-        await writeFile(full, previousBytes).catch(() => {});
+        await writeAtomic(root, current.path, previousBytes).catch(() => {});
         tasks.remove(createdTask.id, createdTask.version);
 
         throw error;
@@ -741,7 +825,15 @@ export function createIssuesService(deps: IssuesDeps) {
     });
   }
 
-  return { list, create, update, remove, convertToTask };
+  return {
+    list,
+    create,
+    update,
+    remove,
+    convertToTask,
+    hiddenTaskIds,
+    rememberPrivateTasks,
+  };
 }
 
 export type IssuesService = ReturnType<typeof createIssuesService>;

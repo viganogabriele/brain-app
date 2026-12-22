@@ -42,7 +42,7 @@ export interface AppDeps {
   /** Registers the Bearer-token authenticated `/mcp` endpoint before browser session gates. */
   mcpRoutes?: (app: Hono) => void;
   /** Required with AUTH_MODE=oidc: the session store and the provider client. */
-  oidc?: Omit<OidcAuthDeps, "config" | "trustProxy" | "appName">;
+  oidc?: Omit<OidcAuthDeps, "config" | "trustProxy">;
 }
 
 const LOOPBACK_NAMES = ["localhost", "127.0.0.1", "[::1]"];
@@ -141,42 +141,33 @@ export function createApp(deps: AppDeps): Hono {
       c.header("Cache-Control", "no-store");
     });
 
-  // Host check: requests must name this app, not whatever hostname happens to point at the server
-  // (DNS rebinding). Tailscale Serve already guarantees it in tailscale mode.
-  if (auth.mode !== "tailscale")
-    app.use("*", async (c, next) => {
-      const host = new URL(c.req.url).host;
-      const hostname = new URL(c.req.url).hostname;
+  // Host check: requests must name this app, not whatever hostname happens to point at the server (DNS
+  // rebinding). In tailscale mode too: the port is published on the host's 127.0.0.1, and a page rebound to
+  // it could send any Tailscale-User-Login header.
+  app.use("*", async (c, next) => {
+    const { host, hostname } = new URL(c.req.url);
 
-      const healthcheck =
-        c.req.method === "GET" && c.req.path === "/api/health" && isLoopback(connectionAddress(c));
+    const healthcheck =
+      c.req.method === "GET" && c.req.path === "/api/health" && isLoopback(connectionAddress(c));
 
-      const allowed =
-        auth.mode === "oidc"
-          ? host === publicUrl?.host || healthcheck
-          : LOOPBACK_NAMES.includes(hostname) || host === publicUrl?.host;
+    const allowed =
+      host === publicUrl?.host ||
+      (auth.mode === "none" ? LOOPBACK_NAMES.includes(hostname) : healthcheck);
 
-      if (!allowed) return c.json(apiError("bad-request", "Untrusted Host"), 403);
-      await next();
+    if (!allowed) return c.json(apiError("bad-request", "Untrusted Host"), 403);
+    await next();
 
-      return c.res;
-    });
+    return c.res;
+  });
 
   // Cross-site request forgery: a state-changing request must come from this app's own pages, on top of
-  // SameSite cookies. With a known public URL, its origin is the only one accepted.
+  // SameSite cookies. With a known public URL, its origin is the only one accepted; without one (only
+  // possible with AUTH_MODE=none) the Host check above has already limited the request to loopback names.
   app.use("*", async (c, next) => {
     if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
       const origin = c.req.header("Origin");
       const site = c.req.header("Sec-Fetch-Site");
-      const expected = publicUrl ? new URL(publicUrl) : new URL(c.req.url);
-
-      // Tailscale Serve (the only way in, in tailscale mode) and a trusted proxy terminate HTTPS and
-      // forward plain HTTP: the browser's Origin then says https.
-      const behindProxy = config.trustProxy || auth.mode === "tailscale";
-
-      if (!publicUrl && behindProxy && c.req.header("X-Forwarded-Proto") === "https")
-        expected.protocol = "https:";
-
+      const expected = publicUrl ?? new URL(c.req.url);
       const sameSite = site === undefined || ["same-origin", "none"].includes(site);
       const sameOrigin = origin === undefined ? sameSite : origin === expected.origin;
       // With sign-in, a request that proves nothing about where it came from is refused too,
@@ -207,7 +198,6 @@ export function createApp(deps: AppDeps): Hono {
       ...deps.oidc,
       config: auth,
       trustProxy: config.trustProxy,
-      appName,
     });
   }
 

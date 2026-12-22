@@ -1,6 +1,7 @@
 // Service worker for the app shell only (SPEC §7): data under /api is always live and never touched here.
-// Never cached: /api/*, /auth/* (sign-in), and any answer that is not a plain 200 (401, redirects to the
-// sign-in page, errors): a signed-out browser must never be served a stale signed-in shell.
+// Never touched either: /auth/* (sign-in), /share (the guests' page, not the app) and /mcp. Never cached: any
+// answer that is not a plain 200 (401, redirects to the sign-in page, errors): a signed-out browser must
+// never be served a stale signed-in shell.
 const CACHE = "brain-shell-__BUILD_ID__";
 const MAX_ASSETS = 128;
 const SHELL = "/index.html";
@@ -9,12 +10,10 @@ function isShellAsset(url) {
   return url.pathname.startsWith("/assets/");
 }
 
-function isApi(url) {
-  return url.pathname === "/api" || url.pathname.startsWith("/api/");
-}
+const OUTSIDE_APP = ["/api", "/auth", "/share", "/mcp"];
 
-function isAuth(url) {
-  return url.pathname === "/auth" || url.pathname.startsWith("/auth/");
+function isOutsideApp(url) {
+  return OUTSIDE_APP.some((path) => url.pathname === path || url.pathname.startsWith(`${path}/`));
 }
 
 function cacheable(response) {
@@ -117,8 +116,7 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  if (request.method !== "GET" || url.origin !== self.location.origin || isApi(url) || isAuth(url))
-    return;
+  if (request.method !== "GET" || url.origin !== self.location.origin || isOutsideApp(url)) return;
 
   if (request.mode === "navigate") event.respondWith(navigate(request));
   else if (isShellAsset(url)) event.respondWith(cacheFirst(request));

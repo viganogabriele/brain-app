@@ -3,7 +3,7 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import * as client from "openid-client";
 
 import type { OidcConfig } from "../config.ts";
-import { clientAddress, connectionAddress } from "../http/client-ip.ts";
+import { clientAddress, clientNetwork, connectionAddress } from "../http/client-ip.ts";
 import { isLoopback } from "../http/access.ts";
 import { apiError } from "../http/errors.ts";
 import {
@@ -21,19 +21,32 @@ import type { Session, SessionStore } from "./sessions.ts";
 export const SESSION_COOKIE = "brain-session";
 const FLOW_COOKIE = "brain-login";
 
+/** The pages behind /auth/*, each with its own limit; every other path under it shares one. */
+const AUTH_PATHS = new Set([
+  "/auth/login",
+  "/auth/callback",
+  "/auth/logout",
+  "/auth/logged-out",
+  "/auth/expired",
+]);
+
+/** The page to return to travels in the sign-in cookie, which browsers drop above 4096 bytes. */
+const MAX_RETURN_TO = 2000;
+
+/** Takes the cached shell and the settings kept in this browser along with the session. */
+const FORGET_DEVICE = '"cache", "storage"';
+
 export interface OidcAuthDeps {
   config: OidcConfig;
   sessions: SessionStore;
   provider: OidcProvider;
   trustProxy: boolean;
-  /** The name shown on the sign-in pages. */
-  appName: () => Promise<string>;
   /** Security events (sign-in, denial, sign-out): one JSON line each, never a token. */
   log?: (event: SecurityEvent) => void;
-  /** Requests per minute per address on /auth/*. */
+  /** Requests per minute per address on each of the /auth/* pages. */
   authRateLimit?: number;
-  /** Global requests per minute on /auth/login across all addresses. */
-  globalLoginRateLimit?: number;
+  /** Requests per minute per address on /auth/callback. */
+  callbackRateLimit?: number;
 }
 
 export interface SecurityEvent {
@@ -88,6 +101,13 @@ function nonceOf(c: Context): string {
   return c.get("secureHeadersNonce") ?? "";
 }
 
+function page(c: Context, kind: AuthPageKind, signInHref = "/auth/login") {
+  const { status, html } = renderAuthPage(kind, nonceOf(c), signInHref);
+  c.header("Cache-Control", "no-store");
+
+  return c.html(html, status);
+}
+
 function wantsPage(c: Context): boolean {
   return (
     c.req.method === "GET" &&
@@ -120,27 +140,18 @@ export function registerOidcAuth(app: Hono, deps: OidcAuthDeps): void {
   const { config, sessions, provider } = deps;
   const log = deps.log ?? logSecurityEvent;
   const limiter = new RateLimiter(deps.authRateLimit ?? 30, 60_000);
-  const globalLoginLimiter = new RateLimiter(deps.globalLoginRateLimit ?? 120, 60_000);
+  const callbackLimiter = new RateLimiter(deps.callbackRateLimit ?? 60, 60_000);
+  // One log line per key and minute: a flood must not push the other events out of the rotating log.
+  const limitedLog = new RateLimiter(1, 60_000);
   const cookieBase = { httpOnly: true, secure: true, sameSite: "Lax", path: "/" } as const;
   const ip = (c: Context) => clientAddress(c, deps.trustProxy);
 
-  async function page(c: Context, kind: AuthPageKind, signInHref = "/auth/login") {
-    const { status, html } = renderAuthPage(kind, nonceOf(c), signInHref, await deps.appName());
-    c.header("Cache-Control", "no-store");
-
-    return c.html(html, status);
-  }
-
   app.use("/auth/*", async (c, next) => {
     const path = c.req.path;
-    const isCallback = path === "/auth/callback";
+    const key = `${clientNetwork(ip(c))}:${AUTH_PATHS.has(path) ? path : "other"}`;
 
-    const allowed =
-      (isCallback || limiter.take(`${ip(c)}:${path}`)) &&
-      (path !== "/auth/login" || globalLoginLimiter.take("global"));
-
-    if (!allowed) {
-      log({ event: "rate-limited", ip: ip(c) });
+    if (!(path === "/auth/callback" ? callbackLimiter : limiter).take(key)) {
+      if (limitedLog.take(key)) log({ event: "rate-limited", ip: ip(c) });
 
       return wantsPage(c)
         ? page(c, "limited")
@@ -188,7 +199,8 @@ export function registerOidcAuth(app: Hono, deps: OidcAuthDeps): void {
   });
 
   app.get("/auth/login", async (c) => {
-    const returnTo = safeReturnTo(c.req.query("returnTo"));
+    const requested = safeReturnTo(c.req.query("returnTo"));
+    const returnTo = requested.length > MAX_RETURN_TO ? "/" : requested;
     const state = client.randomState();
     const nonce = client.randomNonce();
     const codeVerifier = client.randomPKCECodeVerifier();
@@ -206,8 +218,8 @@ export function registerOidcAuth(app: Hono, deps: OidcAuthDeps): void {
       return page(c, "unavailable", `/auth/login?returnTo=${encodeURIComponent(returnTo)}`);
     }
 
-    sessions.startFlow(state, { nonce, codeVerifier, returnTo });
-    setCookie(c, FLOW_COOKIE, state, { ...cookieBase, maxAge: 600, prefix: "host" });
+    const flow = sessions.sealFlow({ state, nonce, codeVerifier, returnTo });
+    setCookie(c, FLOW_COOKIE, flow, { ...cookieBase, maxAge: 600, prefix: "host" });
 
     return c.redirect(target.href, 302);
   });
@@ -217,17 +229,18 @@ export function registerOidcAuth(app: Hono, deps: OidcAuthDeps): void {
     const bound = getCookie(c, FLOW_COOKIE, "host");
     deleteCookie(c, FLOW_COOKIE, { ...cookieBase, prefix: "host" });
 
-    // The state must come back to the browser that started the sign-in (no login CSRF), once.
-    if (!state || !bound || state !== bound) {
-      log({ event: "login-failed", ip: ip(c), reason: "state mismatch" });
+    const flow = bound ? sessions.openFlow(bound) : null;
+
+    if (!flow) {
+      log({ event: "login-failed", ip: ip(c), reason: "unknown or expired sign-in" });
 
       return page(c, "failed");
     }
 
-    const flow = sessions.takeFlow(state);
-
-    if (!flow) {
-      log({ event: "login-failed", ip: ip(c), reason: "unknown or expired sign-in" });
+    // The state must come back to the browser that started the sign-in (no login CSRF). The cookie is gone
+    // after this answer, and the provider accepts a code only once.
+    if (state !== flow.state) {
+      log({ event: "login-failed", ip: ip(c), reason: "state mismatch" });
 
       return page(c, "failed");
     }
@@ -239,7 +252,7 @@ export function registerOidcAuth(app: Hono, deps: OidcAuthDeps): void {
     try {
       result = await provider.signIn({
         callbackUrl,
-        state,
+        state: flow.state,
         nonce: flow.nonce,
         codeVerifier: flow.codeVerifier,
       });
@@ -287,6 +300,7 @@ export function registerOidcAuth(app: Hono, deps: OidcAuthDeps): void {
 
     if (id) sessions.revoke(id);
     deleteCookie(c, SESSION_COOKIE, { ...cookieBase, prefix: "host" });
+    c.header("Clear-Site-Data", FORGET_DEVICE);
     log({ event: "logout", ip: ip(c), sub: session?.user.sub });
 
     const loggedOut = new URL("/auth/logged-out", config.publicUrl);
@@ -295,7 +309,19 @@ export function registerOidcAuth(app: Hono, deps: OidcAuthDeps): void {
     return c.redirect(end?.href ?? "/auth/logged-out", 303);
   });
 
-  app.get("/auth/logged-out", (c) => page(c, "signed-out"));
+  app.get("/auth/logged-out", (c) => {
+    // Another site can load this address, and its requests arrive without the session cookie (SameSite=Lax):
+    // no session does not prove that the browser is signed out. So only the app's own page leading here
+    // counts. After a detour through the provider, the logout response has already cleared the browser.
+    const isOwnNavigation =
+      c.req.header("Sec-Fetch-Site") === "same-origin" &&
+      c.req.header("Sec-Fetch-Mode") === "navigate" &&
+      c.req.header("Sec-Fetch-Dest") === "document";
+
+    if (isOwnNavigation && !sessionFor(c, sessions)) c.header("Clear-Site-Data", FORGET_DEVICE);
+
+    return page(c, "signed-out");
+  });
 
   app.get("/auth/expired", (c) =>
     page(

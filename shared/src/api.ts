@@ -94,17 +94,43 @@ export const CreateItemRequestSchema = z.object({
 
 export type CreateItemRequest = z.infer<typeof CreateItemRequestSchema>;
 
+/** The most a document written through the app or MCP may hold. */
+export const MAX_DOCUMENT_BYTES = 512 * 1024;
+
+/** Length in UTF-8; this package has neither `Buffer` nor `TextEncoder`. */
+export function utf8Length(text: string): number {
+  let bytes = text.length;
+
+  for (let at = 0; at < text.length; at += 1) {
+    const code = text.charCodeAt(at);
+
+    if (code > 0x7f) bytes += 1;
+
+    // Each half of a surrogate pair is two of its four bytes.
+    if (code > 0x7ff && (code < 0xd800 || code > 0xdfff)) bytes += 1;
+  }
+
+  return bytes;
+}
+
+/** Text that becomes the whole content of a vault file. */
+export const DocumentContentSchema = z
+  .string()
+  .refine((value) => utf8Length(value) <= MAX_DOCUMENT_BYTES, "Content is larger than 512 KiB");
+
 export const DocumentRequestSchema = z.object({
   name: z.string().trim().min(1).max(255),
   category: z.string().trim().min(1).max(80).default("inbox"),
-  content: z.string().refine((value) => !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value)),
+  content: DocumentContentSchema.refine(
+    (value) => !value.includes("\0") && !/[\uD800-\uDFFF]/u.test(value),
+  ),
 });
 
 export type DocumentRequest = z.infer<typeof DocumentRequestSchema>;
 
 export const WriteSourceRequestSchema = z.object({
   path: z.string().min(1),
-  content: z.string(),
+  content: DocumentContentSchema,
   baseHash: z.string().min(1),
 });
 

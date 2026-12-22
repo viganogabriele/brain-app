@@ -1,10 +1,13 @@
 import { z } from "zod";
 import type { ItemDetail, FieldValue } from "./vault.ts";
 
+/** Shown as a link: another host or scheme (`javascript:`) is refused. */
+export const GithubUrlSchema = z.url().regex(/^https:\/\/github\.com\//);
+
 export const GithubRepositorySchema = z.object({
   owner: z.string(),
   name: z.string(),
-  url: z.url(),
+  url: GithubUrlSchema,
 });
 
 export type GithubRepository = z.infer<typeof GithubRepositorySchema>;
@@ -12,7 +15,7 @@ export type GithubRepository = z.infer<typeof GithubRepositorySchema>;
 export const GithubEntrySchema = z.object({
   number: z.number(),
   title: z.string(),
-  url: z.url(),
+  url: GithubUrlSchema,
   draft: z.boolean(),
 });
 

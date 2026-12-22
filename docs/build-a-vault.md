@@ -119,14 +119,14 @@ second-brain/
 
 ### Privacy layers
 
-1. **Schema `private` globs** in `.brain/schema.json`: hides entire files or folders (e.g. `memories.md`, `work/orgs/**`) in `brain` unless "Show private" is enabled.
-2. **Frontmatter `private: true`**: marks an individual item (such as a contact who must never be named in public writing or suggested as an intro).
+1. **Schema `private` globs** in `.brain/schema.json`: hides entire files or folders (e.g. `memories.md`, `work/orgs/**`) in `brain` unless "Show private" is enabled. `private` and `readonly` globs also match folder names: `work/orgs` covers everything inside that folder. If the schema breaks, `brain` keeps the last rules it could read; if it is already broken when the server starts, every file is private and read-only until you fix it. The same happens if a schema with `private` globs is deleted: to remove the rules for good, leave a `.brain/schema.json` that only contains `{}`.
+2. **Frontmatter `private: true`**: marks an individual item (such as a contact who must never be named in public writing or suggested as an intro). A note whose frontmatter does not parse is treated as private too, until you fix it.
 3. **Inline `[private]` tag**: marks sensitive lines inside mixed files. `brain` filters them server-side in public mode, and `tools/brain.py export --no-private` strips them automatically.
 4. **`<sensitive_areas>` and `<do_not_infer>`**: explicit guardrails in `memories.md` and `about_me.md` telling agents what topics to keep off-limits and what false assumptions to avoid.
 
 ### How it works with `brain` and git
 
-`brain` reads the vault directly from its git clone with zero vault-specific code:
+`brain` reads the vault directly from its git clone with zero vault-specific code. Files over 1 MiB are skipped and listed as problems.
 
 - **Schema-driven views (`.brain/schema.json`).** Collections, labels, icons, required fields, enums, table/board/calendar views, saved filtered views, aliases (`alias: true`), and staleness thresholds (`stale_after_days`, either a single number or per closeness level like `{ "by": "closeness", "close": 30, "friendly": 45, "know": 90 }`) all live in `.brain/schema.json`. See [`docs/network-views.md`](network-views.md) and [`SPEC.md`](../SPEC.md) §2.3 for all supported keys.
 - **Declarative home page (`.brain/dashboards/home.md`).** Define widgets (`hero`, `tasks`, `agenda`, `stat`, `breakdown`, `collection`, `stale`, `resurface`, `graph`, `activity`, `changes`, `capture`, `problems`, etc.) in plain Markdown. See [`docs/cockpit.md`](cockpit.md) for the full widget and theme reference.
@@ -135,7 +135,7 @@ second-brain/
 - **Git workflow.**
   - Edits made in `brain` create surgical commits automatically (`app:` prefix) and push if `GIT_REMOTE` is configured.
   - External agents should sync before editing when an upstream exists, edit, then run `python3 tools/brain.py check`. Review the diff before committing and push only to an approved private remote.
-- **Problems view.** Wire `"check": "python3 tools/brain.py check"` into `.brain/schema.json` (and enable `BRAIN_CHECK_COMMAND` or `ALLOW_VAULT_CHECK=true` in `brain`'s environment) so vault validation issues appear right inside the app's Problems page.
+- **Problems view.** To see validation issues in the app's Problems page, put a reviewed copy of `tools/brain.py` on the server, outside the vault, and set `BRAIN_CHECK_COMMAND=python3 -I /etc/brain/brain.py check` (see [`docs/deploy.md`](deploy.md), "Vault check command"). The script takes the vault from the working directory. Do not point the command at the copy inside the vault: everyone who can push could then run code on the server. `ALLOW_VAULT_CHECK=true`, which runs the `check` command of `.brain/schema.json`, has the same problem.
 
 ### Validation and context export (`tools/brain.py`)
 
@@ -200,7 +200,7 @@ Once I answer, scaffold the full repository following this exact architecture:
    - Create `TODO-about_me.md`, `TODO-memories.md`, `work/projects/context.md`, `anti-ai/` directory, `prompts.md`, and (if writing is enabled) `writing/calendar.md` (with `Schedule` and `Backlog` tables: `Date | Status | Slug | Title | Claim | Story`) and `writing/insights.md`.
 
 6. `tools/brain.py`
-   - Python 3 standard-library-only CLI with:
+   - Python 3 standard-library-only CLI that takes the vault's root from the working directory (never from the script's own path), with:
      - `check`: reads `.brain/schema.json`, validates flat YAML, required fields, enums, bans placeholders (`[verify]`, `TODO`, `TBD`) in frontmatter, enforces globally unique filenames (ignoring `_template` and `template`), reports broken `[[slug]]` links (stripping inline backticks first), validates writing calendar/ideas/posts consistency if enabled, and flags if `Last verified: YYYY-MM-DD` in `memories.md` is older than 90 days.
      - `export <preset> [--list] [--idea <slug>] [--add <path>] [--no-private] [-o <file>]`: bundles curated presets (`voice`, `advice`, `cv`, `writing`, `all`) wrapped in `<file path="...">...</file>` tags. With `--no-private`, exclude files matching schema `private` globs, files with `private: true`, and lines containing `[private]` (case-insensitive). Apply these rules to every input, including `--idea` and `--add`. Reject paths outside the vault and stop if privacy settings cannot be parsed. Test each exclusion with synthetic data before using real notes.
 

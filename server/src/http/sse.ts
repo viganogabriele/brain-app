@@ -6,7 +6,7 @@ import { SESSION_COOKIE } from "../auth/routes.ts";
 import type { EventHub } from "../events/hub.ts";
 import type { VaultIndex } from "../index/vault-index.ts";
 import { visibleSyncStatus } from "../sync/status.ts";
-import { clientAddress } from "./client-ip.ts";
+import { clientAddress, clientNetwork } from "./client-ip.ts";
 import { apiError } from "./errors.ts";
 
 /** For a request, a check that its session is still valid (signed out, idle or expired ends the stream). */
@@ -31,7 +31,7 @@ export function eventsHandler(deps: {
 
     const clientKey = session
       ? `session:${session}`
-      : `ip:${clientAddress(context, deps.trustProxy ?? false)}`;
+      : `ip:${clientNetwork(clientAddress(context, deps.trustProxy ?? false))}`;
 
     const active = activeByClient.get(clientKey) ?? 0;
 

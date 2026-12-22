@@ -63,8 +63,8 @@ export function sharePage(nonce: string): string {
 export const SHARE_SCRIPT = `
 const italian = navigator.language.toLowerCase().startsWith("it");
 const text = italian
-  ? { intro: "Un'attività per te", open: "Da fare", started: "In corso", done: "Fatto", note: "Messaggio (facoltativo)", send: "Invia", due: "Entro ", loading: "Carico…", saved: "Inviato ✓", stale: "Nel frattempo è cambiata: ricontrolla e invia di nuovo.", gone: "Questo link non è più valido. Chiedine uno nuovo a chi te l'ha mandato.", offline: "Connessione assente. Riprova." }
-  : { intro: "A task for you", open: "To do", started: "In progress", done: "Done", note: "Message (optional)", send: "Send", due: "Due ", loading: "Loading…", saved: "Sent ✓", stale: "It changed in the meantime: check it and send again.", gone: "This link no longer works. Ask whoever sent it for a new one.", offline: "No connection. Try again." };
+  ? { intro: "Un'attività per te", open: "Da fare", started: "In corso", done: "Fatto", note: "Messaggio (facoltativo)", send: "Invia", due: "Entro ", loading: "Carico…", saved: "Inviato ✓", stale: "Nel frattempo è cambiata: ricontrolla e invia di nuovo.", gone: "Questo link non è più valido. Chiedine uno nuovo a chi te l'ha mandato.", busy: "Troppe richieste. Aspetta un minuto e riprova.", offline: "Connessione assente. Riprova." }
+  : { intro: "A task for you", open: "To do", started: "In progress", done: "Done", note: "Message (optional)", send: "Send", due: "Due ", loading: "Loading…", saved: "Sent ✓", stale: "It changed in the meantime: check it and send again.", gone: "This link no longer works. Ask whoever sent it for a new one.", busy: "Too many requests. Wait a minute and try again.", offline: "No connection. Try again." };
 const one = (selector) => document.querySelector(selector);
 const form = one("form"), message = one("#message"), send = one("button");
 const key = location.hash.slice(1);
@@ -91,10 +91,9 @@ async function run(change) {
   try {
     const answer = await ask(change);
     if (answer.ok) { show(await answer.json()); say(change ? text.saved : "", "ok"); return; }
-    if (answer.status === 409) {
-      const fresh = await ask();
-      if (fresh.ok) { show(await fresh.json(), true); say(text.stale); return; }
-    }
+    const fresh = answer.status === 409 ? await ask() : answer;
+    if (fresh.ok) { show(await fresh.json(), true); say(text.stale); return; }
+    if (fresh.status === 429) { say(text.busy); return; }
     form.hidden = true;
     one("#title").textContent = "";
     say(text.gone);

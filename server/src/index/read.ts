@@ -2,6 +2,7 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import type { CompiledRules } from "../vault/globs.ts";
 import { readVaultFile } from "../vault/read-file.ts";
+import { VaultFileTooLarge } from "../vault/safe-path.ts";
 import { scanVault } from "../vault/scan.ts";
 import type { VaultFile } from "../vault/types.ts";
 import { problem } from "./problems.ts";
@@ -17,8 +18,11 @@ export async function readIndexFile(
 
   try {
     return await readVaultFile(root, path, rules);
-  } catch {
-    errors.set(path, problem("frontmatter", path, "Could not read file"));
+  } catch (error) {
+    const message =
+      error instanceof VaultFileTooLarge ? `${error.message}: skipped` : "Could not read file";
+
+    errors.set(path, problem("frontmatter", path, message));
 
     return null;
   }

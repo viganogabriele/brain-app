@@ -1,4 +1,5 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { mkdir, mkdtemp, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -168,6 +169,14 @@ async function createLocalHarness(options?: {
   return { app, vaultRoot: vault.root, dataDir, index, tasks, tokens, hub, events, clock, close };
 }
 
+/** A client without private access can only add documents to a category where it sees one. */
+async function seedCategory(h: TestHarness, category: string) {
+  const path = `documents/${category}/welcome.md`;
+  await mkdir(join(h.vaultRoot, "documents", category), { recursive: true });
+  await writeFile(join(h.vaultRoot, path), "# Welcome\n");
+  await h.index.reload([path]);
+}
+
 async function mcpPost(
   app: Hono,
   token: string,
@@ -250,6 +259,7 @@ describe("MCP token store", () => {
       id: created.record.id,
       name: "Claude Code laptop",
       allowPrivate: false,
+      readOnly: false,
     });
     expect(store.list()[0]?.lastUsedAt).toBe(new Date(now).toISOString());
 
@@ -448,6 +458,16 @@ describe("MCP Streamable HTTP protocol and security", () => {
 
     expect(oversizedBatch.status).toBe(429);
 
+    // A flood of refused requests leaves one line per key.
+    await h.app.request("http://localhost/mcp", { method: "POST" });
+    await mcpPost(h.app, token, { jsonrpc: "2.0", id: 3, method: "ping" });
+
+    expect(
+      h.events.flatMap((entry) =>
+        entry.event === "mcp-rate-limited" ? [entry.tokenId ?? entry.reason] : [],
+      ),
+    ).toEqual(["auth-failures", h.tokens.list()[1]?.id, h.tokens.list()[0]?.id]);
+
     // Security log never leaks raw tokens.
     expect(JSON.stringify(h.events)).not.toContain(token);
   });
@@ -637,6 +657,7 @@ describe("MCP Streamable HTTP protocol and security", () => {
       VAULT_PATH: vault.root,
       DATA_PATH: dataDir,
       HOST: "0.0.0.0",
+      PUBLIC_URL: "https://brain.tail.ts.net",
       ALLOWED_USER: "owner@example.com",
     });
 
@@ -725,6 +746,8 @@ describe("MCP tools end-to-end", () => {
     ).toEqual([{ name: "Ops" }]);
 
     // Create a document and attach it to a new task.
+    await seedCategory(h, "pc");
+
     const doc = await callTool(h.app, token, "create_document", {
       name: "Uptime Kuma.md",
       category: "pc",
@@ -733,7 +756,7 @@ describe("MCP tools end-to-end", () => {
 
     expect(doc.isError).toBe(false);
     const docPath = z.object({ path: z.string() }).parse(doc.data).path;
-    expect(docPath).toBe("documents/pc/uptime-kuma.md");
+    expect(docPath).toMatch(/^documents\/pc\/uptime-kuma-[0-9a-f]{6}\.md$/);
 
     const createdTask = await callTool(h.app, token, "create_task", {
       title: "Configure Uptime Kuma",
@@ -814,6 +837,7 @@ describe("MCP tools end-to-end", () => {
   it("creates, reads, updates, attaches documents with agent: commits and respects read-only paths", async () => {
     const h = await createLocalHarness();
     const { token } = h.tokens.create({ name: "Docs agent", allowPrivate: false });
+    await seedCategory(h, "ops");
 
     const created = await callTool(h.app, token, "create_document", {
       name: "Backup Plan.md",
@@ -827,13 +851,13 @@ describe("MCP tools end-to-end", () => {
       .object({ path: z.string(), hash: z.string(), commit: z.string() })
       .parse(created.data);
 
-    expect(createdDoc.path).toBe("documents/ops/backup-plan.md");
+    expect(createdDoc.path).toMatch(/^documents\/ops\/backup-plan-[0-9a-f]{6}\.md$/);
 
     // List and read documents.
     const listed = await callTool(h.app, token, "list_documents", { category: "ops" });
     expect(
       z.object({ documents: z.array(z.object({ path: z.string() })) }).parse(listed.data).documents,
-    ).toEqual([{ path: "documents/ops/backup-plan.md" }]);
+    ).toEqual([{ path: createdDoc.path }, { path: "documents/ops/welcome.md" }]);
 
     const updated = await callTool(h.app, token, "update_document", {
       path: createdDoc.path,
@@ -977,6 +1001,9 @@ describe("MCP tools end-to-end", () => {
     expect(z.object({ private: z.boolean() }).parse(privRead.data).private).toBe(true);
 
     // Public token cannot create a document with private: true frontmatter.
+    await seedCategory(h, "personal");
+    await seedCategory(h, "ops");
+
     const pubPrivateDoc = await callTool(h.app, publicToken, "create_document", {
       name: "Secret Notes.md",
       category: "personal",
@@ -984,6 +1011,8 @@ describe("MCP tools end-to-end", () => {
     });
 
     expect(pubPrivateDoc.isError).toBe(true);
+
+    expect(pubPrivateDoc.text).toContain("Show private");
 
     // Public token cannot mark an existing public document as private: true.
     const pubDoc = await callTool(h.app, publicToken, "create_document", {
@@ -1024,7 +1053,8 @@ describe("MCP tools end-to-end", () => {
       path: "reading/books/the-quiet-garden.md",
     });
 
-    const targetPubHash = z.object({ hash: z.string() }).parse(targetPubView.data).hash;
+    // Its hash covers a link this token cannot see, so there is none to pass on.
+    const targetPubHash = z.object({ hash: z.null() }).parse(targetPubView.data).hash;
 
     const pubAttachOnItem = await callTool(h.app, publicToken, "attach_document_to_item", {
       itemPath: "reading/books/the-quiet-garden.md",
@@ -1035,7 +1065,7 @@ describe("MCP tools end-to-end", () => {
     expect(pubAttachOnItem.isError).toBe(false);
 
     const pubAttachResult = z
-      .object({ hash: z.string(), documents: z.array(z.string()), unchanged: z.boolean() })
+      .object({ hash: z.null(), documents: z.array(z.string()), unchanged: z.boolean() })
       .parse(pubAttachOnItem.data);
 
     // Public token only sees the public document in the response.
@@ -1206,4 +1236,359 @@ describe("MCP tools end-to-end", () => {
         .tasks.some((entry) => entry.id === privateSourceTask.id),
     ).toBe(true);
   });
+});
+
+const hashOf = (text: string) => createHash("sha256").update(text).digest("hex");
+const BOOK = "reading/books/the-quiet-garden.md";
+
+const names = (text: string) => [...text.matchAll(/"name": "(\w+)"/g)].map((match) => match[1]);
+
+const issueFile = (title: string, body: string) =>
+  `---\nid: ${hashOf(title).slice(0, 8)}\nproject: ${BOOK}\ntitle: ${title}\n---\n\n${body}\n`;
+
+async function publicClient() {
+  const h = await createLocalHarness();
+  const { token } = h.tokens.create({ name: "Public client", allowPrivate: false });
+  const owner = h.tokens.create({ name: "Private client", allowPrivate: true }).token;
+
+  const write = async (path: string, content: string) => {
+    await mkdir(join(h.vaultRoot, path, ".."), { recursive: true });
+    await writeFile(join(h.vaultRoot, path), content);
+    await h.index.reload([path]);
+  };
+
+  const call = (name: string, args: JsonObject = {}) => callTool(h.app, token, name, args);
+  const ownerCall = (name: string, args: JsonObject = {}) => callTool(h.app, owner, name, args);
+
+  return { h, write, call, ownerCall };
+}
+
+describe("what a token without private access can learn", () => {
+  it("hides private text, titles and links in issues, and refuses edits over them", async () => {
+    const { h, write, call, ownerCall } = await publicClient();
+    await write(".brain/issues/a/open.md", issueFile("Open", "Nothing hidden."));
+    await write(".brain/issues/a/links.md", issueFile("Links", "Ask [[jonas-weber]]."));
+    await write(".brain/issues/a/fire-bob.md", issueFile("Fire Bob # [private]", "Soon."));
+    await write(".brain/issues/a/call-jonas.md", issueFile('"Call [[jonas-weber]]"', "Soon."));
+    await write(".brain/issues/a/lost.md", "---\nproject: gone-project\ntitle: Lost\n---\n");
+    await write(".brain/issues/a/unnamed-bob.md", `---\nproject: ${BOOK}\n---\n# Bob [private]\n`);
+
+    const listed = await call("list_issues");
+    expect(listed.text).not.toMatch(/bob|jonas|lost|gone/i);
+
+    const { issues } = z
+      .object({
+        issues: z.array(
+          z.object({
+            id: z.string(),
+            title: z.string(),
+            description: z.string(),
+            hash: z.string().nullable(),
+          }),
+        ),
+      })
+      .parse(listed.data);
+
+    const byTitle = new Map(issues.map((issue) => [issue.title, issue]));
+    expect([...byTitle.keys()].toSorted()).toEqual(["Call …", "Hidden title", "Links", "Open"]);
+    expect(byTitle.get("Open")?.hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(byTitle.get("Links")).toMatchObject({ description: "Ask ….", hash: null });
+
+    // The refusal is the same for a right guess of the hidden text and for a wrong one.
+    for (const [title, content] of [
+      ["Links", issueFile("Links", "Ask [[jonas-weber]].")],
+      ["Links", "wrong"],
+      ["Hidden title", issueFile("Fire Bob # [private]", "Soon.")],
+    ] as const) {
+      const refused = await call("update_issue", {
+        id: byTitle.get(title)?.id ?? "",
+        baseHash: hashOf(content),
+        status: "done",
+      });
+
+      expect(refused.isError).toBe(true);
+      expect(refused.text).toContain("Part of this issue is hidden");
+    }
+
+    expect(await readFile(join(h.vaultRoot, ".brain/issues/a/links.md"), "utf8")).toContain(
+      "[[jonas-weber]]",
+    );
+    expect(z.object({ total: z.number() }).parse((await ownerCall("list_issues")).data).total).toBe(
+      6,
+    );
+  });
+
+  it("hides private text in tasks, and tasks made from something private", async () => {
+    const { h, call } = await publicClient();
+    const base = { due: null, priority: "normal", listId: null } as const;
+    const secret = h.tasks.create({ ...base, title: "Sue them", notes: "" }, null, false, true);
+
+    const partly = h.tasks.create({
+      ...base,
+      title: "Visit [[jonas-weber]]",
+      notes: "Bring bread\nDoor code 4417 [private]",
+    });
+
+    h.tasks.create({ ...base, title: "Door code 4417 [private]", notes: "" });
+
+    const listed = await call("list_tasks");
+    expect(listed.text).not.toMatch(/jonas|4417|Sue them/);
+
+    const { tasks } = z
+      .object({ tasks: z.array(z.object({ title: z.string(), notes: z.string() })) })
+      .parse(listed.data);
+
+    expect(tasks.map(({ title, notes }) => [title, notes])).toEqual(
+      expect.arrayContaining([
+        ["Visit …", "Bring bread\n"],
+        ["Hidden title", ""],
+      ]),
+    );
+    expect(tasks).toHaveLength(2);
+    expect((await call("list_tasks", { query: "jonas" })).data).toMatchObject({ total: 0 });
+
+    const change = (id: string) => call("update_task", { id, version: 1, notes: "Bring bread" });
+    expect((await change(secret.id)).text).toContain("not-found");
+    expect((await change(partly.id)).text).toContain("forbidden");
+    expect((await call("delete_task", { id: secret.id, version: 1 })).text).toContain("conflict");
+    expect((await call("delete_task", { id: partly.id, version: 1 })).text).toContain("forbidden");
+    expect(h.tasks.list().find((task) => task.id === partly.id)?.notes).toContain("4417");
+  });
+
+  it("hides the task of an issue that became private after the conversion", async () => {
+    const { h, write, call, ownerCall } = await publicClient();
+    const base = { notes: "", due: null, priority: "normal", listId: null } as const;
+    await write("clients/quiet.md", "---\nprivate: true\n---\n# Quiet\n");
+    await write("clients/loud.md", "# Loud\n");
+
+    // As an older version left them: a row with private = 0, and an issue that points at it.
+    const convert = async (title: string, frontmatter: string, body = "") => {
+      const task = h.tasks.create({ ...base, title });
+      await write(
+        `.brain/issues/a/${title.toLowerCase()}.md`,
+        `---\ntitle: ${title}\ntaskId: ${task.id}\n${frontmatter}\n---\n${body}\n`,
+      );
+
+      return task;
+    };
+
+    const open = await convert("Open", `project: ${BOOK}`);
+    const quiet = await convert("Quiet", "project: clients/quiet.md");
+    const partly = await convert("Partly", `project: ${BOOK}`, "Code 4417 [private]");
+    const broken = await convert("Broken", `project: ${BOOK}\nstatus: [unclosed`);
+    const later = await convert("Later", "project: clients/loud.md");
+    expect(h.tasks.list().every((task) => task.private === false)).toBe(true);
+
+    const listed = async () => {
+      const { data } = await call("list_tasks");
+      const { tasks } = z.object({ tasks: z.array(z.object({ title: z.string() })) }).parse(data);
+
+      return tasks.map((task) => task.title).toSorted();
+    };
+
+    expect(await listed()).toEqual(["Later", "Open"]);
+    await write("clients/loud.md", "---\nprivate: true\n---\n# Loud\n");
+    expect(await listed()).toEqual(["Open"]);
+
+    for (const { id } of [quiet, partly, broken, later]) {
+      expect((await call("update_task", { id, version: 1, done: true })).text).toContain(
+        "not-found",
+      );
+      expect((await call("delete_task", { id, version: 1 })).text).toContain("conflict");
+    }
+
+    expect((await call("update_task", { id: open.id, version: 1, done: true })).isError).toBe(
+      false,
+    );
+    expect((await ownerCall("list_tasks")).data).toMatchObject({ total: 5 });
+  });
+
+  it("gives a new issue a file name that does not tell whether the name is taken", async () => {
+    const { write, call } = await publicClient();
+    await write(
+      ".brain/issues/the-quiet-garden/hidden.md",
+      `---\nproject: ${BOOK}\nprivate: true\n---\n`,
+    );
+
+    for (const title of ["Hidden", "Free"]) {
+      const created = await call("create_issue", { projectPath: BOOK, title });
+      expect(created.isError).toBe(false);
+      expect(created.text).toMatch(
+        new RegExp(`the-quiet-garden/${title.toLowerCase()}-[0-9a-f]{6}\\.md`),
+      );
+    }
+  });
+
+  it("does not name a hidden document that an item links to, also one that is gone", async () => {
+    const { h, write, call } = await publicClient();
+    await write("documents/hr/severance.md", "---\nprivate: true\n---\n# Severance\n");
+    await write(
+      "notes/target.md",
+      '---\nbrain_documents: ["[[severance]]", "[[never-was]]", "[[notes/about.md]]"]\n---\n# Target\n',
+    );
+    await unlink(join(h.vaultRoot, "documents/hr/severance.md"));
+    await h.index.reload(["documents/hr/severance.md"]);
+
+    const detach = (documentPath: string) =>
+      call("attach_document_to_item", {
+        itemPath: "notes/target.md",
+        documentPath,
+        baseHash: null,
+        action: "detach",
+      });
+
+    for (const path of ["severance", "never-was", "documents/hr/severance.md"]) {
+      const result = await detach(path);
+      expect(result.data).toMatchObject({ documents: ["notes/about.md"], unchanged: true });
+      expect(result.text).not.toMatch(/severance|never-was/);
+    }
+
+    expect((await detach("notes/about.md")).data).toMatchObject({ documents: [], hash: null });
+    expect(await readFile(join(h.vaultRoot, "notes/target.md"), "utf8")).toMatch(
+      /\[\[severance\]\][^]*\[\[never-was\]\]/,
+    );
+  });
+
+  it("cannot tell a hidden name from one that does not exist", async () => {
+    const { write, call } = await publicClient();
+
+    const look = async (name: string) => {
+      await write("documents/pc/probe.md", `# Probe\n\nZebra [[${name}]]\n`);
+
+      const results = await Promise.all([
+        call("read_vault_item", { path: "documents/pc/probe.md" }),
+        call("search_vault", { query: "zebra" }),
+        call("search_vault", { query: name }),
+        call("update_document", {
+          path: "documents/pc/probe.md",
+          baseHash: hashOf(`# Probe\n\nZebra [[${name}]]\n`),
+          content: "# Probe\n",
+        }),
+      ]);
+
+      return results.map((result) => result.text);
+    };
+
+    const hidden = await look("jonas-weber");
+    expect(hidden).toEqual(await look("zzqx-vvkp"));
+    expect(hidden[0]).toContain("Zebra …");
+    expect((await look("marta-quiroga"))[0]).toContain("[[marta-quiroga]]");
+  });
+
+  it("does not list a collection without visible items, private or empty", async () => {
+    const { h, write, call, ownerCall } = await publicClient();
+    await write("clients/acme.md", "---\nprivate: true\n---\n# Acme\n");
+
+    const schema = z
+      .object({ collections: z.record(z.string(), z.json()) })
+      .loose()
+      .parse(JSON.parse(await readFile(join(h.vaultRoot, ".brain/schema.json"), "utf8")));
+
+    schema.collections.clients = {};
+    schema.collections.vacant = {};
+    await write(".brain/schema.json", JSON.stringify(schema));
+
+    expect(names((await ownerCall("search_vault")).text)).toEqual(
+      expect.arrayContaining(["clients", "vacant", "books"]),
+    );
+
+    const listed = names((await call("search_vault")).text);
+    expect(listed).toContain("books");
+    expect(listed).not.toContain("clients");
+    expect(listed).not.toContain("vacant");
+
+    const unknown = (await call("search_vault", { collection: "missing" })).text;
+    expect((await call("search_vault", { collection: "clients" })).text).toBe(unknown);
+    expect((await call("search_vault", { collection: "vacant" })).text).toBe(unknown);
+  });
+
+  it("does not return or compare the hash of a file with hidden lines", async () => {
+    const { write, call, ownerCall } = await publicClient();
+    const path = "documents/pc/router.md";
+    const content = "# Router\n\nIn the hall.\nPIN 4417 [private]\n";
+    await write(path, content);
+
+    const read = await call("read_vault_item", { path });
+    expect(read.data).toMatchObject({ hash: null, source: null });
+    expect((await ownerCall("read_vault_item", { path })).data).toMatchObject({
+      hash: hashOf(content),
+    });
+
+    const replace = (baseHash: string) =>
+      call("update_document", { path, baseHash, content: "# Router\n" });
+
+    const right = await replace(hashOf(content));
+    expect(right.isError).toBe(true);
+    expect((await replace("wrong")).text).toBe(right.text);
+
+    const attach = (baseHash: string | null) =>
+      call("attach_document_to_item", { itemPath: path, documentPath: "notes/about.md", baseHash });
+
+    expect((await attach(hashOf(content))).text).toBe((await attach("wrong")).text);
+    expect((await attach(null)).data).toMatchObject({ hash: null, documents: ["notes/about.md"] });
+
+    // A file it reads in full still needs its hash.
+    await write("documents/pc/plain.md", "# Plain\n");
+    expect((await call("read_vault_item", { path: "documents/pc/plain.md" })).data).toMatchObject({
+      hash: hashOf("# Plain\n"),
+    });
+    expect(
+      (
+        await call("attach_document_to_item", {
+          itemPath: "documents/pc/plain.md",
+          documentPath: "notes/about.md",
+          baseHash: null,
+        })
+      ).text,
+    ).toContain("conflict");
+  });
+
+  it("refuses a document over the size limit", async () => {
+    const { call } = await publicClient();
+
+    const result = await call("update_document", {
+      path: "documents/pc/big.md",
+      baseHash: "x",
+      content: "a".repeat(512 * 1024 + 1),
+    });
+
+    expect(result.text).toContain("invalid-arguments");
+  });
+});
+
+it("lets a read-only token call only the tools that change nothing", async () => {
+  const h = await createLocalHarness();
+  const { token } = h.tokens.create({ name: "Reader", allowPrivate: true, readOnly: true });
+  expect(h.tokens.list()[0]).toMatchObject({ readOnly: true, allowPrivate: true });
+  h.tasks.create({ title: "Kept", notes: "", due: null, priority: "normal", listId: null });
+
+  const response = await mcpPost(h.app, token, { jsonrpc: "2.0", id: 1, method: "tools/list" });
+
+  const { tools } = z
+    .object({ tools: z.array(z.object({ name: z.string() })) })
+    .parse(RpcResponseSchema.parse(await response.json()).result);
+
+  expect(tools.map((tool) => tool.name).toSorted()).toEqual([
+    "list_documents",
+    "list_issues",
+    "list_task_lists",
+    "list_tasks",
+    "read_vault_item",
+    "search_vault",
+  ]);
+
+  for (const name of [
+    "manage_task_list",
+    "create_task",
+    "update_task",
+    "delete_task",
+    "create_document",
+    "update_document",
+    "attach_document_to_item",
+    "create_issue",
+    "update_issue",
+  ])
+    expect((await callTool(h.app, token, name)).text).toContain("read-only");
+
+  expect((await callTool(h.app, token, "list_tasks")).data).toMatchObject({ total: 1 });
 });

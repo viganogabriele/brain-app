@@ -41,6 +41,9 @@ services:
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["ALL"]
     read_only: true
+    # The memory limit includes the in-memory folders; git, ssh and the check command count as processes.
+    mem_limit: 2g
+    pids_limit: 512
     tmpfs:
       - /tmp:size=512m,mode=1777
       - /home/brain:size=128m,mode=0700,uid=${BRAIN_UID:-1000},gid=${BRAIN_GID:-1000}
@@ -79,6 +82,8 @@ services:
     cap_drop: ["ALL"]
     cap_add: ["NET_BIND_SERVICE"]
     read_only: true
+    mem_limit: 512m
+    pids_limit: 256
     tmpfs: [/tmp]
     volumes:
       - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro

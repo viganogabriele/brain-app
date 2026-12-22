@@ -20,6 +20,7 @@ const flag = z.union([z.literal(0), z.literal(1)]).transform((value) => value ==
 
 const storedTask = AppTaskSchema.extend({
   done: flag,
+  private: flag,
   attachments: z
     .string()
     .nullable()
@@ -197,7 +198,12 @@ export function openTaskStore(path: string) {
       });
   }
 
-  function create(input: TaskInput, sourcePath: string | null = null, completed = false): AppTask {
+  function create(
+    input: TaskInput,
+    sourcePath: string | null = null,
+    completed = false,
+    isPrivate = false,
+  ): AppTask {
     const now = new Date().toISOString();
 
     const task: AppTask = {
@@ -209,15 +215,17 @@ export function openTaskStore(path: string) {
       createdAt: now,
       updatedAt: now,
       sourcePath,
+      private: isPrivate,
       share: null,
     };
 
     db.prepare(
-      "INSERT INTO app_tasks (id,title,notes,due,priority,done,version,createdAt,updatedAt,sourcePath,listId,attachments) VALUES (@id,@title,@notes,@due,@priority,@done,@version,@createdAt,@updatedAt,@sourcePath,@listId,@attachments)",
+      "INSERT INTO app_tasks (id,title,notes,due,priority,done,version,createdAt,updatedAt,sourcePath,private,listId,attachments) VALUES (@id,@title,@notes,@due,@priority,@done,@version,@createdAt,@updatedAt,@sourcePath,@private,@listId,@attachments)",
     ).run({
       ...task,
       attachments: JSON.stringify(task.attachments),
       done: Number(task.done),
+      private: Number(isPrivate),
     });
 
     return task;
@@ -249,10 +257,20 @@ export function openTaskStore(path: string) {
         ...next,
         attachments: JSON.stringify(next.attachments),
         done: Number(next.done),
+        private: Number(next.private),
         previous: current.version,
       });
 
     return result.changes ? next : "conflict";
+  }
+
+  /** For good: only clients with private access see these tasks from now on. */
+  function markPrivate(ids: Iterable<string>) {
+    const mark = db.prepare("UPDATE app_tasks SET private = 1 WHERE id = ?");
+
+    db.transaction(() => {
+      for (const id of ids) mark.run(id);
+    })();
   }
 
   function importLegacy(
@@ -293,6 +311,7 @@ export function openTaskStore(path: string) {
     lists,
     saveList,
     removeList,
+    markPrivate,
     importLegacy,
     close: () => db.close(),
   };

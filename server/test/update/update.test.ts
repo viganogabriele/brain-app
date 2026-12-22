@@ -467,6 +467,7 @@ describe("update HTTP endpoints, auth, CSRF, and guest isolation", () => {
         DATA_PATH: dataDir,
         HOST: "0.0.0.0",
         AUTH_MODE: "tailscale",
+        PUBLIC_URL: "https://brain.tail.ts.net",
         ALLOWED_USER: "owner@example.test",
         UPDATER_STATUS_DIR: statusDir,
         UPDATER_REQUEST_DIR: requestDir,

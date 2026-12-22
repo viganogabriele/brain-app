@@ -708,8 +708,11 @@ export function parseDelegationsFromFiles(
   for (const file of sorted) {
     const parsed = parseFileDelegations(file, resolveTarget, itemsByPath, seenIds);
     sources.push(file.path);
-    items.push(...parsed.items);
-    warnings.push(...parsed.warnings);
+
+    // Not a spread: a register of very many rows would be more arguments than a call can take.
+    for (const item of parsed.items) items.push(item);
+
+    for (const warning of parsed.warnings) warnings.push(warning);
 
     if (!parsed.tableFound) {
       warnings.push({

@@ -4,19 +4,23 @@
 **/dist
 data
 vault
-.env*
+**/.env*
 e2e
 test-results
 playwright-report
+blob-report
+**/trace.zip
 briefs
 tools
 **/*.tsbuildinfo
 **/test
 
 agent-auth
-known_hosts
-deploy_key
-deploy_key.pub
+**/known_hosts
+**/*deploy_key*
+**/*.db
+**/*.db-*
+**/*.sqlite*
 .claude
 .codex
 audit-shots

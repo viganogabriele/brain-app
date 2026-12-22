@@ -29,11 +29,15 @@ export interface NewSession {
   session: Session;
 }
 
-export interface LoginFlow {
-  nonce: string;
-  codeVerifier: string;
-  returnTo: string;
-}
+const LoginFlowSchema = z.object({
+  state: z.string(),
+  nonce: z.string(),
+  codeVerifier: z.string(),
+  returnTo: z.string(),
+});
+
+/** A pending sign-in: what the callback needs to check the provider's answer. */
+export type LoginFlow = z.infer<typeof LoginFlowSchema>;
 
 export interface SessionStoreOptions {
   secret: string;
@@ -43,9 +47,6 @@ export interface SessionStoreOptions {
 }
 
 const FLOW_TTL_MS = 10 * 60_000;
-
-/** Pending sign-ins kept at most; the oldest go first (a flood of /auth/login cannot grow the table). */
-const MAX_FLOWS = 2000;
 
 /** Writing last_seen on every request would turn reads into writes; once a minute is precise enough. */
 const TOUCH_EVERY_MS = 60_000;
@@ -59,12 +60,12 @@ const SessionRowSchema = z.object({
   expires_at: z.number(),
 });
 
-const FlowRowSchema = z.object({
-  nonce: z.string(),
-  code_verifier: z.string(),
-  return_to: z.string(),
-  created_at: z.number(),
-});
+const SealedFlowSchema = LoginFlowSchema.extend({ createdAt: z.number() });
+
+const POLICY_PREFERENCE = "authPolicy";
+
+/** What a sealed value is for; each purpose has its own key, so one kind cannot stand in for another. */
+type SealPurpose = "id-token" | "login-flow";
 
 function newOpaqueId(): string {
   return randomBytes(32).toString("base64url");
@@ -85,17 +86,15 @@ export class SessionStore {
     return createHmac("sha256", this.#options.secret).update(value).digest("base64url");
   }
 
-  /** The ID token is stored encrypted (AES-256-GCM, key derived from SESSION_SECRET): a copy of app.db
-   * does not reveal it. */
-  #key(): Buffer {
-    return Buffer.from(hkdfSync("sha256", this.#options.secret, "brain-app", "id-token", 32));
+  #key(purpose: SealPurpose): Buffer {
+    return Buffer.from(hkdfSync("sha256", this.#options.secret, "brain-app", purpose, 32));
   }
 
-  #seal(value: string | null): string | null {
-    if (value === null) return null;
-
+  /** Encrypts and authenticates (AES-256-GCM, key derived from SESSION_SECRET): a copy of app.db does not
+   * reveal an ID token, and a browser can neither read nor change its pending sign-in. */
+  #seal(purpose: SealPurpose, value: string): string {
     const iv = randomBytes(12);
-    const cipher = createCipheriv("aes-256-gcm", this.#key(), iv);
+    const cipher = createCipheriv("aes-256-gcm", this.#key(purpose), iv);
     const sealed = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
 
     return [
@@ -104,13 +103,19 @@ export class SessionStore {
     ].join(".");
   }
 
-  #open(value: string | null): string | null {
+  #open(purpose: SealPurpose, value: string | null): string | null {
     const [version, iv, tag, sealed] = value?.split(".") ?? [];
 
     if (version !== "v1" || !iv || !tag || sealed === undefined) return null;
 
     try {
-      const decipher = createDecipheriv("aes-256-gcm", this.#key(), Buffer.from(iv, "base64url"));
+      const decipher = createDecipheriv(
+        "aes-256-gcm",
+        this.#key(purpose),
+        Buffer.from(iv, "base64url"),
+        { authTagLength: 16 },
+      );
+
       decipher.setAuthTag(Buffer.from(tag, "base64url"));
 
       return Buffer.concat([
@@ -136,7 +141,7 @@ export class SessionStore {
         this.#hash(id),
         user.sub,
         JSON.stringify(user),
-        this.#seal(idToken),
+        idToken === null ? null : this.#seal("id-token", idToken),
         now,
         now,
         expiresAt,
@@ -192,7 +197,7 @@ export class SessionStore {
 
     return {
       user: user.data,
-      idToken: this.#open(row.data.id_token),
+      idToken: this.#open("id-token", row.data.id_token),
       createdAt: row.data.created_at,
       expiresAt: row.data.expires_at,
       idleExpiresAt: lastSeen + this.#options.idleMs,
@@ -220,50 +225,55 @@ export class SessionStore {
     this.#db.prepare("DELETE FROM auth_sessions WHERE id_hash = ?").run(this.#hash(id));
   }
 
-  /** Remembers a pending sign-in under its `state`; it can be used once, within ten minutes. */
-  startFlow(state: string, flow: LoginFlow): void {
-    this.#db
-      .prepare(
-        "INSERT INTO auth_login_flows (state_hash, nonce, code_verifier, return_to, created_at) VALUES (?, ?, ?, ?, ?)",
-      )
-      .run(this.#hash(state), flow.nonce, flow.codeVerifier, flow.returnTo, this.#now());
-    this.#db
-      .prepare(
-        "DELETE FROM auth_login_flows WHERE state_hash NOT IN (SELECT state_hash FROM auth_login_flows ORDER BY created_at DESC LIMIT ?)",
-      )
-      .run(MAX_FLOWS);
-  }
+  /**
+   * Ends every session when the rules for who may enter changed since the last start, so that removing
+   * someone from the allowlist signs them out. Returns whether they had changed.
+   */
+  applyPolicy(policy: string): boolean {
+    return this.#db.transaction(() => {
+      const value = JSON.stringify(policy);
 
-  takeFlow(state: string): LoginFlow | null {
-    const hash = this.#hash(state);
+      const same = this.#db
+        .prepare("SELECT 1 FROM preferences WHERE key = ? AND value = ?")
+        .get(POLICY_PREFERENCE, value);
 
-    const row = FlowRowSchema.safeParse(
+      if (same) return false;
+
+      this.#db.prepare("DELETE FROM auth_sessions").run();
       this.#db
         .prepare(
-          "SELECT nonce, code_verifier, return_to, created_at FROM auth_login_flows WHERE state_hash = ?",
+          "INSERT INTO preferences (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
         )
-        .get(hash),
-    );
+        .run(POLICY_PREFERENCE, value);
 
-    this.#db.prepare("DELETE FROM auth_login_flows WHERE state_hash = ?").run(hash);
-
-    if (!row.success || this.#now() - row.data.created_at > FLOW_TTL_MS) return null;
-
-    return {
-      nonce: row.data.nonce,
-      codeVerifier: row.data.code_verifier,
-      returnTo: row.data.return_to,
-    };
+      return true;
+    })();
   }
 
-  /** Drops expired sessions and abandoned sign-ins. */
+  /** Seals a pending sign-in for the browser that started it: nothing is kept here, so a flood of
+   * /auth/login has nothing to fill. */
+  sealFlow(flow: LoginFlow): string {
+    return this.#seal("login-flow", JSON.stringify({ ...flow, createdAt: this.#now() }));
+  }
+
+  /** The pending sign-in in a cookie, or null when it was not sealed here or is over ten minutes old. */
+  openFlow(sealed: string): LoginFlow | null {
+    const json = this.#open("login-flow", sealed);
+
+    if (json === null) return null;
+
+    const flow = SealedFlowSchema.parse(JSON.parse(json));
+
+    return this.#now() - flow.createdAt > FLOW_TTL_MS ? null : flow;
+  }
+
+  /** Drops expired sessions. */
   purge(): void {
     const now = this.#now();
 
     this.#db
       .prepare("DELETE FROM auth_sessions WHERE expires_at <= ? OR last_seen_at <= ?")
       .run(now, now - this.#options.idleMs);
-    this.#db.prepare("DELETE FROM auth_login_flows WHERE created_at <= ?").run(now - FLOW_TTL_MS);
   }
 
   close(): void {

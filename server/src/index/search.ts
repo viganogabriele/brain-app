@@ -22,14 +22,20 @@ function textOf(item: ItemSummary, file: VaultFile): string {
     .trim();
 }
 
-/** The words a reader sees: no heading marks, emphasis, brackets or link targets. */
+/** Only the start of a very long text is searched for a match to show. */
+const WINDOW = 100_000;
+
+/**
+ * The words a reader sees: no heading marks, emphasis, brackets or link targets. Every pattern must stay
+ * linear: a bracket class leaves out the bracket it starts with, and line starts do not run across lines.
+ */
 function plainText(text: string): string {
   return text
-    .replace(/!?\[\[(?:[^\]|]*\|)?([^\]|]*)\]\]/g, (_, name: string) =>
+    .replace(/!?\[\[(?:[^[\]|]*\|)?([^[\]|]*)\]\]/g, (_, name: string) =>
       (name.split("/").at(-1) ?? name).replace(/\.md$/i, "").replace(/[-_]+/g, " "),
     )
-    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
-    .replace(/^\s*(?:#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
+    .replace(/!?\[([^[\]]*)\]\([^()]*(?:\([^()]*\)[^()]*)*\)/g, "$1")
+    .replace(/^[ \t]*(?:#{1,6}|>|[-*+]|\d+\.)(?:[ \t]+|$)/gm, "")
     .replace(/[*`]+|~~/g, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -37,10 +43,10 @@ function plainText(text: string): string {
 
 /** What a result shows under its title: the text of the page first, then its fields. */
 function snippetOf(item: ItemSummary, file: VaultFile): string {
-  const body = plainText(file.body);
+  const body = plainText(file.body.slice(0, WINDOW));
   const opening = body.startsWith(item.title) ? body.slice(item.title.length).trim() : body;
 
-  return [opening, plainText(Object.values(item.fields).map(fieldText).join(" "))]
+  return [opening, plainText(Object.values(item.fields).map(fieldText).join(" ").slice(0, WINDOW))]
     .filter(Boolean)
     .join(" ");
 }

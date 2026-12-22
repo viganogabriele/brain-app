@@ -24,20 +24,20 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function setup() {
+function setup(options: { trustProxy?: boolean } = {}) {
   const store = openTaskStore(":memory:");
   const hub = new EventHub();
   const app = new Hono();
   const events: ServerEvent[] = [];
   hub.subscribe((event) => events.push(event));
-  registerShareRoutes(app, store, hub);
+  registerShareRoutes(app, store, hub, options);
   registerTaskRoutes(app, store, hub);
 
-  const post = (path: string, body: string) =>
+  const post = (path: string, body: string, headers: Record<string, string> = {}) =>
     app.request(path, {
       method: "POST",
       body,
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headers },
     });
 
   return {
@@ -48,8 +48,8 @@ function setup() {
         await (await post(`/api/tasks/${id}/share`, JSON.stringify(input))).json(),
       ),
     unshare: (id: string) => post(`/api/tasks/${id}/unshare`, "{}"),
-    guest: (key: string, change?: GuestChange) =>
-      post("/share/task", JSON.stringify({ key, change })),
+    guest: (key: string, change?: GuestChange, address = "203.0.113.9") =>
+      post("/share/task", JSON.stringify({ key, change }), { "X-Forwarded-For": address }),
     tasks: async () => AppTaskSchema.array().parse(await (await app.request("/api/tasks")).json()),
   };
 }
@@ -126,6 +126,43 @@ it("refuses links that were stopped, expired, never existed or whose task is gon
   }
 });
 
+it("limits changes per link, so a guest cannot keep the owner from editing the task", async () => {
+  const { store, share, guest } = setup({ trustProxy: true });
+
+  try {
+    const task = store.create(input("Deliver"));
+    const { key } = await share(task.id);
+    const other = await share(store.create(input("Another")).id);
+
+    const change = (link: string, version: number) =>
+      guest(link, { status: "Open", note: String(version), version }, `203.0.113.${version}`);
+
+    for (let version = 1; version <= 10; version += 1)
+      expect((await change(key, version)).status).toBe(200);
+    expect((await change(key, 11)).status).toBe(429);
+
+    // Reading still works, and so do other links.
+    expect(GuestTaskSchema.parse(await (await guest(key)).json()).version).toBe(11);
+    expect((await change(other.key, 1)).status).toBe(200);
+  } finally {
+    store.close();
+  }
+});
+
+it("limits every shared-task request per address", async () => {
+  const { store, guest } = setup({ trustProxy: true });
+  const unknown = "0".repeat(64);
+
+  try {
+    for (let attempt = 0; attempt < 60; attempt += 1)
+      expect((await guest(unknown)).status).toBe(404);
+    expect((await guest(unknown)).status).toBe(429);
+    expect((await guest(unknown, undefined, "198.51.100.7")).status).toBe(404);
+  } finally {
+    store.close();
+  }
+});
+
 it("turns earlier shared tasks into tasks linked to their project, with their links working", async () => {
   const directory = await mkdtemp(join(tmpdir(), "brain-shares-"));
   const file = join(directory, "app.db");
@@ -133,7 +170,9 @@ it("turns earlier shared tasks into tasks linked to their project, with their li
   const db = new Database(file);
   const hash = "4bcd5f0f9b8d4b0b7a4b7ab2e1ac9f1c7d3e9a55c1b2c3d4e5f60718293a4b5c";
 
-  db.exec(`DROP TABLE task_shares; PRAGMA user_version = 5;
+  db.exec(`DROP TABLE task_shares; DROP TABLE private_paths;
+    ALTER TABLE app_tasks DROP COLUMN private; ALTER TABLE mcp_tokens DROP COLUMN read_only;
+    PRAGMA user_version = 5;
     CREATE TABLE assignments(id TEXT PRIMARY KEY, project TEXT NOT NULL, person TEXT NOT NULL,
       title TEXT NOT NULL, status TEXT DEFAULT 'Open', note TEXT DEFAULT '', version INTEGER DEFAULT 1,
       updated INTEGER NOT NULL, secret TEXT UNIQUE, expires INTEGER)`);

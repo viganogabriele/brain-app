@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -9,10 +9,10 @@ import { z } from "zod";
 import { Events, OAuth2Server, type MutableToken } from "oauth2-mock-server";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vite-plus/test";
 
-import { createOidcProvider } from "../../src/auth/oidc.ts";
+import { accessPolicy, createOidcProvider } from "../../src/auth/oidc.ts";
 import { safeReturnTo, type SecurityEvent } from "../../src/auth/routes.ts";
 import { SessionStore } from "../../src/auth/sessions.ts";
-import { loadConfig, type Config } from "../../src/config.ts";
+import { loadConfig, runsVaultFile, type Config, type OidcConfig } from "../../src/config.ts";
 import { EventHub } from "../../src/events/hub.ts";
 import { readLog } from "../../src/git/log.ts";
 import { GitQueue } from "../../src/git/queue.ts";
@@ -28,6 +28,7 @@ const SECRET = "a-session-secret-that-is-long-enough-for-tests";
 interface Harness {
   app: Hono;
   provider: OAuth2Server;
+  auth: OidcConfig;
   sessions: SessionStore;
   hub: EventHub;
   data: string;
@@ -36,7 +37,12 @@ interface Harness {
   close: () => Promise<void>;
 }
 
-async function harness(authRateLimit = 1000): Promise<Harness> {
+async function harness(
+  limits: { authRateLimit?: number; callbackRateLimit?: number } = {
+    authRateLimit: 1000,
+    callbackRateLimit: 1000,
+  },
+): Promise<Harness> {
   const provider = new OAuth2Server();
   await provider.issuer.keys.generate("RS256");
   await provider.start(0, "127.0.0.1");
@@ -94,7 +100,7 @@ async function harness(authRateLimit = 1000): Promise<Harness> {
       sessions,
       provider: createOidcProvider(auth, { allowHttp: true }),
       log: (event) => events.push(event),
-      authRateLimit,
+      ...limits,
     },
     register(routes) {
       registerAppRoutes(routes, {
@@ -111,6 +117,7 @@ async function harness(authRateLimit = 1000): Promise<Harness> {
   return {
     app,
     provider,
+    auth,
     sessions,
     hub,
     data,
@@ -125,6 +132,10 @@ async function harness(authRateLimit = 1000): Promise<Harness> {
       await rm(data, { recursive: true, force: true });
     },
   };
+}
+
+function from(address: string) {
+  return { incoming: { socket: { remoteAddress: address } } };
 }
 
 function cookieFrom(response: Response, name: string): string | null {
@@ -190,6 +201,10 @@ function withSession(session: string, init: RequestInit = {}): RequestInit {
 
   return { ...init, headers };
 }
+
+const arrive = (site: string, mode: string, dest: string) => ({
+  headers: { "Sec-Fetch-Site": site, "Sec-Fetch-Mode": mode, "Sec-Fetch-Dest": dest },
+});
 
 describe("OIDC sign-in", () => {
   let h: Harness;
@@ -462,7 +477,7 @@ describe("OIDC sign-in", () => {
     expect(next?.done).toBe(true);
   });
 
-  it("keeps ID tokens encrypted in app.db and bounds pending sign-ins", async () => {
+  it("keeps ID tokens encrypted in app.db", async () => {
     await signIn(h);
     const db = new Database(join(h.data, "app.db"), { readonly: true });
 
@@ -482,21 +497,125 @@ describe("OIDC sign-in", () => {
     } finally {
       db.close();
     }
+  });
 
-    for (let attempt = 0; attempt < 2100; attempt += 1)
-      h.sessions.startFlow(`state-${attempt}`, { nonce: "n", codeVerifier: "v", returnTo: "/" });
+  it("keeps a pending sign-in only in the browser's cookie, sealed, for ten minutes", async () => {
+    const start = async () => {
+      const login = await h.app.request(`${PUBLIC}/auth/login?returnTo=/c/books`);
+      const authorize = new URL(login.headers.get("Location") ?? "");
+      const consent = await fetch(authorize, { redirect: "manual" });
+      const callback = new URL(consent.headers.get("Location") ?? "");
 
-    const count = new Database(join(h.data, "app.db"), { readonly: true });
+      return {
+        cookie: cookieFrom(login, "__Host-brain-login") ?? "",
+        state: authorize.searchParams.get("state") ?? "",
+        answer: `${PUBLIC}${callback.pathname}${callback.search}`,
+      };
+    };
+
+    const finish = (answer: string, cookie: string) =>
+      h.app.request(answer, { headers: { Cookie: `__Host-brain-login=${cookie}` } });
+
+    const db = new Database(join(h.data, "app.db"), { readonly: true });
 
     try {
-      const rows = z
-        .object({ count: z.number() })
-        .parse(count.prepare("SELECT count(*) AS count FROM auth_login_flows").get());
-
-      expect(rows.count).toBeLessThanOrEqual(2000);
+      expect(
+        db.prepare("SELECT name FROM sqlite_master WHERE name = 'auth_login_flows'").get(),
+      ).toBeUndefined();
     } finally {
-      count.close();
+      db.close();
     }
+
+    const first = await start();
+    expect(first.cookie).toMatch(/^v1\./);
+    expect(first.cookie).not.toContain(first.state);
+    // The state in the clear, which used to be the cookie, proves nothing any more.
+    expect((await finish(first.answer, first.state)).status).toBe(400);
+
+    const damaged = first.cookie.replace(/.$/, (last) => (last === "A" ? "Q" : "A"));
+    expect((await finish(first.answer, damaged)).status).toBe(400);
+
+    // Another browser's sign-in does not complete with this one's cookie.
+    expect((await finish((await start()).answer, first.cookie)).status).toBe(400);
+    expect(h.events.at(-1)).toMatchObject({ event: "login-failed", reason: "state mismatch" });
+
+    const done = await finish(first.answer, first.cookie);
+    expect(done.headers.get("Location")).toBe("/c/books");
+    expect(done.headers.getSetCookie().join()).toMatch(/__Host-brain-login=;[^,]*Max-Age=0/);
+
+    const late = await start();
+    h.clock.now += 11 * 60_000;
+
+    try {
+      expect((await finish(late.answer, late.cookie)).status).toBe(400);
+    } finally {
+      h.clock.now = Date.now();
+    }
+  });
+
+  it("keeps the sign-in cookie small enough for browsers whatever the page to return to", async () => {
+    const login = await h.app.request(`${PUBLIC}/auth/login?returnTo=/${"a".repeat(8000)}`);
+
+    expect(login.headers.getSetCookie().join().length).toBeLessThan(4096);
+  });
+
+  it("does not show the owner's name before sign-in", async () => {
+    const page = await (await h.app.request(`${PUBLIC}/auth/logged-out`)).text();
+
+    expect(page).toContain("<title>Signed out · Brain</title>");
+    expect(page).not.toContain("Ada");
+  });
+
+  it("clears the cached app from a browser that signed out, never from one still signed in", async () => {
+    const { session } = await signIn(h);
+
+    const own = arrive("same-origin", "navigate", "document");
+
+    const signedIn = await h.app.request(
+      `${PUBLIC}/auth/logged-out`,
+      withSession(session ?? "", own),
+    );
+
+    expect(signedIn.headers.get("Clear-Site-Data")).toBeNull();
+
+    const logout = await h.app.request(
+      `${PUBLIC}/auth/logout`,
+      withSession(session ?? "", { method: "POST", headers: { Origin: PUBLIC } }),
+    );
+
+    expect(logout.headers.get("Clear-Site-Data")).toBe('"cache", "storage"');
+
+    const page = await h.app.request(`${PUBLIC}/auth/logged-out`, own);
+    expect(page.headers.get("Clear-Site-Data")).toBe('"cache", "storage"');
+
+    // An image or a link on another site: the browser is signed in, but its cookie did not come along.
+    for (const request of [
+      arrive("cross-site", "no-cors", "image"),
+      arrive("cross-site", "navigate", "document"),
+      arrive("same-origin", "navigate", "iframe"),
+      arrive("same-origin", "no-cors", "image"),
+      {},
+    ]) {
+      const foreign = await h.app.request(`${PUBLIC}/auth/logged-out`, request);
+      expect(foreign.status).toBe(200);
+      expect(foreign.headers.get("Clear-Site-Data")).toBeNull();
+    }
+  });
+
+  it("ends every session when the allowlist changes, and only then", async () => {
+    h.sessions.applyPolicy(accessPolicy({ ...h.auth, allowedSubjects: ["johndoe", "ada"] }));
+    const { session } = await signIn(h);
+    const id = session ?? "";
+
+    expect(
+      h.sessions.applyPolicy(accessPolicy({ ...h.auth, allowedSubjects: ["ada", "johndoe"] })),
+    ).toBe(false);
+    expect(h.sessions.isLive(id)).toBe(true);
+
+    expect(h.sessions.applyPolicy(accessPolicy({ ...h.auth, allowedSubjects: ["ada"] }))).toBe(
+      true,
+    );
+    expect(h.sessions.isLive(id)).toBe(false);
   });
 
   it("ignores a forged Tailscale-User-Login header", async () => {
@@ -607,20 +726,54 @@ describe("OIDC sign-in", () => {
     expect((await h.app.request(`${PUBLIC}/api/health`, {}, remote)).status).toBe(401);
   });
 
-  it("rate-limits /auth/* per address and logs it", async () => {
-    const strict = await harness(5);
-    const statuses: number[] = [];
+  it("rate-limits /auth/* per address and logs it once per minute", async () => {
+    const strict = await harness({ authRateLimit: 5, callbackRateLimit: 3 });
+
+    const statuses = async (attempts: number, path: (attempt: number) => string) => {
+      const answers: number[] = [];
+
+      for (let attempt = 0; attempt < attempts; attempt += 1)
+        answers.push((await strict.app.request(`${PUBLIC}${path(attempt)}`)).status);
+
+      return answers;
+    };
+
+    const limited = () => strict.events.filter((event) => event.event === "rate-limited").length;
 
     try {
-      for (let attempt = 0; attempt < 8; attempt += 1)
-        statuses.push((await strict.app.request(`${PUBLIC}/auth/logged-out`)).status);
+      expect(await statuses(8, () => "/auth/logged-out")).toEqual([
+        ...Array.from({ length: 5 }, () => 200),
+        ...Array.from({ length: 3 }, () => 429),
+      ]);
+      expect(limited()).toBe(1);
+
+      // Paths that do not exist share one limit, so inventing them is no way around it.
+      expect(await statuses(8, (attempt) => `/auth/x${attempt}`)).toEqual([
+        ...Array.from({ length: 5 }, () => 404),
+        ...Array.from({ length: 3 }, () => 429),
+      ]);
+      expect(limited()).toBe(2);
+
+      expect(await statuses(5, () => "/auth/callback")).toEqual([400, 400, 400, 429, 429]);
+      expect(limited()).toBe(3);
     } finally {
       await strict.close();
     }
+  });
 
-    expect(statuses.slice(0, 5).every((status) => status === 200)).toBe(true);
-    expect(statuses.slice(5).every((status) => status === 429)).toBe(true);
-    expect(strict.events.at(-1)).toMatchObject({ event: "rate-limited" });
+  it("does not let other addresses use up the owner's sign-in", async () => {
+    const strict = await harness({});
+
+    try {
+      for (let attempt = 0; attempt < 200; attempt += 1)
+        await strict.app.request(`${PUBLIC}/auth/login`, {}, from(`203.0.113.${attempt}`));
+
+      expect(
+        (await strict.app.request(`${PUBLIC}/auth/login`, {}, from("198.51.100.7"))).status,
+      ).toBe(302);
+    } finally {
+      await strict.close();
+    }
   });
 });
 
@@ -659,9 +812,145 @@ describe("configuration", () => {
     ).toThrow("cannot be used with TRUST_PROXY=true");
   });
 
-  it("keeps the Tailscale mode as it was", () => {
-    const config = loadConfig({ ...base, ALLOWED_USER: "ada@example.test" });
+  it("needs the public address in Tailscale mode, to check the Host against it", () => {
+    expect(() => loadConfig({ ...base, ALLOWED_USER: "ada@example.test" })).toThrow(
+      "PUBLIC_URL is required with AUTH_MODE=tailscale",
+    );
+
+    const config = loadConfig({
+      ...base,
+      ALLOWED_USER: "ada@example.test",
+      PUBLIC_URL: "https://brain.tail1234.ts.net",
+    });
 
     expect(config.auth).toEqual({ mode: "tailscale", allowedUser: "ada@example.test" });
+    expect(config.publicUrl?.host).toBe("brain.tail1234.ts.net");
+  });
+
+  it("refuses to run without sign-in when the settings describe a published server", () => {
+    const local = { VAULT_PATH: "/tmp" };
+
+    for (const published of [
+      { PUBLIC_URL: "https://brain.test" },
+      { TRUST_PROXY: "true" },
+      { OIDC_CLIENT_SECRET: "client-secret" },
+      { OIDC_ISSUER_URL: "https://id.test", AUTH_MODE: "none" },
+    ])
+      expect(() => loadConfig({ ...local, ...published })).toThrow("set AUTH_MODE=oidc");
+
+    for (const url of ["https://localhost:3000", "https://127.0.0.1", "https://[::1]:3000"])
+      expect(loadConfig({ ...local, PUBLIC_URL: url }).auth.mode).toBe("none");
+    expect(loadConfig({ ...local, OIDC_CLIENT_ID: "", TRUST_PROXY: "false" }).auth.mode).toBe(
+      "none",
+    );
+  });
+
+  it("refuses data directories inside the vault, which is committed and pushed", async () => {
+    const root = await mkdtemp(join(tmpdir(), "brain-config-"));
+    const vault = join(root, "vault");
+    await mkdir(vault);
+    await symlink(vault, join(root, "link"));
+
+    try {
+      for (const data of [vault, join(vault, "data"), join(root, "link", "new", "data")])
+        expect(() => loadConfig({ VAULT_PATH: vault, DATA_PATH: data })).toThrow(
+          "DATA_PATH must be outside VAULT_PATH",
+        );
+      expect(() =>
+        loadConfig({
+          VAULT_PATH: vault,
+          DATA_PATH: root,
+          UPDATER_STATUS_DIR: join(vault, "status"),
+          UPDATER_REQUEST_DIR: join(root, "requests"),
+        }),
+      ).toThrow("UPDATER_STATUS_DIR must be outside VAULT_PATH");
+
+      // The vault inside the data directory (the demo) and a sibling with the same prefix are fine.
+      for (const data of [root, `${vault}-data`])
+        expect(loadConfig({ VAULT_PATH: vault, DATA_PATH: data }).dataPath).toBe(data);
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses credentials in a repository URL without repeating them", () => {
+    for (const name of ["VAULT_REPO", "GIT_REMOTE"])
+      for (const url of [
+        "https://someone:hunter2@github.com/you/vault.git",
+        "HTTPS://hunter2@github.com/you/vault.git",
+        "http://hunter2@git.example.test/vault.git",
+      ]) {
+        let message = "";
+
+        try {
+          loadConfig({ VAULT_PATH: "/tmp", [name]: url });
+        } catch (error) {
+          message = error instanceof Error ? error.message : "";
+        }
+
+        expect(message).toContain(`${name} must not contain`);
+        expect(message).not.toContain("hunter2");
+      }
+
+    for (const url of [
+      "git@github.com:you/vault.git",
+      "ssh://git@github.com/you/vault.git",
+      "https://github.com/you/vault@home.git",
+    ])
+      expect(loadConfig({ VAULT_PATH: "/tmp", VAULT_REPO: url }).vaultRepo).toBe(url);
+  });
+
+  it("refuses a repository address that git may not use, without repeating it", () => {
+    for (const name of ["VAULT_REPO", "GIT_REMOTE"])
+      for (const url of [
+        "http://git.example.test/vault.git",
+        "git://git.example.test/vault.git",
+        "HTTPS://git.example.test/vault.git",
+        "ext::sh -c true git.example.test",
+      ]) {
+        let message = "";
+
+        try {
+          loadConfig({ VAULT_PATH: "/tmp", [name]: url });
+        } catch (error) {
+          message = error instanceof Error ? error.message : "";
+        }
+
+        expect(message, url).toContain(`${name} must start with ssh://, https:// or file://`);
+        expect(message).not.toContain("example.test");
+      }
+
+    for (const url of [
+      "git.example.test:you/vault.git",
+      "file:///srv/vault.git",
+      "/srv/vault.git",
+      "origin",
+    ])
+      expect(loadConfig({ VAULT_PATH: "/tmp", GIT_REMOTE: url }).gitRemote).toBe(url);
+  });
+
+  it("recognises a check command that runs a file from the vault", async () => {
+    const vault = await copyExampleVault();
+    await writeFile(join(vault.root, "check.py"), "");
+
+    try {
+      for (const command of [
+        "python3 tools/check.py",
+        "python3 check.py",
+        `node --import=${vault.root}/hook.mjs /srv/check.mjs`,
+        "cd /srv && sh -c './check.sh'",
+      ])
+        expect(runsVaultFile(command, vault.root), command).toBe(true);
+
+      for (const command of [
+        "/usr/bin/python3 /srv/check.py",
+        "brain-check --strict .",
+        "python3 ../check.py",
+        `/srv/check ${vault.root}`,
+      ])
+        expect(runsVaultFile(command, vault.root), command).toBe(false);
+    } finally {
+      await vault.cleanup();
+    }
   });
 });
