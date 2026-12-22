@@ -183,12 +183,15 @@ export function useTimerWrite() {
     },
   });
 
-  return (step: TimerStep, options: { quiet?: boolean; onSaved?: () => void } = {}) => {
+  return (
+    step: TimerStep,
+    options: { quiet?: boolean; onSaved?: () => void; onFailed?: () => void } = {},
+  ) => {
     const version = client.getQueryData<StudyState>(KEY)?.clock.version ?? 0;
 
     mutation.mutate(
       { ...step, baseVersion: version, quiet: options.quiet },
-      { onSuccess: options.onSaved },
+      { onSuccess: options.onSaved, onError: options.onFailed },
     );
   };
 }

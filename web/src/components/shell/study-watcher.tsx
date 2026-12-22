@@ -7,6 +7,9 @@ import { useNow, useStudy, useTimerWrite } from "../../lib/study.ts";
 import { finishPhase, minutesByDay, timerText } from "../../lib/study-stats.ts";
 import { chime } from "../../lib/chime.ts";
 
+/** How long to wait before recording a finished phase again, when the server could not be reached. */
+const RETRY_MS = 15_000;
+
 /**
  * Looks after the timer on every page: a pomodoro that runs out is recorded and followed by its break,
  * the tab title counts along, and reaching the day's goal is celebrated once.
@@ -37,6 +40,12 @@ export function StudyWatcher() {
 
     write(step, {
       quiet: true,
+      // A laptop waking up often has no network yet: the round must not be lost.
+      onFailed: () => {
+        setTimeout(() => {
+          if (announced.current === key) announced.current = null;
+        }, RETRY_MS);
+      },
       onSaved: () => {
         chime();
         toast.success(focus ? "Focus done — take a break" : "Break over — ready when you are");
