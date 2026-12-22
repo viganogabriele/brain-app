@@ -108,13 +108,13 @@ function setup(path: string, home = HOME, routes: Record<string, () => Response>
   return { writes, router };
 }
 
-/** Opens "Rename, icon and description" from the page's menu. */
+/** Opens "Name, icon and collections" from the page's menu. */
 async function openDetails() {
   fireEvent.pointerDown(screen.getByRole("button", { name: "Dashboard actions" }), {
     button: 0,
     ctrlKey: false,
   });
-  fireEvent.click(await screen.findByRole("menuitem", { name: /Rename/ }));
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Name, icon/ }));
 
   return within(await screen.findByRole("dialog"));
 }

@@ -72,10 +72,10 @@ describe("application shell", () => {
     expect(links.map((link) => link.textContent)).toEqual([
       "Home",
       "Tasks",
-      "Graph",
       "Books, 4",
       "Recipes, 3",
       "Notes, 6",
+      "Graph",
     ]);
     expect(links[0]?.getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("link", { name: /^Settings/ }).getAttribute("href")).toBe("/customize");
@@ -253,11 +253,12 @@ describe("application shell", () => {
   it("shows loading, then an error with a working retry", async () => {
     let finish: ((response: Response) => void) | undefined;
 
-    const fetcher = vi.fn<typeof fetch>(
-      () =>
-        new Promise<Response>((resolve) => {
-          finish = resolve;
-        }),
+    const fetcher = vi.fn<typeof fetch>((input) =>
+      input === "/api/meta"
+        ? new Promise<Response>((resolve) => {
+            finish = resolve;
+          })
+        : Promise.resolve(new Response(null, { status: 404 })),
     );
 
     setup("/", fetcher);

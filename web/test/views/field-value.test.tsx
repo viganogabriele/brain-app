@@ -33,7 +33,7 @@ it("renders every field type, exact dates, resolved titles, lists and raw YAML",
   expect(await screen.findByText("Plain text")).toBeTruthy();
   expect(screen.getByText("42")).toBeTruthy();
   expect(screen.getByText("2 days ago").getAttribute("datetime")).toBe("2026-10-18");
-  expect(screen.getByText("Second").getAttribute("data-slot")).toBe("badge");
+  expect(screen.getByText("Second").closest("[data-enum-value]")).toBeTruthy();
   expect(screen.getByRole("checkbox").hasAttribute("disabled")).toBe(true);
   expect(screen.getByRole("checkbox").getAttribute("aria-checked")).toBe("true");
   expect(screen.getByRole("link", { name: "Target title" }).getAttribute("href")).toBe(

@@ -255,8 +255,12 @@ export function createApp(deps: AppDeps): Hono {
       vaultName: basename(config.vaultPath),
       today: todayIn(config.timezone, deps.now?.() ?? new Date()),
       timezone: config.timezone,
-      collections: index.collections(v),
+      collections: index.collections(v).map((collection) => ({
+        ...collection,
+        hiddenCount: index.hiddenCount(v, collection.name),
+      })),
       notesCount: index.notesCount(v),
+      hiddenCount: index.hiddenCount(v),
       problemCount: index.problems(v).length,
       sync: visibleSyncStatus(
         deps.sync.get(),

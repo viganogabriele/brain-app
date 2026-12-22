@@ -1,13 +1,4 @@
-import {
-  parseWikilinks,
-  type Collection,
-  type FieldValue,
-  type GraphNode,
-  type ItemSummary,
-  type Meta,
-  type YamlRecord,
-  type YamlValue,
-} from "@brain/shared";
+import { type Collection, type ItemSummary, type Meta } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
 import { CloudOff, RotateCw } from "lucide-react";
 import { useId, type ReactNode } from "react";
@@ -16,9 +7,9 @@ import { collectionDotClass } from "../../../lib/collections.ts";
 import { useLinkTargets } from "../../../lib/queries.ts";
 import { styleVars } from "../../../lib/style-vars.ts";
 import { cn } from "../../../lib/utils.ts";
-import { findTarget } from "../../edit/values.ts";
-import { fieldText } from "../../fields/field-value-view.tsx";
-import { textOf } from "./types.ts";
+import { gistOf } from "../../collection/item-gist.ts";
+import { EnumValue } from "../../fields/enum-value.tsx";
+import { HiddenItems } from "../../shell/private-switch.tsx";
 
 const numberFormat = new Intl.NumberFormat("en-GB");
 
@@ -133,16 +124,23 @@ export function WidgetEmpty({
   icon,
   children,
   action,
+  hidden,
 }: {
   icon?: ReactNode;
   children: ReactNode;
   action?: ReactNode;
+  /** Private items this widget would show: why it may look emptier than the vault is. */
+  hidden?: number;
 }) {
   return (
-    <div className="flex h-full min-h-24 flex-col items-center justify-center gap-2.5 text-center text-sm text-muted-foreground">
+    <div
+      data-widget-empty
+      className="flex h-full min-h-24 flex-col items-center justify-center gap-2.5 text-center text-sm text-muted-foreground"
+    >
       {icon && <span className="widget-empty-icon">{icon}</span>}
       <p className="max-w-64 text-balance">{children}</p>
       {action}
+      <HiddenItems count={hidden} />
     </div>
   );
 }
@@ -220,47 +218,33 @@ export function queryState(
   return null;
 }
 
-type Targets = Pick<GraphNode, "id" | "slug" | "title">[];
-
-/** Text with each `[[link]]` read as its alias, or the title of the note it points to. */
-function readableLinks(text: string, targets: Targets): string {
-  let out = "";
-  let end = 0;
-
-  for (const link of parseWikilinks(text)) {
-    out += text.slice(end, link.index);
-    out += link.alias ?? findTarget(link.target, targets)?.title ?? link.target;
-    end = link.index + link.raw.length;
-  }
-
-  return out + text.slice(end);
-}
-
-export function summaryText(
-  item: ItemSummary,
-  collection: Collection | undefined,
-  targets: Targets = [],
-): string {
-  return (collection?.summary ?? [])
-    .map((field) => readableLinks(fieldText(item.fields[field]), targets))
-    .filter(Boolean)
-    .join(" · ");
-}
-
+/** One item on one line: what it is, a few words about it, and its state or a figure at the end. */
 export function ItemLink({
   item,
   meta,
   trailing,
+  hideStates = [],
+  omitField,
   className,
 }: {
   item: ItemSummary;
   meta: Meta;
+  /** Shown at the end of the line in place of the item's state. */
   trailing?: ReactNode;
+  /** States the list is already filtered by: repeating them on every line says nothing. */
+  hideStates?: string[];
+  /** A field `trailing` already shows. */
+  omitField?: string;
   className?: string;
 }) {
   const targets = useLinkTargets();
   const collection = meta.collections.find((entry) => entry.name === item.collection);
-  const summary = summaryText(item, collection, targets.data);
+
+  const gist =
+    collection && gistOf(item, collection, meta.today, { omitField, targets: targets.data });
+
+  const about = gist ? [...gist.about, ...(gist.date ? [gist.date] : [])].join(" · ") : "";
+  const state = gist?.states.find((entry) => !hideStates.includes(entry.field.name));
 
   return (
     <Link
@@ -274,9 +258,11 @@ export function ItemLink({
       <CollectionDot collection={collection} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="truncate text-sm text-foreground">{item.title}</span>
-        {summary && <span className="truncate text-xs text-muted-foreground">{summary}</span>}
+        {(about || item.excerpt) && (
+          <span className="truncate text-xs text-muted-foreground">{about || item.excerpt}</span>
+        )}
       </span>
-      {trailing}
+      {trailing ?? (state && <EnumValue {...state} />)}
     </Link>
   );
 }
@@ -297,67 +283,4 @@ export function seeded(seed: string) {
 
     return (h >>> 0) / 4294967296;
   };
-}
-
-function isBlank(value: FieldValue | undefined): boolean {
-  return (
-    value === null ||
-    value === undefined ||
-    value === "" ||
-    (Array.isArray(value) && value.length === 0)
-  );
-}
-
-function matchesOne(value: FieldValue | undefined, expected: YamlValue): boolean {
-  // An empty value means "not set": an empty list counts as not set too.
-  if (expected === null || expected === "") return isBlank(value);
-
-  const wanted = Array.isArray(expected)
-    ? expected.map((entry) => textOf(entry))
-    : [textOf(expected)];
-
-  if (Array.isArray(value)) return value.some((entry) => wanted.includes(fieldText(entry)));
-
-  if (expected === true || expected === false) return value === expected;
-
-  return !isBlank(value) && wanted.includes(fieldText(value));
-}
-
-/** Whether an item's fields hold every `field: value` of a widget's `where:`. */
-export function matchesWhere(item: ItemSummary, where: YamlRecord): boolean {
-  return Object.entries(where).every(([key, expected]) => matchesOne(item.fields[key], expected));
-}
-
-function isNumber(value: FieldValue | undefined): value is number {
-  return typeof value === "number";
-}
-
-function compareValues(left: FieldValue | undefined, right: FieldValue | undefined): number {
-  if (isBlank(left) && isBlank(right)) return 0;
-
-  if (isBlank(left)) return 1;
-
-  if (isBlank(right)) return -1;
-
-  if (isNumber(left) && isNumber(right)) return left - right;
-
-  return fieldText(left).localeCompare(fieldText(right));
-}
-
-/** Sorts by a field name, `-field` for descending, or `title`. Blank values go last. */
-export function sortItems(items: ItemSummary[], sort: string | null): ItemSummary[] {
-  if (!sort) return items;
-  const descending = sort.startsWith("-");
-  const key = descending ? sort.slice(1) : sort;
-
-  return items.toSorted((a, b) => {
-    const order =
-      key === "title"
-        ? a.title.localeCompare(b.title)
-        : compareValues(a.fields[key], b.fields[key]);
-
-    const blank = isBlank(a.fields[key]) !== isBlank(b.fields[key]);
-
-    return descending && !blank ? -order : order;
-  });
 }

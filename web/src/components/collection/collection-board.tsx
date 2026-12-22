@@ -8,12 +8,11 @@ import {
   type DropAnimation,
 } from "@dnd-kit/core";
 import type { Collection, GraphNode, ItemSummary, WritableValue } from "@brain/shared";
-import { Check, ChevronDown, GripVertical, Lock } from "lucide-react";
+import { ArrowLeftRight, Check, ChevronDown, GripVertical, Lock } from "lucide-react";
 import { useState } from "react";
 
 import { boardSteps, detectCollision, useFieldMove, useDragSensors } from "../edit/dnd.ts";
 import { fieldText } from "../fields/field-value-view.tsx";
-import { Badge } from "../ui/badge.tsx";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -22,10 +21,13 @@ import {
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu.tsx";
 import { ItemCard } from "./item-card.tsx";
+import { valueLabel, valueTone } from "./presentation.ts";
 
 interface Column {
   id: string;
   label: string;
+  /** Its colour, the same the value has on badges; undefined for the catch-all columns. */
+  tone: number | undefined;
   values: string[];
   /** What dropping on the column writes; undefined for the catch-all column. */
   drop: WritableValue | undefined;
@@ -64,31 +66,32 @@ function BoardColumn({
       ref={setNodeRef}
       aria-label={column.label}
       data-board-lane
+      data-value-tone={column.tone}
       data-collapsed={collapsed}
       data-over={isOver && origin !== column.id}
       data-dragging={active ? (column.drop === undefined ? "closed" : "open") : undefined}
-      className="min-w-60 flex-1 space-y-3 rounded-3xl p-3"
+      className="min-w-64 flex-1 space-y-2 rounded-3xl p-2.5"
     >
-      <h2 className="flex items-center justify-between gap-3 px-1 pb-3 font-medium">
+      <h2 className="flex items-center justify-between gap-3 px-1.5 text-sm font-medium">
         <span className="flex min-w-0 items-center gap-2 truncate">
           <span data-board-lane-dot className="size-2 shrink-0 rounded-full" aria-hidden="true" />
-          {column.label}
+          <span className="truncate">{column.label}</span>
+          <span data-lane-count>{count}</span>
         </span>
         <button
           type="button"
-          className="relative inline-flex min-h-11 items-center gap-1"
+          className="relative inline-flex size-11 items-center justify-center rounded-full text-muted-foreground md:size-8"
           aria-expanded={!collapsed}
           onClick={() => setCollapsed(!collapsed)}
         >
           <span className="sr-only">
             {collapsed ? "Expand" : "Collapse"} {column.label}
-          </span>{" "}
-          <Badge variant="outline">{count}</Badge>
+          </span>
           <ChevronDown className={collapsed ? "size-4 -rotate-90" : "size-4"} aria-hidden="true" />
         </button>
       </h2>
       {!collapsed && (
-        <div className="space-y-3 overflow-y-auto" data-lane-cards>
+        <div className="space-y-2 overflow-y-auto" data-lane-cards>
           {children}
         </div>
       )}
@@ -118,11 +121,10 @@ function MoveMenu({
         <button
           type="button"
           data-board-move
+          data-tip="Move to…"
           aria-label={`Move ${item.title}: now in ${current?.label ?? "no column"}`}
         >
-          <span data-board-lane-dot className="size-1.5 shrink-0 rounded-full" aria-hidden="true" />
-          <span className="min-w-0 truncate">{current?.label ?? "(empty)"}</span>
-          <ChevronDown aria-hidden="true" className="size-3.5 shrink-0" />
+          <ArrowLeftRight aria-hidden="true" className="size-4" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start">
@@ -188,23 +190,23 @@ function BoardCard({
         today={today}
         targets={targets}
         omitField={field}
-        footerAction={item.readonly ? undefined : menu}
-        handle={
+        actions={
           item.readonly ? (
-            <span className="inline-flex min-h-11 min-w-11 items-center justify-center md:min-h-8 md:min-w-8">
-              <Lock className="size-4 text-muted-foreground" aria-label="Read-only" />
-            </span>
+            <Lock className="size-4 text-muted-foreground" aria-label="Read-only" />
           ) : (
-            <button
-              type="button"
-              ref={setActivatorNodeRef}
-              {...attributes}
-              onKeyDown={(event) => onKeyDown?.(event)}
-              aria-label={`Move ${item.title}`}
-              data-board-grip
-            >
-              <GripVertical aria-hidden="true" className="size-4" />
-            </button>
+            <>
+              <button
+                type="button"
+                ref={setActivatorNodeRef}
+                {...attributes}
+                onKeyDown={(event) => onKeyDown?.(event)}
+                aria-label={`Move ${item.title}`}
+                data-board-grip
+              >
+                <GripVertical aria-hidden="true" className="size-4" />
+              </button>
+              {menu}
+            </>
           )
         }
       />
@@ -250,7 +252,8 @@ export function CollectionBoard({
 
   const columns: Column[] = (declared ?? present).map((value) => ({
     id: `column:${value}`,
-    label: value,
+    label: valueLabel(value),
+    tone: valueTone(definition, value),
     values: [value],
     drop: value,
   }));
@@ -258,10 +261,16 @@ export function CollectionBoard({
   const outside = declared ? present.filter((value) => !declared.includes(value)) : [];
 
   if (outside.length)
-    columns.push({ id: "column-other", label: "Other", values: outside, drop: undefined });
+    columns.push({
+      id: "column-other",
+      label: "Other",
+      tone: undefined,
+      values: outside,
+      drop: undefined,
+    });
 
   if (items.some((item) => !fieldText(item.fields[field])))
-    columns.push({ id: "column-empty", label: "(empty)", values: [""], drop: null });
+    columns.push({ id: "column-empty", label: "None", tone: undefined, values: [""], drop: null });
 
   function storedColumnOf(item: ItemSummary) {
     return columns.find((column) => column.values.includes(fieldText(item.fields[field])));
@@ -289,7 +298,7 @@ export function CollectionBoard({
 
     setPlaced((current) => new Map(current).set(item.path, { column: target.id, hash: item.hash }));
 
-    void move(item, field, from?.label ?? "(empty)", target.label, target.drop).then((saved) => {
+    void move(item, field, from?.label ?? "None", target.label, target.drop).then((saved) => {
       if (saved) return;
 
       setPlaced((current) => {
@@ -375,11 +384,6 @@ export function CollectionBoard({
               today={today}
               targets={targets}
               omitField={field}
-              handle={
-                <span data-board-grip aria-hidden="true">
-                  <GripVertical className="size-4" />
-                </span>
-              }
             />
           </div>
         )}

@@ -235,17 +235,18 @@ describe("item page", () => {
         "Published",
         "Related",
         "Tags",
-        "Empty",
         "Extra",
         "Nested",
       ]),
     );
+    fireEvent.click(within(properties).getByRole("button", { name: "Add details: 1 empty field" }));
+    expect([...properties.querySelectorAll("dt")].at(-1)?.textContent).toBe("Empty");
     expect(
       within(properties).getByRole("switch", { name: "read" }).getAttribute("aria-checked"),
     ).toBe("true");
     expect(within(properties).getByText("4").classList.contains("font-mono")).toBe(true);
     expect(within(properties).getByText("1 day ago").getAttribute("datetime")).toBe("2026-10-19");
-    expect(within(properties).getByText("draft").getAttribute("data-slot")).toBe("badge");
+    expect(within(properties).getByText("Draft").getAttribute("data-slot")).toBe("badge");
     expect(within(properties).getByText("calm")).toBeTruthy();
     expect(within(properties).getByText("short")).toBeTruthy();
     expect(within(properties).getByText("—")).toBeTruthy();
@@ -278,7 +279,7 @@ describe("item page", () => {
           .map((node) => node.textContent),
       ).toEqual(["Books1", "Recipes1", "Notes1"]),
     );
-    expect(within(linked).getByText("ready")).toBeTruthy();
+    expect(within(linked).getByText("Ready")).toBeTruthy();
     const history = screen.getByRole("region", { name: "History" });
     expect(
       within(history)

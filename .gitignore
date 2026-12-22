@@ -15,3 +15,7 @@ playwright-report/
 /.claude/worktrees/
 /audit-shots/
 .vitest/
+# Screenshots of a real vault must never be committed (see AGENTS.md)
+/shots/
+/screenshots/
+/recordings/

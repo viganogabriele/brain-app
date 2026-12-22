@@ -1,5 +1,6 @@
 import {
   YamlRecordSchema,
+  type Filter,
   type Meta,
   type WidgetBlock,
   type WidgetSize,
@@ -9,6 +10,8 @@ import {
 import type { LucideIcon } from "lucide-react";
 import { useRef, type ComponentType } from "react";
 import { z } from "zod";
+
+import type { CollectionSearch } from "../../collection/model.ts";
 
 interface FieldBase {
   key: string;
@@ -71,7 +74,7 @@ export interface WidgetDefinition {
 /** Pages a widget's title row can open. */
 export type WidgetLink =
   | { to: "/documents" | "/tasks" | "/today" | "/graph" | "/issues" | "/problems" }
-  | { to: "/c/$name"; name: string }
+  | { to: "/c/$name"; name: string; search?: CollectionSearch }
   | { to: "/items/$"; slug: string };
 
 /**
@@ -140,4 +143,24 @@ export function textOf(value: YamlValue | undefined): string {
   if (text.success) return text.data;
 
   return z.boolean().safeParse(value).success ? String(value === true) : JSON.stringify(value);
+}
+
+/** A widget's `where:` as the conditions of a collection page: both show the same items. */
+export function conditionsFor(where: YamlRecord): Filter[] {
+  return Object.entries(where).map(([field, value]): Filter => {
+    if (value === null || value === "") return { field, op: "empty", values: [] };
+    const values = Array.isArray(value) ? value.map(textOf) : [textOf(value)];
+
+    return { field, op: values.length > 1 ? "any" : "is", values };
+  });
+}
+
+/** The search that opens a widget's own list on the collection page. */
+export function searchFor(options: YamlRecord): CollectionSearch {
+  const conditions = conditionsFor(record(options.where));
+
+  return {
+    conditions: conditions.length ? conditions : undefined,
+    sort: str(options.sort) || undefined,
+  };
 }

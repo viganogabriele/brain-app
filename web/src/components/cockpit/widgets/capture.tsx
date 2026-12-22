@@ -15,6 +15,7 @@ import {
   ExternalLink,
   Flag,
   Link2,
+  Lock,
   Type,
   Users,
 } from "lucide-react";
@@ -23,6 +24,7 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 
 import { useCreateItem } from "../../../lib/ops.ts";
+import { usePrivateMode } from "../../../lib/private-mode.tsx";
 import { useLinkTargets } from "../../../lib/queries.ts";
 import { useCreateTask, useTaskActions, useTaskLists, useTasks } from "../../../lib/tasks.ts";
 import { cn } from "../../../lib/utils.ts";
@@ -439,8 +441,10 @@ function parseLinks(value: YamlValue | undefined): LinkEntry[] {
   });
 }
 
-export function LinksWidget({ options }: WidgetProps) {
+export function LinksWidget({ options, meta }: WidgetProps) {
   const targets = useLinkTargets();
+  const { isPrivate, setPrivate } = usePrivateMode();
+  const hidden = !isPrivate && Boolean(meta.hiddenCount);
   const links = parseLinks(options.links);
 
   if (links.length === 0) {
@@ -466,7 +470,8 @@ export function LinksWidget({ options }: WidgetProps) {
         let host = "";
 
         if (node) host = "note";
-        else if (wiki) host = targets.data ? `no note “${wiki}”` : "";
+        else if (wiki)
+          host = targets.data ? (hidden ? "private or missing" : `no note “${wiki}”`) : "";
         else if (href) host = new URL(href).hostname.replace(/^www\./, "") || href;
         else host = "unsupported link";
 
@@ -502,6 +507,20 @@ export function LinksWidget({ options }: WidgetProps) {
               <a href={href} target="_blank" rel="noreferrer noopener" className={className}>
                 {content}
               </a>
+            ) : wiki && hidden && targets.data ? (
+              // The note may only be hidden: the link leads to it once private files are shown.
+              <button
+                type="button"
+                className={cn(className, "w-full text-left")}
+                data-tip="Show private files"
+                onClick={() => setPrivate(true)}
+              >
+                {content}
+                <Lock
+                  aria-hidden="true"
+                  className="ml-auto size-3.5 shrink-0 text-muted-foreground"
+                />
+              </button>
             ) : (
               <span className={cn(className, "opacity-60")} data-tip={link.url}>
                 {content}

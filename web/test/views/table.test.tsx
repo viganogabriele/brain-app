@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test";
 
-import { chooseOption } from "../choose-option.ts";
+import { chooseFacet } from "../choose-option.ts";
 import { CollectionTable } from "../../src/components/collection/collection-table.tsx";
 import { mediaAt, TestResizeObserver } from "../fixtures.ts";
 import { collection, items, mount, FakeEventSource, requestPath, setup } from "./fixtures.tsx";
@@ -59,20 +59,18 @@ it("searches field values and filters by declared choices, preserving filters in
   fireEvent.change(screen.getByRole("searchbox", { name: "Search collection" }), {
     target: { value: "" },
   });
-  expect(screen.getByRole("button", { name: "Filters" }).getAttribute("aria-expanded")).toBe(
-    "false",
-  );
-  fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-  await chooseOption("Filter field", "Phase");
-  await chooseOption("Filter value", "Second");
+  await chooseFacet("Filter by phase", /^Second/);
   await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(2));
   expect(within(table).getByRole("link").textContent).toBe("Beta");
   expect(router.state.location.search).toMatchObject({ filter: "phase", value: "Second" });
-  fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-  expect(screen.queryByRole("combobox", { name: "Filter value" })).toBeNull();
-  expect(within(table).getAllByRole("row")).toHaveLength(2);
-  fireEvent.click(screen.getByRole("button", { name: "Filters" }));
-  fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));
+  // What is chosen shows on the filter itself, and a second choice adds to it.
+  await screen.findByRole("button", { name: "Phase: Second" });
+  await chooseFacet("Phase: Second", /^None/);
+  await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(3));
+  expect(router.state.location.search).toMatchObject({
+    conditions: [{ field: "phase", op: "any", values: ["Second", ""] }],
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
   await waitFor(() => expect(within(table).getAllByRole("row")).toHaveLength(5));
   expect(router.state.location.search.filter).toBeUndefined();
   expect(router.state.location.search.value).toBeUndefined();

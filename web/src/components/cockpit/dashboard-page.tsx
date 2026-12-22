@@ -19,6 +19,7 @@ import { CSS } from "@dnd-kit/utilities";
 import {
   WIDGET_SIZES,
   type DashboardBlock,
+  type DashboardMeta,
   type MarkdownBlock,
   type Meta,
   type WidgetBlock,
@@ -65,6 +66,7 @@ import {
 } from "../../lib/cockpit.tsx";
 import { useLinkTargets, useMeta } from "../../lib/queries.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
+import { useSpaces } from "../../lib/spaces.ts";
 import { styleVars } from "../../lib/style-vars.ts";
 import { cn } from "../../lib/utils.ts";
 import { Markdown } from "../markdown/markdown.tsx";
@@ -83,6 +85,7 @@ import { SpaceDetailsDialog } from "./space-details-dialog.tsx";
 import { VaultIcon } from "./vault-icon.tsx";
 import { reconcileKeys, type KeyedBlock } from "./block-keys.ts";
 import { LoadError, PageSkeleton } from "../shell/page-state.tsx";
+import { SpaceTabs } from "../shell/space-tabs.tsx";
 import { WidgetGallery } from "./widget-gallery.tsx";
 import { WidgetSettings } from "./widget-settings.tsx";
 import { WIDGET_MAP } from "./widgets/registry.tsx";
@@ -350,7 +353,13 @@ function OpenLink({ link, title }: { link: WidgetLink; title: string }) {
 
   if (link.to === "/c/$name") {
     return (
-      <Link to="/c/$name" params={{ name: link.name }} aria-label={label} className="widget-open">
+      <Link
+        to="/c/$name"
+        params={{ name: link.name }}
+        search={link.search ?? {}}
+        aria-label={label}
+        className="widget-open"
+      >
         {content}
       </Link>
     );
@@ -698,6 +707,30 @@ function DashboardView({
     commit(arrayMove(blocks, from, to));
   }
 
+  async function saveDetails(next: DashboardMeta) {
+    const added = (next.collections ?? []).filter(
+      (name) => !space?.collections.some((collection) => collection.name === name),
+    );
+
+    try {
+      await saveDashboard({ ...dashboard, blocks: latest.current.blocks, meta: next });
+
+      // A collection has one space: the one that named it before gives it up.
+      for (const other of dashboards) {
+        const named = other.meta.collections;
+
+        if (other.name === dashboard.name || !named?.some((name) => added.includes(name))) continue;
+
+        await saveDashboard({
+          ...other,
+          meta: { ...other.meta, collections: named.filter((name) => !added.includes(name)) },
+        });
+      }
+    } catch {
+      // Reported by the save.
+    }
+  }
+
   async function makeHome() {
     const lowest = Math.min(...dashboards.map((entry) => entry.meta.order));
 
@@ -724,6 +757,8 @@ function DashboardView({
     firstBlock?.kind === "widget" &&
     firstBlock.type === "hero" &&
     firstBlock.options.style === "compact";
+
+  const space = useSpaces().spaces.find((entry) => entry.dashboard.name === dashboard.name);
 
   const settingsIndex = keyed.findIndex((entry) => entry.key === settingsKey);
   const settingsBlock = settingsIndex >= 0 ? keyed[settingsIndex]?.block : undefined;
@@ -763,7 +798,7 @@ function DashboardView({
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
           <DropdownMenuItem onSelect={() => setDetails(true)} disabled={unreadable}>
-            <Pencil /> Rename, icon and description
+            <Pencil /> Name, icon and collections
           </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setSource(true)}>
             <FileCode2 /> Edit Markdown source
@@ -792,14 +827,24 @@ function DashboardView({
   return (
     <div className="page-content">
       {!overlay && (
-        <header className="dash-header flex flex-wrap items-center justify-between gap-4">
+        <header className="dash-header flex items-center justify-between gap-4">
           <div className="min-w-0">
             {!hasHero && (
               <>
-                <h1 className="flex items-center gap-3 font-display text-2xl tracking-tight md:text-3xl">
-                  <VaultIcon name={dashboard.meta.icon} className="size-6 shrink-0 text-primary" />
-                  {dashboard.meta.title}
-                </h1>
+                {space && space.collections.length > 0 ? (
+                  <>
+                    <SpaceTabs space={space} current={null} />
+                    <h1 className="sr-only">{dashboard.meta.title}</h1>
+                  </>
+                ) : (
+                  <h1 className="flex items-center gap-3 font-display text-2xl tracking-tight md:text-3xl">
+                    <VaultIcon
+                      name={dashboard.meta.icon}
+                      className="size-6 shrink-0 text-primary"
+                    />
+                    {dashboard.meta.title}
+                  </h1>
+                )}
                 {dashboard.meta.description && (
                   <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
                     {dashboard.meta.description}
@@ -1014,11 +1059,18 @@ function DashboardView({
         path={dashboard.path}
         open={details}
         onOpenChange={setDetails}
-        onSave={(next) =>
-          void saveDashboard({ ...dashboard, blocks: latest.current.blocks, meta: next }).catch(
-            () => {},
-          )
+        collections={
+          isHome ? undefined : meta.collections.filter((collection) => !collection.doneField)
         }
+        owned={space?.collections.map((collection) => collection.name) ?? []}
+        taken={Object.fromEntries(
+          dashboards.flatMap((other) =>
+            other.name === dashboard.name
+              ? []
+              : (other.meta.collections ?? []).map((name) => [name, other.meta.title]),
+          ),
+        )}
+        onSave={(next) => void saveDetails(next)}
       />
       <SourceDialog
         file={dashboard.file}

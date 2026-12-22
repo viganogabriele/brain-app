@@ -9,6 +9,7 @@
 @import "@fontsource/instrument-serif/400-italic.css";
 @import "./styles/cortex.css";
 @import "./styles/cockpit.css";
+@import "./styles/items.css";
 
 @custom-variant dark (&:is(.dark *));
 /* The desktop shell (sidebar, top bar): wide enough and tall enough. A phone held sideways is wider than
@@ -414,36 +415,10 @@ summary {
 
 @utility overview-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
   grid-auto-rows: 1fr;
-  gap: 1.25rem;
+  gap: 0.75rem;
   align-items: stretch;
-}
-@utility event-list {
-  display: grid;
-  gap: 1.5rem;
-  max-width: 56rem;
-}
-@utility event-row {
-  display: flex;
-  gap: 1.25rem;
-  align-items: start;
-  min-width: 0;
-}
-@utility event-date {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 4.5rem;
-  min-height: 6.5rem;
-  flex-shrink: 0;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--card);
-  padding: 0.75rem 0.5rem;
-  color: var(--muted-foreground);
-  font-size: 11px;
 }
 @utility app-sidebar {
   background: var(--chrome);

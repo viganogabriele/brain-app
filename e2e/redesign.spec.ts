@@ -61,7 +61,7 @@ test("edits all contact details in one save and keeps overview cards uniform", a
     "aria-pressed",
     "true",
   );
-  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  await page.getByRole("button", { name: "Cards", exact: true }).click();
   await expect(page.locator("article")).toHaveCount(5);
 
   const sizes = await page.locator("article").evaluateAll((cards) =>

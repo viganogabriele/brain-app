@@ -1,10 +1,18 @@
-import { staleDays, addDays, daysBetween, type GraphNode } from "@brain/shared";
+import {
+  staleDays,
+  addDays,
+  daysBetween,
+  type Collection,
+  type FieldDef,
+  type GraphNode,
+  type ItemSummary,
+} from "@brain/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
-  ArrowUpRight,
   CalendarCheck2,
   Dices,
   Hourglass,
+  Lock,
   Network,
   Pin,
   SearchX,
@@ -14,8 +22,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 
 import { useActivity } from "../../../lib/cockpit.tsx";
-import { collectionDotClass } from "../../../lib/collections.ts";
-import { formatDay } from "../../../lib/format.ts";
+import { formatCount, formatDay, relativeAge } from "../../../lib/format.ts";
+import { usePrivateMode } from "../../../lib/private-mode.tsx";
 import {
   useAgenda,
   useCollectionItems,
@@ -26,6 +34,11 @@ import {
 } from "../../../lib/queries.ts";
 import { styleVars } from "../../../lib/style-vars.ts";
 import { cn } from "../../../lib/utils.ts";
+import { gistOf } from "../../collection/item-gist.ts";
+import { filterItems, sortItems } from "../../collection/model.ts";
+import { fieldLabel } from "../../collection/presentation.ts";
+import { EnumValue } from "../../fields/enum-value.tsx";
+import { fieldText } from "../../fields/field-value-view.tsx";
 import { layoutGraph } from "../../graph/graph-model.ts";
 import { Markdown, displayBody } from "../../markdown/markdown.tsx";
 import {
@@ -33,13 +46,19 @@ import {
   ItemLink,
   WidgetEmpty,
   WidgetLoading,
-  matchesWhere,
   queryState,
   seeded,
-  sortItems,
-  summaryText,
 } from "./parts.tsx";
-import { bool, num, record, str, strings, useStable, type WidgetProps } from "./types.ts";
+import {
+  bool,
+  conditionsFor,
+  num,
+  record,
+  str,
+  strings,
+  useStable,
+  type WidgetProps,
+} from "./types.ts";
 
 const list = {
   hidden: {},
@@ -53,8 +72,47 @@ const row = {
 
 /* ---- collection ---------------------------------------------------------------------------------- */
 
+/** What a list is sorted by, at the end of each line: the order explains itself. */
+function sortValue(item: ItemSummary, field: FieldDef | undefined, today: string) {
+  const value = field && fieldText(item.fields[field.name]);
+
+  if (!value || (field.type !== "date" && field.type !== "number")) return undefined;
+
+  return (
+    <span
+      className="shrink-0 text-xs tabular-nums text-muted-foreground"
+      data-tip={`${fieldLabel(field.name)}: ${value}`}
+    >
+      {field.type === "date" ? relativeAge(value, today) : formatCount(Number(value))}
+    </span>
+  );
+}
+
+function CardFacts({
+  item,
+  collection,
+  today,
+  hideStates,
+}: {
+  item: ItemSummary;
+  collection: Collection;
+  today: string;
+  hideStates: string[];
+}) {
+  const gist = gistOf(item, collection, today);
+  const states = gist.states.filter((state) => !hideStates.includes(state.field.name));
+
+  return gist.date || states.length ? (
+    <span className="mt-auto flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+      {states.map((state) => (
+        <EnumValue key={state.field.name} {...state} />
+      ))}
+      {gist.date}
+    </span>
+  ) : null;
+}
+
 export function CollectionWidget({ options, meta }: WidgetProps) {
-  const targets = useLinkTargets();
   const name = str(options.collection);
   const collection = meta.collections.find((entry) => entry.name === name);
   const items = useCollectionItems(name);
@@ -62,16 +120,22 @@ export function CollectionWidget({ options, meta }: WidgetProps) {
   const limit = num(options.limit, 6);
   const display = str(options.display, "list");
 
-  const shown = useMemo(
-    () =>
-      sortItems(
-        (items.data ?? []).filter((item) => matchesWhere(item, where)),
-        str(options.sort) || null,
-      ).slice(0, limit),
-    [items.data, where, options.sort, limit],
-  );
+  const sort = str(options.sort);
+
+  const shown = useMemo(() => {
+    const kept = filterItems(items.data ?? [], conditionsFor(where), "");
+
+    return (sort ? sortItems(kept, collection, sort) : kept).slice(0, limit);
+  }, [items.data, collection, where, sort, limit]);
 
   if (!collection) return <WidgetEmpty>Choose a collection in the settings.</WidgetEmpty>;
+
+  const pinned = Object.entries(where).flatMap(([key, value]) =>
+    Array.isArray(value) && value.length > 1 ? [] : [key],
+  );
+
+  const sortName = sort.replace(/^-/, "");
+  const sortField = collection.fields.find((field) => field.name === sortName);
 
   const state = queryState(
     items,
@@ -80,11 +144,12 @@ export function CollectionWidget({ options, meta }: WidgetProps) {
 
   if (state) return state;
 
+  const filtered = Object.keys(where).length > 0;
+
   if (shown.length === 0) {
     return (
-      <WidgetEmpty icon={<SearchX className="size-5" />}>
-        Nothing in {collection.label} matches
-        {Object.keys(where).length > 0 ? " this filter" : " yet"}.
+      <WidgetEmpty icon={<SearchX className="size-5" />} hidden={collection.hiddenCount}>
+        {filtered ? `Nothing in ${collection.label} matches this filter.` : "Nothing here yet."}
       </WidgetEmpty>
     );
   }
@@ -97,18 +162,16 @@ export function CollectionWidget({ options, meta }: WidgetProps) {
             <Link
               to="/items/$"
               params={{ _splat: item.path }}
-              className="lift group flex h-full min-h-24 flex-col justify-between gap-3 rounded-2xl border bg-raised p-3.5 transition-colors hover:bg-raised-strong"
+              className="lift flex h-full min-h-24 flex-col gap-1.5 rounded-2xl border bg-raised p-3.5 transition-colors hover:bg-raised-strong"
             >
               <span className="line-clamp-2 text-sm font-medium leading-snug">{item.title}</span>
-              <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                <span
-                  className={cn("size-1.5 rounded-full", collectionDotClass[collection.color])}
-                />
-                <span className="truncate">
-                  {summaryText(item, collection, targets.data) || collection.label}
-                </span>
-                <ArrowUpRight className="ml-auto size-3.5 shrink-0 opacity-0 transition-opacity group-hover:opacity-100" />
-              </span>
+              {item.excerpt && <span data-item-excerpt>{item.excerpt}</span>}
+              <CardFacts
+                item={item}
+                collection={collection}
+                today={meta.today}
+                hideStates={pinned}
+              />
             </Link>
           </motion.li>
         ))}
@@ -138,7 +201,13 @@ export function CollectionWidget({ options, meta }: WidgetProps) {
     <motion.ul variants={list} initial="hidden" animate="shown" className="-mx-3 flex flex-col">
       {shown.map((item) => (
         <motion.li key={item.path} variants={row}>
-          <ItemLink item={item} meta={meta} />
+          <ItemLink
+            item={item}
+            meta={meta}
+            hideStates={pinned}
+            omitField={sortField?.type === "date" ? sortField.name : undefined}
+            trailing={sortValue(item, sortField, meta.today)}
+          />
         </motion.li>
       ))}
     </motion.ul>
@@ -207,10 +276,11 @@ export function AgendaWidget({ options, meta }: WidgetProps) {
                   <ItemLink
                     item={entry.item}
                     meta={meta}
+                    omitField={entry.field}
                     className="py-1.5"
                     trailing={
-                      <span className="font-mono text-2xs text-muted-foreground">
-                        {entry.field}
+                      <span className="shrink-0 text-xs text-muted-foreground">
+                        {fieldLabel(entry.field)}
                       </span>
                     }
                   />
@@ -266,6 +336,7 @@ export function StaleWidget({ options, meta }: WidgetProps) {
             <ItemLink
               item={entry.item}
               meta={meta}
+              omitField={entry.field}
               trailing={<span className="text-xs tabular-nums text-warning">{age}</span>}
             />
             <span
@@ -399,13 +470,22 @@ function NoteBody({
   if (state || !item.data) return state;
 
   return (
-    <div className="widget-prose">
+    <div
+      className="widget-prose"
+      data-note-body
+      // The card scrolls instead of growing with the note, so the keyboard must be able to reach it.
+      role="region"
+      aria-label={item.data.title}
+      tabIndex={0}
+    >
       <Markdown text={displayBody(item.data.body, item.data.title)} resolve={resolve} />
     </div>
   );
 }
 
-export function NoteWidget({ options }: WidgetProps) {
+export function NoteWidget({ options, meta }: WidgetProps) {
+  const { isPrivate, setPrivate } = usePrivateMode();
+  const hidden = !isPrivate && Boolean(meta.hiddenCount);
   const targets = useLinkTargets();
 
   const wanted = str(options.note)
@@ -431,7 +511,21 @@ export function NoteWidget({ options }: WidgetProps) {
 
   if (state) return state;
 
-  if (!node) return <WidgetEmpty>No note called “{wanted}”.</WidgetEmpty>;
+  if (!node)
+    return hidden ? (
+      <WidgetEmpty
+        icon={<Lock className="size-5" />}
+        action={
+          <button type="button" className="widget-pill" onClick={() => setPrivate(true)}>
+            Show private files
+          </button>
+        }
+      >
+        “{wanted}” is private, or it is not in the vault.
+      </WidgetEmpty>
+    ) : (
+      <WidgetEmpty icon={<Pin className="size-5" />}>No note called “{wanted}”.</WidgetEmpty>
+    );
 
   return <NoteBody path={node.id} resolve={resolve} />;
 }

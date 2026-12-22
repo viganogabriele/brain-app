@@ -38,7 +38,7 @@ import {
 } from "./overview.tsx";
 import { GoalsWidget, HabitsWidget } from "./personal.tsx";
 import { CountdownWidget, FocusTimerWidget } from "./time.tsx";
-import { str, type WidgetDefinition, type WidgetLink } from "./types.ts";
+import { searchFor, str, type WidgetDefinition, type WidgetLink } from "./types.ts";
 import {
   ActivityWidget,
   AgendaWidget,
@@ -59,7 +59,7 @@ const collectionLink = (options: YamlRecord, meta: Meta): WidgetLink | null => {
   const name = str(options.collection);
 
   return meta.collections.some((collection) => collection.name === name)
-    ? { to: "/c/$name", name }
+    ? { to: "/c/$name", name, search: searchFor(options) }
     : null;
 };
 

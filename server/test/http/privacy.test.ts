@@ -5,6 +5,7 @@ import { promisify } from "node:util";
 import {
   CommitSchema,
   ItemDetailSchema,
+  MetaSchema,
   PRIVATE_LINE,
   SearchResultSchema,
   TodaySchema,
@@ -95,6 +96,23 @@ it("preserves a private item's slug as plain public prose and redacts only its p
       files: [publicPath],
     });
   }
+});
+
+const readMeta = async (query: string) =>
+  MetaSchema.parse(await (await app.request(`/api/meta${query}`)).json());
+
+it("says how many items are hidden, and nothing else about them", async () => {
+  const shown = await readMeta("");
+  const all = await readMeta("?private=1");
+  const count = (meta: typeof all) => meta.collections.reduce((sum, entry) => sum + entry.count, 0);
+
+  const hidden = shown.collections.reduce((sum, entry) => sum + (entry.hiddenCount ?? 0), 0);
+
+  expect(shown.hiddenCount).toBeGreaterThan(0);
+  expect(hidden).toBe(count(all) - count(shown));
+  expect(all.hiddenCount).toBe(0);
+  expect(all.collections.every((entry) => entry.hiddenCount === 0)).toBe(true);
+  expect(index.collections({ includePrivate: false })[0]).not.toHaveProperty("hiddenCount");
 });
 
 it("withholds fixture private paths, slugs and lines on every read route", async () => {

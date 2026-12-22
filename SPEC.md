@@ -298,8 +298,11 @@ The answer to "what is going on", built from dates in the vault, nothing invente
 
 ### 5.3 Collection view
 One component for every collection. A toolbar switches between the views the collection supports; the
-first declared view (or Table) is the default. Search within the collection, filter by any field, sort by
-any column, "+ New".
+first declared view (or Table) is the default, except that dated collections declaring a table first open as
+a timeline. Search within the collection, filter by the fields whose values repeat (several values each, with
+counts), sort, "+ New". A saved view chooses the items and suggests a layout, which can then be changed.
+- **Cards / Timeline**: title, summary, first words of the page and state; a timeline, grouped by month, for
+  collections with an agenda date or metrics.
 - **Table**: one column per field (schema order, then inferred). Numeric columns draw an inline bar, so a
   collection of posts with metrics is its own performance chart. Dates show relative age.
 - **Board**: columns are the values of an enum field (declared order, or the values present); dragging a

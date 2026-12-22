@@ -1,0 +1,63 @@
+/* How an item describes itself, the same in collections, spaces and pages. */
+
+/* ---- one state, one colour ---------------------------------------------------------------------- */
+
+[data-value-tone] {
+  --tone: var(--muted-foreground);
+}
+[data-value-tone="0"] {
+  --tone: var(--collection-blue);
+}
+[data-value-tone="1"] {
+  --tone: var(--collection-amber);
+}
+[data-value-tone="2"] {
+  --tone: var(--collection-teal);
+}
+[data-value-tone="3"] {
+  --tone: var(--collection-pink);
+}
+[data-value-tone="4"] {
+  --tone: var(--collection-violet);
+}
+[data-value-tone="5"] {
+  --tone: var(--collection-lime);
+}
+[data-enum-value] {
+  display: inline-flex;
+  max-width: 100%;
+  min-height: 24px;
+  align-items: center;
+  gap: 7px;
+  color: var(--subtle-foreground);
+  font-size: 13px;
+  white-space: nowrap;
+}
+[data-enum-dot] {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 999px;
+  background: var(--tone, var(--muted-foreground));
+}
+
+/* ---- what an item says about itself -------------------------------------------------------------- */
+
+[data-item-about] {
+  overflow: hidden;
+  color: var(--subtle-foreground);
+  font-size: 13px;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-item-excerpt] {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}

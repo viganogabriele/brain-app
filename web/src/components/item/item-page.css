@@ -56,6 +56,26 @@
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
+[data-property-more] {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  border-radius: 8px;
+  color: var(--primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+@media (hover: hover) {
+  [data-property-more]:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+[data-property-more]:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
 [data-item-page-title] {
   min-width: 0;
   margin: 0;

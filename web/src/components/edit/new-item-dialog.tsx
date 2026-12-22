@@ -192,8 +192,8 @@ export function NewItemDialog({
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
-        <Button type="button" aria-label="New item">
-          <span aria-hidden="true">+</span>
+        <Button type="button" aria-label="New item" data-new-item>
+          <Plus aria-hidden="true" />
           <span>New item</span>
         </Button>
       </DialogTrigger>

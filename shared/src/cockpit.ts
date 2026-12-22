@@ -356,6 +356,15 @@ export const DashboardMetaSchema = z.object({
   description: z.string().catch(""),
   /** Lower comes first in the sidebar; the first dashboard is the home page. */
   order: z.coerce.number().catch(100),
+  /** The collections that belong to this space; left out, they follow from its widgets. */
+  collections: z
+    .union([
+      // A folder can be called `2026`, which YAML reads as a number.
+      z.array(z.union([z.string(), z.number().transform(String)])),
+      z.string().transform((name) => [name]),
+    ])
+    .optional()
+    .catch(undefined),
 });
 
 export type DashboardMeta = z.infer<typeof DashboardMetaSchema>;
@@ -491,7 +500,12 @@ export function parseDashboard(path: string, source: string): Dashboard {
     name,
     path,
     meta: { ...meta, title: meta.title || titleCase(name) },
-    extras: Object.fromEntries(Object.entries(data).filter(([key]) => !DASHBOARD_KEYS.has(key))),
+    // A `collections:` that cannot be read is kept as written, so saving never loses it.
+    extras: Object.fromEntries(
+      Object.entries(data).filter(
+        ([key]) => !DASHBOARD_KEYS.has(key) || (key === "collections" && !meta.collections),
+      ),
+    ),
     blocks: parseDashboardBody(body),
     error,
   };
@@ -526,6 +540,8 @@ export function serializeWidget(block: WidgetBlock): string {
 }
 
 export function serializeDashboard(dashboard: Pick<Dashboard, "meta" | "extras" | "blocks">) {
+  const { collections: unread, ...extras } = dashboard.extras;
+
   const body = dashboard.blocks
     .map((block) => (block.kind === "markdown" ? block.text : serializeWidget(block)))
     .join("\n\n");
@@ -536,7 +552,8 @@ export function serializeDashboard(dashboard: Pick<Dashboard, "meta" | "extras" 
       icon: dashboard.meta.icon,
       description: dashboard.meta.description || undefined,
       order: dashboard.meta.order,
-      ...dashboard.extras,
+      collections: dashboard.meta.collections ?? unread,
+      ...extras,
     },
     body,
   );

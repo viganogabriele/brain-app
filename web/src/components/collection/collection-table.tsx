@@ -14,7 +14,7 @@ import { Button } from "../ui/button.tsx";
 import { EditItemDialog } from "../edit/edit-item-dialog.tsx";
 import { ItemRow, ItemTitle } from "./item-card.tsx";
 import { TaskCheckbox } from "../edit/task-checkbox.tsx";
-import { fieldLabel, goesByName, overviewFields, visibleFields } from "./presentation.ts";
+import { fieldLabel, goesByName, tableFields, valueLabel, visibleFields } from "./presentation.ts";
 import "./collection.css";
 
 export function CollectionTable({
@@ -40,10 +40,7 @@ export function CollectionTable({
     (field) => field.name !== collection.titleField && field.name !== collection.doneField,
   );
 
-  const fields = allFields ? all : overviewFields(collection);
-  const email = all.find((f) => f.name === "email");
-
-  if (email && !fields.includes(email)) fields.push(email);
+  const fields = allFields ? all : tableFields(collection, items);
   const enums = all.filter((f) => f.type === "enum" && f.values?.length);
   const [selected, setSelected] = useState<string[]>([]);
   const [selecting, setSelecting] = useState(false);
@@ -100,9 +97,21 @@ export function CollectionTable({
   }
 
   const columns = [
-    ...(collection.doneField ? [{ name: "done", label: "Done", role: "done" }] : []),
-    { name: "title", label: fieldLabel(collection.titleField ?? "Title"), role: "title" },
-    ...fields.map((field) => ({ name: field.name, label: fieldLabel(field.name), role: "field" })),
+    ...(collection.doneField
+      ? [{ name: "done", label: "Done", role: "done", type: undefined }]
+      : []),
+    {
+      name: "title",
+      label: fieldLabel(collection.titleField ?? "Title"),
+      role: "title",
+      type: undefined,
+    },
+    ...fields.map((field) => ({
+      name: field.name,
+      label: fieldLabel(field.name),
+      role: "field",
+      type: field.type,
+    })),
   ];
 
   const shown = items.slice(0, limit);
@@ -129,7 +138,7 @@ export function CollectionTable({
               value={value}
               options={[
                 { value: "", label: "Choose value" },
-                ...(definition.values ?? []).map((v) => ({ label: v, value: v })),
+                ...(definition.values ?? []).map((v) => ({ label: valueLabel(v), value: v })),
               ]}
               onChange={setValue}
             />
@@ -176,6 +185,7 @@ export function CollectionTable({
                 <TableHead
                   key={column.name}
                   data-column-role={column.role}
+                  data-field-type={column.type}
                   aria-sort={
                     sort === column.name
                       ? "ascending"

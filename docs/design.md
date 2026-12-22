@@ -160,20 +160,39 @@ Done. Entering edit mode moves nothing on the page.
 
 ## Shell (SPEC §5.1)
 
-Desktop: a 240px sidebar inset 12px: the brain orb with the private switch, a search pill (⌘K) with the **+**
-that creates a task from anywhere (`C`), then Home, Tasks with the open count, and Graph. Below, two groups
-that fold: **Spaces** (one entry per dashboard, `+` creates one from a template) and **Library** (the
-collections and Notes), in the order `sidebar:` in theme.md sets. Sync status, Settings (⌘,) and the account
-sit at the bottom. The active entry has an accent-tinted pill that slides between entries. There is no top
-bar and no breadcrumb: an item's page starts with a link to its collection.
+Desktop: a 240px sidebar inset 12px: the brain orb, a search pill (⌘K) with the **+**
+that creates a task from anywhere (`C`), then Home and Tasks with the open count. Below, two groups that
+fold: **Spaces** (one entry per dashboard with its collections nested under it, `+` creates one from a
+template) and **Whole vault** (collections no space holds, Notes, Graph), in the order `sidebar:` in theme.md
+sets. A collection belongs to one space at most (`web/src/lib/spaces.ts`), so every page has one place. Sync
+status, the private switch with how many files are hidden, Settings (⌘,) and the account sit at the bottom. The active entry has an accent-tinted pill that slides between entries. There is no top
+bar and no breadcrumb: an item's page starts with links to its space and its collection. A space and its
+collections share one row of tabs (`shell/space-tabs.tsx`), the visible title of each of those pages.
+
+What privacy hides is never silent: a page or widget that is missing private items says how many, with a
+**Show private** button (`HiddenItems`, `PrivateNotice`). Only the number leaves the server.
 
 Pages that belong together are tabs (`HubTabs`, `shell/hubs.tsx`), not entries of the sidebar: Tasks · Today ·
 Issues · Delegations, Notes · Documents, Appearance · AI agents · Problems. The active tab is the page's visible
 title; `PageHeader` then keeps its `h1` for screen readers only.
 
 Phone: header with the orb, search and private control; a floating dock **Home · Tasks · Browse · +** with a
-sliding active pill. Browse lists what Home and Tasks do not already hold: spaces, the library, Graph and
-Settings. Collections are one-line rows, not cards.
+sliding active pill. Browse lists what Home and Tasks do not already hold: spaces with their collections, the
+rest of the vault and Settings, as one-line rows.
+
+## Collections (`/c/<name>`; SPEC §5.3)
+
+Two rows of controls, no panel to open: **which items** (All, saved views, overdue, missing details) beside
+the **layout**; then search, one button per filter, and the order.
+
+- `facets.ts` decides the filters from the data: states, yes/no fields, and fields whose values come back
+  often enough to gather items. Free text and unique values are for search. Each choice shows its count, and
+  what is chosen shows on the button.
+- `item-gist.ts` decides what an item says about itself (states, a few words, one date), the same on cards,
+  timeline rows, phone rows and widgets. The page's excerpt comes from the server, privacy-filtered.
+- A collection with a date to place items on opens as a timeline when its schema only declares a table first.
+- An enum value has one colour (`valueTone`) and reads as words (`valueLabel`): `never-met` → "Never met".
+- Secondary actions (edit, move) appear on hover and focus; on touch screens they are always shown.
 
 ## Dashboards (`/`, `/d/<name>`; [`cockpit.md`](cockpit.md))
 

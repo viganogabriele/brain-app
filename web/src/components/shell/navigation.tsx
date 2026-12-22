@@ -7,6 +7,7 @@ import {
   GitFork,
   LayoutGrid,
   ListChecks,
+  Lock,
   Plus,
   Search,
   Settings,
@@ -16,7 +17,9 @@ import { motion } from "motion/react";
 import { z } from "zod";
 import type { ReactNode } from "react";
 
-import { collectionTextClass } from "../../lib/collections.ts";
+import { collectionDotClass } from "../../lib/collections.ts";
+import { useSpaces, type Space } from "../../lib/spaces.ts";
+import { CollectionIdentity } from "../collection/collection-identity.tsx";
 import { useDashboards, useTheme } from "../../lib/cockpit.tsx";
 import { formatCount } from "../../lib/format.ts";
 import { usePrefetchPage } from "../../lib/queries.ts";
@@ -29,18 +32,9 @@ import { ScrollArea } from "../ui/scroll-area.tsx";
 import { Brand } from "./brand.tsx";
 import { hubFor } from "./hubs.tsx";
 import { useNewTask } from "./new-task.tsx";
-import { PrivateSwitch } from "./private-switch.tsx";
+import { PrivateRow } from "./private-switch.tsx";
 import { SyncIndicator } from "./sync-status.tsx";
 import { UpdateControl } from "./update-control.tsx";
-
-function CollectionIcon({ collection }: { collection: Collection }) {
-  return (
-    <VaultIcon
-      name={collection.icon}
-      className={`size-4 shrink-0 ${collectionTextClass[collection.color]}`}
-    />
-  );
-}
 
 const rowClass =
   "nav-row relative flex min-h-11 items-center gap-3 rounded-full px-3.5 text-sm text-subtle-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground desk:min-h-8.5";
@@ -67,7 +61,10 @@ function NavLink({
   icon,
   label,
   trailing,
+  nested = false,
 }: {
+  /** A page inside the entry above it. */
+  nested?: boolean;
   target: NavTarget;
   active: boolean;
   icon: ReactNode;
@@ -91,6 +88,7 @@ function NavLink({
       onFocus={prefetch}
       onTouchStart={prefetch}
       className={rowClass}
+      data-nested={nested || undefined}
       aria-current={active ? "page" : undefined}
     >
       {active && <ActivePill />}
@@ -126,7 +124,7 @@ function TasksLink({ active }: { active: boolean }) {
   );
 }
 
-/** Where every day starts. Always first, and always the same three. */
+/** What to look at now: the day and what is left to do. Always first. */
 function MainSection() {
   const pathname = usePathname();
   const { dashboards } = useDashboards();
@@ -147,12 +145,6 @@ function MainSection() {
         label={home?.meta.title ?? "Home"}
       />
       <TasksLink active={hubFor(pathname) === "tasks"} />
-      <NavLink
-        target={{ to: "/graph" }}
-        active={pathname === "/graph"}
-        icon={<GitFork aria-hidden="true" className="size-4 shrink-0" />}
-        label="Graph"
-      />
     </>
   );
 }
@@ -161,11 +153,14 @@ function MainSection() {
 function Section({
   id,
   title,
+  hint,
   action,
   children,
 }: {
   id: string;
   title: string;
+  /** What the group holds, in one line. */
+  hint: string;
   action?: ReactNode;
   children: ReactNode;
 }) {
@@ -177,6 +172,7 @@ function Section({
         <button
           type="button"
           aria-expanded={open}
+          data-tip={hint}
           onClick={() => setOpen(!open)}
           className="group flex min-w-0 flex-1 items-center gap-1.5 rounded-full text-left text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
         >
@@ -208,14 +204,59 @@ function NavPlaceholder({ rows }: { rows: 2 | 4 }) {
   );
 }
 
+/** A collection's count; a lock instead of a zero that privacy alone explains. */
+function collectionCount({ count: visible, hiddenCount = 0 }: Collection) {
+  if (visible > 0 || hiddenCount === 0) return count(visible);
+
+  return (
+    <span className="text-muted-foreground" data-tip={`${formatCount(hiddenCount)} private`}>
+      <span className="sr-only">, {formatCount(hiddenCount)} private</span>
+      <Lock aria-hidden="true" className="size-3" />
+    </span>
+  );
+}
+
+/** A space, then the collections in it: one subject, one place. */
+function SpaceEntry({ space }: { space: Space }) {
+  const pathname = decodeURIComponent(usePathname());
+  const { dashboard, collections } = space;
+
+  return (
+    <>
+      <NavLink
+        target={{ to: "/d/$name", params: { name: dashboard.name } }}
+        active={pathname === `/d/${dashboard.name}`}
+        icon={<VaultIcon name={dashboard.meta.icon} className="size-4 shrink-0" />}
+        label={dashboard.meta.title}
+      />
+      {collections.map((collection) => (
+        <NavLink
+          key={collection.name}
+          nested
+          target={{ to: "/c/$name", params: { name: collection.name } }}
+          active={pathname === `/c/${collection.name}`}
+          icon={
+            <span
+              aria-hidden="true"
+              className={`size-1.5 shrink-0 rounded-full ${collectionDotClass[collection.color]}`}
+            />
+          }
+          label={collection.label}
+          trailing={collectionCount(collection)}
+        />
+      ))}
+    </>
+  );
+}
+
 function SpacesSection() {
-  const { dashboards, pending } = useDashboards();
-  const pathname = usePathname();
+  const { spaces, pending } = useSpaces();
 
   return (
     <Section
       id="spaces"
       title="Spaces"
+      hint="One space per part of your life: its page and its collections"
       action={
         <NewDashboardDialog
           trigger={
@@ -230,36 +271,35 @@ function SpacesSection() {
         />
       }
     >
-      {pending && dashboards.length === 0 && <NavPlaceholder rows={2} />}
-      {dashboards.slice(1).map((dashboard) => (
-        <NavLink
-          key={dashboard.path}
-          target={{ to: "/d/$name", params: { name: dashboard.name } }}
-          active={pathname === `/d/${dashboard.name}`}
-          icon={<VaultIcon name={dashboard.meta.icon} className="size-4 shrink-0" />}
-          label={dashboard.meta.title}
-        />
+      {pending && spaces.length === 0 && <NavPlaceholder rows={4} />}
+      {spaces.map((space) => (
+        <SpaceEntry key={space.dashboard.path} space={space} />
       ))}
     </Section>
   );
 }
 
-function LibrarySection({ meta, loading }: { meta?: Meta; loading: boolean }) {
+/** What is not in a space, and the views over the whole vault. */
+function VaultSection({ meta, loading }: { meta?: Meta; loading: boolean }) {
+  const { loose, pending } = useSpaces();
   const pathname = decodeURIComponent(usePathname());
 
   return (
-    <Section id="library" title="Library">
-      {!meta && loading && <NavPlaceholder rows={4} />}
-      {meta?.collections
-        .filter((collection) => !collection.doneField)
-        .map((collection) => (
+    <Section
+      id="library"
+      title="Whole vault"
+      hint="Collections outside your spaces, loose notes and the map of every link"
+    >
+      {!meta && loading && <NavPlaceholder rows={2} />}
+      {!pending &&
+        loose.map((collection) => (
           <NavLink
             key={collection.name}
             target={{ to: "/c/$name", params: { name: collection.name } }}
             active={pathname === `/c/${collection.name}`}
-            icon={<CollectionIcon collection={collection} />}
+            icon={<CollectionIdentity collection={collection} className="size-4" />}
             label={collection.label}
-            trailing={count(collection.count)}
+            trailing={collectionCount(collection)}
           />
         ))}
       {meta && (
@@ -271,6 +311,12 @@ function LibrarySection({ meta, loading }: { meta?: Meta; loading: boolean }) {
           trailing={count(meta.notesCount)}
         />
       )}
+      <NavLink
+        target={{ to: "/graph" }}
+        active={pathname === "/graph"}
+        icon={<GitFork aria-hidden="true" className="size-4 shrink-0" />}
+        label="Graph"
+      />
     </Section>
   );
 }
@@ -298,7 +344,6 @@ export function LeftNav({ meta, loading = false }: { meta?: Meta; loading?: bool
     <aside className="app-sidebar flex min-h-0 w-60 shrink-0 flex-col p-3">
       <div className="mb-3 flex items-center justify-between gap-2 pt-1 pl-2">
         <Brand />
-        <PrivateSwitch />
       </div>
       <div className="mb-3 flex items-center gap-2">
         <button
@@ -330,7 +375,7 @@ export function LeftNav({ meta, loading = false }: { meta?: Meta; loading?: bool
               section === "dashboards" ? (
                 <SpacesSection key={section} />
               ) : (
-                <LibrarySection key={section} meta={meta} loading={loading} />
+                <VaultSection key={section} meta={meta} loading={loading} />
               ),
             )}
           </nav>
@@ -343,6 +388,7 @@ export function LeftNav({ meta, loading = false }: { meta?: Meta; loading?: bool
             <UpdateControl />
           </div>
         )}
+        <PrivateRow className={`${rowClass} w-full`} />
         <NavLink
           target={{ to: "/customize" }}
           active={hubFor(pathname) === "settings"}
