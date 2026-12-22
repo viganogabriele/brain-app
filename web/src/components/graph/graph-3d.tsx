@@ -17,7 +17,7 @@ function readPalette(
   for (const collection of new Set(nodes.map((node) => node.collection))) {
     probe.dataset.collectionColor = colourOf(collection);
     const tone = getComputedStyle(probe).getPropertyValue("--collection-tone").trim();
-    palette.set(collection ?? "", tone || "#e6e8ef");
+    palette.set(collection ?? "", tone || getComputedStyle(probeHost).color);
   }
 
   probe.remove();
@@ -40,7 +40,6 @@ export default function Graph3D({
   ref,
 }: GraphViewProps & { onFail: () => void; ref?: Ref<GraphViewHandle> }) {
   const host = useRef<HTMLDivElement>(null);
-  const labels = useRef<HTMLDivElement>(null);
   const scene = useRef<GraphScene | null>(null);
   const latest = useRef({ selected, onSelect, onOpen, onFail });
 
@@ -48,14 +47,13 @@ export default function Graph3D({
 
   useEffect(() => {
     const element = host.current;
-    const labelLayer = labels.current;
 
-    if (!element || !labelLayer) return undefined;
+    if (!element) return undefined;
 
     let instance: GraphScene;
 
     try {
-      instance = new GraphScene(element, labelLayer, {
+      instance = new GraphScene(element, {
         onNodeClick: (id) => {
           const current = latest.current;
 
@@ -67,7 +65,6 @@ export default function Graph3D({
           }
         },
         onBackgroundClick: () => latest.current.onSelect(undefined),
-        onFail: () => latest.current.onFail(),
       });
     } catch {
       latest.current.onFail();
@@ -127,7 +124,6 @@ export default function Graph3D({
   return (
     <div data-graph-3d>
       <div ref={host} data-graph-3d-host />
-      <div ref={labels} data-graph-labels aria-hidden="true" />
     </div>
   );
 }

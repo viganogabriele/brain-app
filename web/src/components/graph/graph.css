@@ -129,7 +129,12 @@
       color-mix(in oklab, var(--accent-color) 10%, transparent),
       transparent 75%
     ),
-    radial-gradient(ellipse at 50% 120%, rgb(0 0 0 / 45%), transparent 60%), var(--card);
+    radial-gradient(
+      ellipse at 50% 120%,
+      color-mix(in srgb, var(--background) 45%, transparent),
+      transparent 60%
+    ),
+    var(--card);
 }
 [data-graph-3d],
 [data-graph-3d-host] {
@@ -150,47 +155,9 @@
 [data-graph-3d-host] canvas.clickable {
   cursor: pointer;
 }
-/* 3d-force-graph's own tooltip and status line; the page draws its own labels. */
-[data-graph-3d-host] .float-tooltip-kap,
-[data-graph-3d-host] .graph-info-msg {
-  display: none;
-}
-[data-graph-labels] {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-}
-[data-graph-label] {
-  position: absolute;
-  top: 0;
-  left: 0;
-  max-width: 16rem;
-  overflow: hidden;
-  color: color-mix(in oklab, var(--foreground) 78%, transparent);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  text-shadow:
-    0 0 6px rgb(0 0 0 / 90%),
-    0 1px 2px rgb(0 0 0 / 90%);
-  will-change: transform, opacity;
-}
-[data-graph-label][data-kind="hub"] {
-  color: color-mix(in oklab, var(--foreground) 62%, transparent);
-}
-[data-graph-label][data-kind="selected"],
-[data-graph-label][data-kind="hovered"] {
-  padding: 3px 10px;
-  border: 1px solid color-mix(in oklab, var(--accent-color) 35%, transparent);
-  border-radius: 999px;
-  background: rgb(8 9 16 / 72%);
-  color: var(--foreground);
-  font-size: 12.5px;
-  text-shadow: none;
-  box-shadow: 0 0 24px color-mix(in oklab, var(--accent-color) 25%, transparent);
+[data-graph-3d-host] canvas:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: -3px;
 }
 [data-graph-loading] {
   position: absolute;
@@ -219,8 +186,7 @@
   padding: 3px;
   border: 1px solid var(--border);
   border-radius: 999px;
-  background: rgb(8 9 16 / 55%);
-  backdrop-filter: blur(var(--surface-blur));
+  background: var(--popover);
 }
 [data-graph-mode] button {
   min-width: 40px;

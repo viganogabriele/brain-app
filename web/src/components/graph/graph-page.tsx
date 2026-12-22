@@ -126,7 +126,11 @@ export function GraphPage({ focus }: { focus?: string }) {
     [collections],
   );
 
-  const layout = useMemo(() => (query.data ? layoutGraph(query.data) : null), [query.data]);
+  const layout = useMemo(
+    () => (query.data ? layoutGraph(query.data, mode) : null),
+    [query.data, mode],
+  );
+
   const byId = useMemo(() => new Map(layout?.nodes.map((node) => [node.id, node])), [layout]);
 
   const groups = useMemo(() => {
@@ -275,7 +279,8 @@ export function GraphPage({ focus }: { focus?: string }) {
             <div data-graph-search>
               <Search aria-hidden="true" className="size-4 text-muted-foreground" />
               <Input
-                type="search"
+                type="text"
+                autoComplete="off"
                 role="combobox"
                 aria-autocomplete="list"
                 aria-expanded={resultsOpen}
@@ -396,7 +401,6 @@ export function GraphPage({ focus }: { focus?: string }) {
                     type="button"
                     aria-pressed={mode === option}
                     disabled={option === "3d" && !canUse3d}
-                    title={option === "3d" && !canUse3d ? "3D needs WebGL" : undefined}
                     onClick={() => chooseMode(option)}
                   >
                     {option.toUpperCase()}
@@ -431,7 +435,7 @@ export function GraphPage({ focus }: { focus?: string }) {
               </div>
               <p data-graph-hint>
                 {mode === "3d"
-                  ? "Drag to orbit · right-drag to pan · scroll to zoom · click a selected page to open it"
+                  ? "Drag to orbit · Scroll to zoom · Home to reset"
                   : "Drag to pan · scroll or pinch to zoom · double-click opens a page"}
               </p>
             </div>

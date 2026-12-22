@@ -1,1101 +1,374 @@
-import ForceGraph3D, { type ForceGraph3DInstance } from "3d-force-graph";
-import {
-  AdditiveBlending,
-  BufferAttribute,
-  BufferGeometry,
-  Color,
-  Group,
-  LineSegments,
-  Mesh,
-  MeshBasicMaterial,
-  PerspectiveCamera,
-  Points,
-  RingGeometry,
-  ShaderMaterial,
-  SphereGeometry,
-  Vector2,
-  Vector3,
-} from "three";
-import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { constellation, pick, type Star } from "./constellation.ts";
+import { orbit } from "./orbit.ts";
+import { adjacency, reducedMotion, type GraphViewProps } from "./graph-view.ts";
 
-import { adjacency, reducedMotion } from "./graph-view.ts";
-
-export interface SceneNodeInput {
-  id: string;
-  title: string;
-  collection: string | null;
-  linkCount: number;
-}
-
-interface NodeView {
-  group: Group;
-  material: MeshBasicMaterial;
-}
-
-interface SceneNode {
-  id: string;
-  title: string;
-  collection: string | null;
-  linkCount: number;
-  radius: number;
-  colour: Color;
-  x?: number;
-  y?: number;
-  z?: number;
-  vx?: number;
-  vy?: number;
-  vz?: number;
-  view?: NodeView;
-  /** Animated 0–1 visibility, scale and spark pulse. */
-  alpha: number;
-  scale: number;
-  pulse: number;
-}
-
-interface SceneLink {
-  source: string | SceneNode;
-  target: string | SceneNode;
-}
-
-interface LinkView {
-  a: SceneNode;
-  b: SceneNode;
-  alpha: number;
-}
-
-interface Spark {
-  link: number;
-  t: number;
-  speed: number;
-  forward: boolean;
-}
-
-export interface SceneCallbacks {
+interface Events {
   onNodeClick: (id: string) => void;
   onBackgroundClick: () => void;
-  onFail: () => void;
 }
 
-const sphere = new SphereGeometry(1, 24, 18);
-const maxSparks = 220;
-const labelLimit = 18;
+const home = { yaw: 0, pitch: 0, zoom: 1, x: 0, y: 0, z: 0 };
 
-/** Additive, round, soft points sized in world units: node halos, synapse sparks and dust. */
-function glowMaterial(core: number, falloff: number) {
-  return new ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: AdditiveBlending,
-    uniforms: {
-      uScale: { value: 800 },
-      uMaxSize: { value: 512 },
-      uCore: { value: core },
-      uFalloff: { value: falloff },
-    },
-    vertexShader: /* glsl */ `
-      attribute float size;
-      attribute float alpha;
-      attribute vec3 tint;
-      uniform float uScale;
-      uniform float uMaxSize;
-      varying vec3 vTint;
-      varying float vAlpha;
-      void main() {
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        gl_Position = projectionMatrix * mv;
-        gl_PointSize = alpha <= 0.002 ? 0.0 : min(uMaxSize, size * uScale / max(0.001, -mv.z));
-        vTint = tint;
-        vAlpha = alpha;
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      uniform float uCore;
-      uniform float uFalloff;
-      varying vec3 vTint;
-      varying float vAlpha;
-      void main() {
-        vec2 p = gl_PointCoord * 2.0 - 1.0;
-        float d = dot(p, p);
-        if (d > 1.0) discard;
-        float glow = exp(-d * uFalloff) * (1.0 - d);
-        float core = smoothstep(0.08, 0.0, d);
-        float a = (glow + core * uCore) * vAlpha;
-        gl_FragColor = vec4(mix(vTint, vec3(1.0), core * uCore * 0.6), a);
-      }
-    `,
-  });
-}
-
-function lineMaterial() {
-  return new ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: AdditiveBlending,
-    vertexShader: /* glsl */ `
-      attribute float alpha;
-      attribute vec3 tint;
-      varying vec3 vTint;
-      varying float vAlpha;
-      void main() {
-        vTint = tint;
-        vAlpha = alpha;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }
-    `,
-    fragmentShader: /* glsl */ `
-      varying vec3 vTint;
-      varying float vAlpha;
-      void main() {
-        gl_FragColor = vec4(vTint, vAlpha);
-      }
-    `,
-  });
-}
-
-function pointsLayer(count: number, material: ShaderMaterial) {
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new BufferAttribute(new Float32Array(count * 3), 3));
-  geometry.setAttribute("tint", new BufferAttribute(new Float32Array(count * 3), 3));
-  geometry.setAttribute("size", new BufferAttribute(new Float32Array(count), 1));
-  geometry.setAttribute("alpha", new BufferAttribute(new Float32Array(count), 1));
-  const points = new Points(geometry, material);
-  points.frustumCulled = false;
-
-  return points;
-}
-
-function attribute(object: Points | LineSegments, name: string) {
-  const value = object.geometry.getAttribute(name);
-
-  if (!(value instanceof BufferAttribute)) throw new Error(`Missing ${name} attribute`);
-
-  return value;
-}
-
-/** Deterministic pseudo-random numbers so the star field is the same every visit. */
-function random(seed: number) {
-  let state = seed;
-
-  return () => {
-    state = (state * 1664525 + 1013904223) % 4294967296;
-
-    return state / 4294967296;
-  };
-}
-
-function ease(current: number, target: number, rate: number) {
-  return current + (target - current) * rate;
-}
-
-export function nodeSize(linkCount: number) {
-  return 2.4 + Math.sqrt(linkCount) * 1.5;
-}
-
-/**
- * A WebGL brain: 3d-force-graph runs the simulation, camera controls, picking and post-processing;
- * the glow layers (halos, links, sparks, dust) are batched into a few draw calls drawn here.
- */
 export class GraphScene {
-  private readonly graph: ForceGraph3DInstance;
-  private readonly host: HTMLElement;
-  private readonly labelsHost: HTMLElement;
-  private readonly callbacks: SceneCallbacks;
-  private readonly bloom: UnrealBloomPass;
-  private readonly orbit: OrbitControls;
-  private readonly camera: PerspectiveCamera;
-  private readonly glows: ShaderMaterial[] = [];
-  private nodes: SceneNode[] = [];
-  private byId = new Map<string, SceneNode>();
-  private links: LinkView[] = [];
+  private canvas = document.createElement("canvas");
+  private ctx: CanvasRenderingContext2D;
+  private abort = new AbortController();
+  private observer: IntersectionObserver;
+  private shown = true;
+  private width = 0;
+  private height = 0;
+  private frame = 0;
+  private pose = { ...home, yaw: -0.48, zoom: 0.78 };
+  private flight?: { from: typeof home; to: typeof home; start: number };
+  private stars: Star[] = [];
+  private byId = new Map<string, Star>();
+  private links: [Star, Star][] = [];
   private neighbours = new Map<string, Set<string>>();
   private visible: ReadonlySet<string> = new Set();
-  private visibleLinks: number[] = [];
-  private selected: string | undefined;
-  private hovered: string | undefined;
-  private lit = new Set<string>();
-  private hubs: string[] = [];
-  private palette = new Map<string, Color>();
-  private accent = new Color("#7c9cff");
-  private linkLayer: LineSegments;
-  private haloLayer: Points;
-  private sparkLayer: Points;
-  private dustLayer: Points;
-  private starLayer: Points;
-  private ring: Mesh<RingGeometry, MeshBasicMaterial>;
-  private sparks: Spark[] = [];
-  private emitDebt = 0;
-  private lastFrame = performance.now();
-  private labels = new Map<string, HTMLElement>();
-  private ticks = 0;
-  private touched = false;
-  private pendingFocus: string | undefined;
-  private resumeTimer: number | undefined;
-  private flightTimer: number | undefined;
-  private wasStill = false;
-  private anchors = new Map<string | null, Vector3>();
-  private disposed = false;
-  private readonly scratch = new Vector3();
-  private readonly onContextLost = (event: Event) => {
-    event.preventDefault();
-    this.callbacks.onFail();
-  };
+  private selected?: string;
+  private mouse?: { x: number; y: number };
+  private palette = new Map<string, string>();
+  private accent = "";
+  private ink = "";
+  private ground = "";
+  private sprites = new Map<string, HTMLCanvasElement>();
+  private hubs: Star[] = [];
+  private sprite(tone: string) {
+    const cached = this.sprites.get(tone);
 
-  constructor(host: HTMLElement, labelsHost: HTMLElement, callbacks: SceneCallbacks) {
-    this.host = host;
-    this.labelsHost = labelsHost;
-    this.callbacks = callbacks;
+    if (cached) return cached;
+    const tile = document.createElement("canvas");
+    tile.width = tile.height = 32;
+    const c = tile.getContext("2d");
 
-    this.graph = new ForceGraph3D(host, {
-      controlType: "orbit",
-      rendererConfig: { antialias: true, alpha: true, powerPreference: "high-performance" },
-    });
+    if (!c) throw new Error("Cannot paint node");
+    c.scale(1 / 3, 1 / 3);
+    const gradient = c.createRadialGradient(33, 28, 1, 48, 48, 47);
+    gradient.addColorStop(0, this.ink);
+    gradient.addColorStop(0.46, tone);
+    gradient.addColorStop(1, this.ground);
+    c.fillStyle = gradient;
+    c.strokeStyle = tone;
+    c.lineWidth = 4;
+    c.beginPath();
+    c.arc(48, 48, 46, 0, Math.PI * 2);
+    c.fill();
+    c.stroke();
+    this.sprites.set(tone, tile);
 
-    const renderer = this.graph.renderer();
-    const controls = this.graph.controls();
-    const camera = this.graph.camera();
-
-    // 3d-force-graph builds these from the "orbit" control type and its perspective camera.
-    if (!(controls instanceof OrbitControls) || !(camera instanceof PerspectiveCamera))
-      throw new Error("Unexpected 3D camera setup");
-    this.orbit = controls;
-    this.camera = camera;
-
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
-    renderer.setClearColor(0x000000, 0);
-    renderer.domElement.addEventListener("webglcontextlost", this.onContextLost);
-
-    this.graph
-      .backgroundColor("rgba(0,0,0,0)")
-      .showNavInfo(false)
-      .width(Math.max(1, host.clientWidth))
-      .height(Math.max(1, host.clientHeight))
-      .nodeLabel(() => "")
-      .nodeThreeObject((node) => this.nodeObject(String(node.id)))
-      .nodeVisibility((node) => this.visible.has(String(node.id)))
-      .linkVisibility(false)
-      .enableNodeDrag(true)
-      .cooldownTicks(260)
-      .d3AlphaDecay(0.028)
-      .d3VelocityDecay(0.32)
-      .onNodeHover((node) => this.hover(node ? String(node.id) : undefined))
-      .onNodeClick((node) => this.callbacks.onNodeClick(String(node.id)))
-      .onBackgroundClick(() => this.callbacks.onBackgroundClick())
-      .onNodeDrag(() => this.interacted())
-      .onEngineTick(() => this.tick())
-      .onEngineStop(() => this.settled());
-
-    this.graph.d3Force("charge")?.strength(-110).distanceMax(520);
-    this.graph.d3Force("link")?.distance(42).strength(0.45);
-    this.graph.d3Force("cluster", this.clusterForce());
-
-    this.bloom = new UnrealBloomPass(
-      new Vector2(host.clientWidth, host.clientHeight),
-      0.85,
-      0.55,
-      0.2,
-    );
-    const composer = this.graph.postProcessingComposer();
-    composer.addPass(this.bloom);
-    composer.addPass(new OutputPass());
-
-    controls.minDistance = 18;
-    controls.maxDistance = 1800;
-    controls.rotateSpeed = 0.55;
-    controls.zoomSpeed = 0.9;
-    controls.addEventListener("start", this.onControlStart);
-    controls.addEventListener("end", this.onControlEnd);
-
-    const scene = this.graph.scene();
-
-    this.starLayer = this.stars();
-    this.dustLayer = this.dust();
-    this.linkLayer = new LineSegments(new BufferGeometry(), lineMaterial());
-    this.linkLayer.frustumCulled = false;
-    this.haloLayer = pointsLayer(0, this.glow(0, 3.2));
-    this.sparkLayer = pointsLayer(maxSparks, this.glow(1.4, 5));
-
-    this.ring = new Mesh(
-      new RingGeometry(1.55, 1.72, 72),
-      new MeshBasicMaterial({
-        transparent: true,
-        opacity: 0,
-        depthWrite: false,
-        blending: AdditiveBlending,
-      }),
-    );
-
-    scene.add(
-      this.starLayer,
-      this.dustLayer,
-      this.linkLayer,
-      this.haloLayer,
-      this.sparkLayer,
-      this.ring,
-    );
-    scene.onBeforeRender = () => this.frame();
-    this.applyMotion();
+    return tile;
   }
+  constructor(host: HTMLElement, events: Events) {
+    const canvas = this.canvas;
+    const ctx = canvas.getContext("2d");
 
-  // ── Public API ────────────────────────────────────────────────────────────
+    if (!ctx) throw new Error("Canvas unavailable");
+    this.ctx = ctx;
+    canvas.tabIndex = 0;
+    canvas.setAttribute(
+      "aria-label",
+      "3D graph. Arrow keys rotate, plus and minus zoom, Home resets. Find a page with search.",
+    );
+    host.append(canvas);
+    const { signal } = this.abort;
+    orbit(
+      canvas,
+      {
+        rotate: (x, y) => {
+          this.flight = undefined;
+          this.pose.yaw += x;
+          this.pose.pitch += y;
+          this.invalidate();
+        },
+        zoom: (f) => this.zoomBy(f),
+        reset: () => this.fit(),
+        hover: (e) => {
+          this.mouse = e ? { x: e.offsetX, y: e.offsetY } : undefined;
+          this.invalidate();
+        },
+        click: (e) => {
+          const node = pick(this.stars, e.offsetX, e.offsetY, e.pointerType === "touch" ? 22 : 11);
 
+          if (node) events.onNodeClick(node.id);
+          else events.onBackgroundClick();
+        },
+      },
+      signal,
+    );
+    document.addEventListener("visibilitychange", this.invalidate, { signal });
+    this.observer = new IntersectionObserver(([entry]) => {
+      this.shown = !!entry?.isIntersecting;
+      this.invalidate();
+    });
+    this.observer.observe(canvas);
+  }
+  dispose() {
+    this.abort.abort();
+    this.observer.disconnect();
+    cancelAnimationFrame(this.frame);
+    this.canvas.remove();
+  }
+  resize(w: number, h: number) {
+    this.width = w;
+    this.height = h;
+    const ratio = Math.min(devicePixelRatio, 2);
+    this.canvas.width = w * ratio;
+    this.canvas.height = h * ratio;
+    this.canvas.style.width = w + "px";
+    this.canvas.style.height = h + "px";
+    this.ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    this.invalidate();
+  }
   setPalette(palette: Map<string, string>, accent: string) {
-    this.palette = new Map([...palette].map(([key, value]) => [key, new Color(value)]));
-    this.accent = new Color(accent || "#7c9cff");
-    this.ring.material.color.copy(this.accent);
-
-    for (const node of this.nodes) this.paint(node);
-    this.writeLinkTints();
+    this.sprites.clear();
+    this.palette = palette;
+    this.accent = accent;
+    const style = getComputedStyle(this.canvas);
+    this.ink = style.color;
+    this.ground = style.getPropertyValue("--background").trim();
+    this.invalidate();
   }
+  setGraph(nodes: GraphViewProps["nodes"], edges: GraphViewProps["edges"]) {
+    this.byId = new Map(constellation(nodes).map((n) => [n.id, n]));
+    this.links = [];
 
-  setGraph(nodes: SceneNodeInput[], edges: { source: string; target: string }[]) {
-    const previous = this.byId;
+    for (const edge of edges) {
+      const a = this.byId.get(edge.source),
+        b = this.byId.get(edge.target);
 
-    // Settle most of the layout before the first frame; the rest eases in on screen.
-    this.graph.warmupTicks(
-      previous.size ? 0 : Math.round(Math.min(260, 30000 / Math.max(1, nodes.length))),
-    );
-
-    this.nodes = nodes.map((input) => {
-      const old = previous.get(input.id);
-
-      const node: SceneNode = {
-        id: input.id,
-        title: input.title,
-        collection: input.collection,
-        linkCount: input.linkCount,
-        radius: nodeSize(input.linkCount),
-        colour: new Color(),
-        alpha: old?.alpha ?? 0,
-        scale: old?.scale ?? 0.4,
-        pulse: 0,
-      };
-
-      if (old?.x !== undefined) Object.assign(node, { x: old.x, y: old.y, z: old.z });
-      this.paint(node);
-
-      return node;
-    });
-
-    this.byId = new Map(this.nodes.map((node) => [node.id, node]));
-
-    this.links = edges.flatMap((edge) => {
-      const a = this.byId.get(edge.source);
-      const b = this.byId.get(edge.target);
-
-      return a && b ? [{ a, b, alpha: 0 }] : [];
-    });
+      if (a && b) this.links.push([a, b]);
+    }
 
     this.neighbours = adjacency(edges);
-    this.hubs = this.nodes
-      .filter((node) => node.linkCount > 0)
-      .toSorted((a, b) => b.linkCount - a.linkCount)
-      .slice(0, 7)
-      .map((node) => node.id);
-
-    // Spread collections over a sphere (golden spiral) so each one gathers in its own lobe.
-    const names = [...new Set(this.nodes.map((node) => node.collection))];
-    const spread = 30 + Math.sqrt(this.nodes.length) * 7;
-    this.anchors = new Map(
-      names.map((name, index) => {
-        const y = names.length === 1 ? 0 : 1 - (index / (names.length - 1)) * 2;
-        const ring = Math.sqrt(1 - y * y);
-        const theta = index * 2.399963;
-        const anchor = new Vector3(Math.cos(theta) * ring, y, Math.sin(theta) * ring);
-
-        return [name, anchor.multiplyScalar(spread)];
-      }),
-    );
-
-    this.sparks = [];
-    this.resizeLayers();
-    this.refreshVisibleLinks();
-    this.refreshLit();
-
-    this.graph.graphData({
-      nodes: this.nodes,
-      links: this.links.map((link): SceneLink => ({ source: link.a.id, target: link.b.id })),
-    });
+    this.setVisible(this.visible);
   }
-
-  setVisible(visible: ReadonlySet<string>) {
-    this.visible = visible;
-    this.graph.nodeVisibility((node) => this.visible.has(String(node.id)));
-    this.refreshVisibleLinks();
-    this.refreshLit();
+  setVisible(ids: ReadonlySet<string>) {
+    this.visible = ids;
+    this.stars = [...this.byId.values()].filter((n) => ids.has(n.id));
+    this.hubs = this.stars.toSorted((a, b) => b.linkCount - a.linkCount).slice(0, 32);
+    this.invalidate();
   }
-
-  setSelected(id: string | undefined) {
-    if (id === this.selected) return;
+  setSelected(id?: string) {
+    if (this.selected && !id) this.fit();
     this.selected = id;
-    this.refreshLit();
+    this.invalidate();
   }
+  frameInitial(id?: string) {
+    if (id) this.flyTo(id);
+    else this.fit();
+  }
+  flyTo(id: string) {
+    const n = this.byId.get(id);
 
-  /** Bring a node into view: a slow dolly that ends looking at it. */
-  flyTo(id: string, duration = 1300) {
-    const node = this.byId.get(id);
+    if (!n) return;
+    let extent = 0;
 
-    if (!node || node.x === undefined) {
-      this.pendingFocus = id;
+    for (const neighborId of this.neighbours.get(n.id) ?? []) {
+      const other = this.byId.get(neighborId);
+
+      if (other && this.visible.has(neighborId))
+        extent = Math.max(extent, Math.hypot(n.x - other.x, n.y - other.y, n.z - other.z));
+    }
+
+    const zoom = extent ? Math.max(0.7, Math.min(1.85, 1 / extent)) : 1.35;
+    this.move({ ...this.pose, x: n.x, y: n.y, z: n.z, zoom });
+  }
+  fit() {
+    this.move(home);
+  }
+  zoomBy(f: number) {
+    this.flight = undefined;
+    this.pose.zoom = Math.max(0.45, Math.min(6, this.pose.zoom * f));
+    this.invalidate();
+  }
+  private move(to: typeof home) {
+    this.flight = { from: { ...this.pose }, to, start: performance.now() };
+    this.invalidate();
+  }
+  private invalidate = () => {
+    if (!this.shown || document.hidden) {
+      cancelAnimationFrame(this.frame);
+      this.frame = 0;
 
       return;
     }
 
-    this.touched = true;
-    const camera = this.camera;
-    const target = new Vector3(node.x, node.y ?? 0, node.z ?? 0);
-    const direction = camera.position.clone().sub(target);
+    if (!this.frame) this.frame = requestAnimationFrame(this.draw);
+  };
+  private draw = (now: number) => {
+    this.frame = 0;
 
-    // Frame the page with its neighbours, so the selection shows its context instead of filling the
-    // view with one glowing sphere.
-    let reach = node.radius * 4;
+    if (this.flight) {
+      const { from, to, start } = this.flight;
+      const t = reducedMotion() ? 1 : Math.max(0, Math.min(1, (now - start) / 650));
+      const u = t * t * (3 - 2 * t);
 
-    for (const near of this.neighbours.get(id) ?? []) {
-      const other = this.byId.get(near);
+      for (const key of ["yaw", "pitch", "zoom", "x", "y", "z"] as const)
+        this.pose[key] = from[key] + (to[key] - from[key]) * u;
 
-      if (other?.x !== undefined && this.visible.has(near))
-        reach = Math.max(
-          reach,
-          this.scratch.set(other.x, other.y ?? 0, other.z ?? 0).distanceTo(target) +
-            other.radius * 2,
-        );
+      if (t === 1) this.flight = undefined;
+      else this.invalidate();
     }
 
-    const vertical = (camera.fov * Math.PI) / 360;
-    const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
+    const { width: w, height: h, ctx: c, pose: p } = this;
+    c.clearRect(0, 0, w, h);
+    const scale = Math.min(w * 0.46, h * 0.41) * p.zoom;
 
-    const distance = Math.min(
-      this.orbit.maxDistance,
-      Math.max(90, (reach * 1.15) / Math.sin(Math.min(vertical, horizontal))),
-    );
+    const cy = Math.cos(p.yaw),
+      sy = Math.sin(p.yaw),
+      cp = Math.cos(p.pitch),
+      sp = Math.sin(p.pitch);
 
-    if (direction.lengthSq() < 1e-6) direction.set(0, 0, 1);
-    direction.normalize().multiplyScalar(distance);
-    const position = target.clone().add(direction);
+    for (const n of this.stars) {
+      const x = n.x - p.x,
+        y = n.y - p.y,
+        z = n.z - p.z;
 
-    this.flight(this.instant() ? 0 : duration);
-    this.graph.cameraPosition(position, target, this.instant() ? 0 : duration);
-  }
-
-  zoomBy(factor: number) {
-    this.touched = true;
-    const camera = this.camera;
-    const controls = this.controls();
-    const target = controls.target.clone();
-    const offset = camera.position.clone().sub(target);
-
-    const distance = Math.min(
-      controls.maxDistance,
-      Math.max(controls.minDistance, offset.length() / factor),
-    );
-
-    offset.setLength(distance);
-    const duration = this.instant() ? 0 : 480;
-    this.flight(duration);
-    this.graph.cameraPosition(target.clone().add(offset), target, duration);
-  }
-
-  /** Frame every visible page: a bounding sphere seen from the current viewing angle. */
-  fit(duration = 900) {
-    const shown = this.nodes.filter((node) => this.visible.has(node.id) && node.x !== undefined);
-
-    if (!shown.length) return;
-    const centre = new Vector3();
-
-    for (const node of shown) centre.add(this.scratch.set(node.x ?? 0, node.y ?? 0, node.z ?? 0));
-
-    centre.divideScalar(shown.length);
-    let radius = 0;
-
-    for (const node of shown) {
-      const distance = this.scratch.set(node.x ?? 0, node.y ?? 0, node.z ?? 0).distanceTo(centre);
-
-      radius = Math.max(radius, distance + node.radius * 1.5);
+      const d = z * cy - x * sy;
+      n.depth = y * sp + d * cp;
+      const perspective = 3.8 / (3.8 - n.depth);
+      n.sx = w / 2 + (x * cy + z * sy) * scale * perspective;
+      n.sy = h / 2 + (y * cp - d * sp) * scale * perspective;
+      n.size = Math.max(
+        2.4,
+        (3 + Math.sqrt(n.linkCount) * 2.3) * perspective * Math.sqrt(p.zoom) * Math.min(1, w / 480),
+      );
     }
 
-    const camera = this.camera;
-    const vertical = (camera.fov * Math.PI) / 360;
-    const horizontal = Math.atan(Math.tan(vertical) * camera.aspect);
-    const distance = Math.max(60, (radius * 1.08) / Math.sin(Math.min(vertical, horizontal)));
-    const direction = camera.position.clone().sub(this.controls().target);
+    this.stars.sort((a, b) => a.depth - b.depth);
+    const hover = this.mouse && pick(this.stars, this.mouse.x, this.mouse.y, 11);
+    this.canvas.classList.toggle("clickable", !!hover);
+    const active = hover?.id ?? this.selected;
+    const near = active ? this.neighbours.get(active) : undefined;
 
-    if (direction.lengthSq() < 1e-6) direction.set(0, 0, 1);
-    direction.setLength(distance);
-    const time = this.instant() ? 0 : duration;
+    for (const [a, b] of this.links) {
+      if (!this.visible.has(a.id) || !this.visible.has(b.id)) continue;
+      const lit = active === a.id || active === b.id;
+      const local = a.collection === b.collection;
+      c.globalAlpha = lit ? 0.87 : active ? 0.055 : local ? 0.37 : 0.14;
+      c.lineWidth = lit ? 1.65 : 1;
+      c.strokeStyle = lit ? this.accent : local ? this.tone(a) : this.ink;
+      c.beginPath();
+      c.moveTo(a.sx, a.sy);
+      c.lineTo(b.sx, b.sy);
+      c.stroke();
+    }
 
-    this.flight(time);
-    this.graph.cameraPosition(centre.clone().add(direction), centre, time);
-  }
+    for (const n of this.stars) {
+      const { sx: x, sy: y, size: r } = n;
 
-  resize(width: number, height: number) {
-    if (width < 1 || height < 1) return;
-    this.graph.width(width).height(height);
-    this.bloom.setSize(width, height);
-  }
+      if (x < -r || y < -r || x > w + r || y > h + r) continue;
+      const lit = active === n.id;
+      c.globalAlpha =
+        lit || near?.has(n.id)
+          ? 1
+          : active
+            ? 0.23
+            : Math.min(1, Math.max(0.4, 0.83 + n.depth * 0.42));
+      const tone = this.tone(n);
+      c.drawImage(this.sprite(tone), x - r, y - r, 2 * r, 2 * r);
+      c.lineWidth = 1;
 
-  /** The initial view: the focused page, or the whole graph. */
-  frameInitial(focus: string | undefined) {
-    this.pendingFocus = focus;
-    this.touched = false;
-
-    if (this.ticks > 0) this.applyInitial(true);
-  }
-
-  dispose() {
-    this.disposed = true;
-    window.clearTimeout(this.resumeTimer);
-    window.clearTimeout(this.flightTimer);
-    const renderer = this.graph.renderer();
-    const controls = this.controls();
-    controls.removeEventListener("start", this.onControlStart);
-    controls.removeEventListener("end", this.onControlEnd);
-    renderer.domElement.removeEventListener("webglcontextlost", this.onContextLost);
-    this.graph.scene().onBeforeRender = () => {};
-
-    // eslint-disable-next-line no-underscore-dangle -- 3d-force-graph's documented teardown
-    this.graph._destructor();
-    this.bloom.dispose();
-    renderer.forceContextLoss();
-    this.labelsHost.replaceChildren();
-    this.labels.clear();
-    this.host.replaceChildren();
-  }
-
-  // ── Internals ─────────────────────────────────────────────────────────────
-
-  private glow(core: number, falloff: number) {
-    const material = glowMaterial(core, falloff);
-    this.glows.push(material);
-
-    return material;
-  }
-
-  private controls() {
-    return this.orbit;
-  }
-
-  private instant() {
-    return reducedMotion();
-  }
-
-  private readonly onControlStart = () => {
-    this.interacted();
-  };
-
-  private readonly onControlEnd = () => {
-    this.scheduleResume(5000);
-  };
-
-  private interacted() {
-    this.touched = true;
-    this.pendingFocus = undefined;
-    this.controls().autoRotate = false;
-    window.clearTimeout(this.resumeTimer);
-  }
-
-  private scheduleResume(delay: number) {
-    window.clearTimeout(this.resumeTimer);
-    this.resumeTimer = window.setTimeout(() => this.applyMotion(), delay);
-  }
-
-  /** Auto-rotation pauses for a camera flight so the two never fight. */
-  private flight(duration: number) {
-    this.controls().autoRotate = false;
-    window.clearTimeout(this.flightTimer);
-    this.flightTimer = window.setTimeout(() => this.applyMotion(), duration + 2500);
-  }
-
-  private applyMotion() {
-    if (this.disposed) return;
-    const still = this.instant();
-    const controls = this.controls();
-    controls.autoRotate = !still;
-    controls.autoRotateSpeed = 0.32;
-    controls.enableDamping = !still;
-    controls.dampingFactor = 0.075;
-  }
-
-  private tick() {
-    this.ticks++;
-
-    if (this.ticks === 1) this.applyInitial(false);
-  }
-
-  private settled() {
-    if (!this.touched) this.applyInitial(true);
-  }
-
-  private applyInitial(animate: boolean) {
-    if (this.touched) return;
-    const focus = this.pendingFocus;
-
-    if (focus && this.byId.get(focus)?.x !== undefined) {
-      this.flyTo(focus, animate ? 1200 : 0);
-      this.touched = false;
-    } else this.fit(animate ? 1100 : 0);
-  }
-
-  private clusterForce() {
-    const force = (alpha: number) => {
-      for (const node of this.nodes) {
-        const anchor = this.anchors.get(node.collection);
-
-        if (!anchor || node.x === undefined) continue;
-        const k = 0.018 * alpha;
-        node.vx = (node.vx ?? 0) + (anchor.x - node.x) * k;
-        node.vy = (node.vy ?? 0) + (anchor.y - (node.y ?? 0)) * k;
-        node.vz = (node.vz ?? 0) + (anchor.z - (node.z ?? 0)) * k;
+      if (lit || n.linkCount >= 7) {
+        c.strokeStyle = lit ? this.ink : tone;
+        c.globalAlpha *= lit ? 1 : 0.42;
+        c.beginPath();
+        c.arc(x, y, r + 4, 0, Math.PI * 2);
+        c.stroke();
       }
-    };
-
-    return Object.assign(force, { initialize: () => {} });
-  }
-
-  private paint(node: SceneNode) {
-    node.colour.copy(
-      this.palette.get(node.collection ?? "") ?? this.palette.get("") ?? new Color("#e6e8ef"),
-    );
-
-    if (node.view) node.view.material.color.copy(node.colour).lerp(new Color(1, 1, 1), 0.28);
-  }
-
-  private nodeObject(id: string) {
-    const node = this.byId.get(id);
-
-    if (!node) return new Group();
-
-    const material = new MeshBasicMaterial({
-      color: node.colour.clone().lerp(new Color(1, 1, 1), 0.28),
-      transparent: true,
-      opacity: node.alpha,
-    });
-
-    const group = new Group();
-    group.add(new Mesh(sphere, material));
-    group.scale.setScalar(node.radius * node.scale);
-    node.view = { group, material };
-
-    return group;
-  }
-
-  private hover(id: string | undefined) {
-    if (id === this.hovered) return;
-    this.hovered = id;
-    this.refreshLit();
-  }
-
-  private refreshLit() {
-    const lit = new Set<string>();
-
-    for (const id of [this.selected, this.hovered]) {
-      if (!id || !this.visible.has(id)) continue;
-      lit.add(id);
-
-      for (const other of this.neighbours.get(id) ?? [])
-        if (this.visible.has(other)) lit.add(other);
     }
 
-    this.lit = lit;
+    c.globalAlpha = 1;
+    this.labels(active);
+  };
+  private tone(n: Star) {
+    return this.palette.get(n.collection ?? "") || this.accent;
   }
+  private labels(active?: string) {
+    const { ctx: c, width: w, height: h } = this;
 
-  private refreshVisibleLinks() {
-    this.visibleLinks = [];
-    this.links.forEach((link, index) => {
-      if (this.visible.has(link.a.id) && this.visible.has(link.b.id)) this.visibleLinks.push(index);
-    });
-  }
-
-  private resizeLayers() {
-    const nodeCount = this.nodes.length;
-    const halo = this.haloLayer.geometry;
-
-    halo.setAttribute("position", new BufferAttribute(new Float32Array(nodeCount * 3), 3));
-    halo.setAttribute("tint", new BufferAttribute(new Float32Array(nodeCount * 3), 3));
-    halo.setAttribute("size", new BufferAttribute(new Float32Array(nodeCount), 1));
-    halo.setAttribute("alpha", new BufferAttribute(new Float32Array(nodeCount), 1));
-
-    const lines = this.linkLayer.geometry;
-    const vertices = this.links.length * 2;
-    lines.setAttribute("position", new BufferAttribute(new Float32Array(vertices * 3), 3));
-    lines.setAttribute("tint", new BufferAttribute(new Float32Array(vertices * 3), 3));
-    lines.setAttribute("alpha", new BufferAttribute(new Float32Array(vertices), 1));
-
-    this.writeLinkTints();
-  }
-
-  private writeLinkTints() {
-    if (!this.linkLayer.geometry.getAttribute("tint")) return;
-    const tint = attribute(this.linkLayer, "tint");
-
-    this.links.forEach((link, index) => {
-      tint.setXYZ(index * 2, link.a.colour.r, link.a.colour.g, link.a.colour.b);
-      tint.setXYZ(index * 2 + 1, link.b.colour.r, link.b.colour.g, link.b.colour.b);
-    });
-    tint.needsUpdate = true;
-
-    const halo = attribute(this.haloLayer, "tint");
-    this.nodes.forEach((node, index) =>
-      halo.setXYZ(index, node.colour.r, node.colour.g, node.colour.b),
-    );
-    halo.needsUpdate = true;
-  }
-
-  private stars() {
-    const count = 1400;
-    const layer = pointsLayer(count, this.glow(0.9, 6));
-    const rand = random(7);
-    const position = attribute(layer, "position");
-    const tint = attribute(layer, "tint");
-    const size = attribute(layer, "size");
-    const alpha = attribute(layer, "alpha");
-
-    const tones = [
-      new Color("#9fb4ff"),
-      new Color("#c9a7ff"),
-      new Color("#ffffff"),
-      new Color("#7de3f0"),
+    const used = [
+      { x: 0, y: 0, width: 130, height: 64 },
+      { x: w - 70, y: h - 165, width: 70, height: 165 },
     ];
 
-    for (let index = 0; index < count; index++) {
-      const u = rand() * 2 - 1;
-      const theta = rand() * Math.PI * 2;
-      const ring = Math.sqrt(1 - u * u);
-      const distance = 900 + rand() * 1500;
-      position.setXYZ(
-        index,
-        Math.cos(theta) * ring * distance,
-        u * distance,
-        Math.sin(theta) * ring * distance,
-      );
-      const tone = tones[Math.floor(rand() * tones.length)] ?? tones[0];
+    const targets = active ? [this.byId.get(active)] : this.hubs;
 
-      if (tone) tint.setXYZ(index, tone.r, tone.g, tone.b);
-      size.setX(index, (2 + rand() * 4.5) * (distance / 1200));
-      alpha.setX(index, 0.12 + rand() ** 3 * 0.65);
-    }
+    const seen = new Set<string | null>();
+    c.textBaseline = "middle";
+    c.font = (active ? "600 13px " : "500 12px ") + getComputedStyle(this.canvas).fontFamily;
 
-    return layer;
-  }
+    for (const n of targets) {
+      if (used.length >= (w < 480 ? 5 : 8)) break;
 
-  private dust() {
-    const count = 320;
-    const layer = pointsLayer(count, this.glow(0, 2.5));
-    const rand = random(19);
-    const position = attribute(layer, "position");
-    const tint = attribute(layer, "tint");
-    const size = attribute(layer, "size");
-    const alpha = attribute(layer, "alpha");
+      if (!n || seen.has(n.collection)) continue;
 
-    for (let index = 0; index < count; index++) {
-      const u = rand() * 2 - 1;
-      const theta = rand() * Math.PI * 2;
-      const ring = Math.sqrt(1 - u * u);
-      const distance = 40 + rand() ** 0.7 * 420;
-      position.setXYZ(
-        index,
-        Math.cos(theta) * ring * distance,
-        u * distance * 0.8,
-        Math.sin(theta) * ring * distance,
-      );
-      tint.setXYZ(index, 0.62, 0.66, 1);
-      size.setX(index, 1.2 + rand() * 2.4);
-      alpha.setX(index, 0.05 + rand() * 0.14);
-    }
+      if (n.sx < 0 || n.sy < 0 || n.sx > w || n.sy > h) continue;
+      const count = this.neighbours.get(n.id)?.size ?? 0;
+      const suffix = active ? `  ·  ${count} ${count === 1 ? "link" : "links"}` : "";
+      let title = n.title;
+      const max = Math.min(w - 32, active ? 340 : 154);
 
-    return layer;
-  }
+      while (title.length > 1 && c.measureText(title + suffix).width > max)
+        title = title.slice(0, -2) + "…";
 
-  private emit(linkIndex: number) {
-    if (this.sparks.length >= maxSparks) return;
-    const link = this.links[linkIndex];
+      const label = title + suffix,
+        width = c.measureText(label).width + 16,
+        height = 26;
 
-    if (!link) return;
+      const x = Math.max(6, Math.min(w - width - 6, n.sx - width / 2));
 
-    const length = Math.hypot(
-      (link.a.x ?? 0) - (link.b.x ?? 0),
-      (link.a.y ?? 0) - (link.b.y ?? 0),
-      (link.a.z ?? 0) - (link.b.z ?? 0),
-    );
+      for (const y of [
+        n.sy + n.size + 7,
+        n.sy - n.size - height - 7,
+        n.sy + n.size + 30,
+        n.sy - n.size - height - 30,
+        n.sy + n.size + 56,
+        n.sy - n.size - height - 56,
+        n.sy + n.size + 82,
+        n.sy - n.size - height - 82,
+        ...(active ? [68, h - 70] : []),
+      ]) {
+        if (
+          y < 5 ||
+          y + height > h - 39 ||
+          used.some(
+            (b) => x < b.x + b.width && x + width > b.x && y < b.y + b.height && y + height > b.y,
+          )
+        )
+          continue;
 
-    let forward = Math.random() < 0.5;
+        if (
+          !active &&
+          this.stars.some(
+            (s) =>
+              Math.abs(s.sx - x - width / 2) < width / 2 + s.size &&
+              Math.abs(s.sy - y - height / 2) < height / 2 + s.size,
+          )
+        )
+          continue;
 
-    if (this.selected && (link.a.id === this.selected || link.b.id === this.selected))
-      forward = link.a.id === this.selected; // impulses leave the selected page
-
-    this.sparks.push({
-      link: linkIndex,
-      t: 0,
-      speed: Math.min(1.4, 38 / Math.max(10, length)) * (0.8 + Math.random() * 0.5),
-      forward,
-    });
-  }
-
-  private frame() {
-    if (this.disposed) return;
-    const now = performance.now();
-    const dt = Math.min(0.1, (now - this.lastFrame) / 1000);
-    this.lastFrame = now;
-    const still = this.instant();
-
-    if (still !== this.wasStill) {
-      this.wasStill = still;
-      this.applyMotion();
-    }
-
-    const camera = this.camera;
-    const renderer = this.graph.renderer();
-    const scale = renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360));
-
-    // However close the camera gets, a glow never grows past a fraction of the view: stacked
-    // additive halos would otherwise wash the whole canvas out to white.
-    const maxSize = renderer.domElement.height * 0.16;
-
-    for (const material of this.glows) {
-      const uniform = material.uniforms.uScale;
-      const limit = material.uniforms.uMaxSize;
-
-      if (uniform) uniform.value = scale;
-
-      if (limit) limit.value = maxSize;
-    }
-
-    const rate = 1 - Math.exp(-dt * (still ? 60 : 9));
-    const focused = this.lit.size > 0;
-    const time = now / 1000;
-
-    // Nodes and their halos.
-    const haloPosition = attribute(this.haloLayer, "position");
-    const haloSize = attribute(this.haloLayer, "size");
-    const haloAlpha = attribute(this.haloLayer, "alpha");
-
-    this.nodes.forEach((node, index) => {
-      const shown = this.visible.has(node.id);
-      const inFocus = !focused || this.lit.has(node.id);
-      const isSelected = node.id === this.selected;
-      const isHovered = node.id === this.hovered;
-      node.alpha = ease(node.alpha, shown ? (inFocus ? 1 : 0.13) : 0, rate);
-      node.scale = ease(node.scale, isSelected ? 1.5 : isHovered ? 1.3 : 1, rate);
-      node.pulse = still ? 0 : Math.max(0, node.pulse - dt * 1.6);
-
-      const view = node.view;
-
-      if (view) {
-        view.material.opacity = Math.min(1, node.alpha);
-        view.group.scale.setScalar(node.radius * node.scale * (1 + node.pulse * 0.18));
-      }
-
-      haloPosition.setXYZ(index, node.x ?? 0, node.y ?? 0, node.z ?? 0);
-      const breathe = isSelected && !still ? 1 + Math.sin(time * 2.4) * 0.12 : 1;
-      haloSize.setX(index, node.radius * node.scale * (4.6 + node.pulse * 3) * breathe);
-      const base = 0.34 + Math.min(0.3, node.linkCount * 0.02);
-      haloAlpha.setX(
-        index,
-        shown ? node.alpha * (base + (isSelected ? 0.35 : 0) + node.pulse * 0.55) : 0,
-      );
-    });
-
-    haloPosition.needsUpdate = true;
-    haloSize.needsUpdate = true;
-    haloAlpha.needsUpdate = true;
-
-    // Links: a gradient from one page's colour to the other's.
-    const linkPosition = attribute(this.linkLayer, "position");
-    const linkAlpha = attribute(this.linkLayer, "alpha");
-
-    this.links.forEach((link, index) => {
-      const shown = this.visible.has(link.a.id) && this.visible.has(link.b.id);
-
-      const touches =
-        link.a.id === this.selected ||
-        link.b.id === this.selected ||
-        link.a.id === this.hovered ||
-        link.b.id === this.hovered;
-
-      link.alpha = ease(link.alpha, shown ? (focused ? (touches ? 0.9 : 0.025) : 0.2) : 0, rate);
-      linkPosition.setXYZ(index * 2, link.a.x ?? 0, link.a.y ?? 0, link.a.z ?? 0);
-      linkPosition.setXYZ(index * 2 + 1, link.b.x ?? 0, link.b.y ?? 0, link.b.z ?? 0);
-      linkAlpha.setX(index * 2, link.alpha * Math.min(1, link.a.alpha + 0.2));
-      linkAlpha.setX(index * 2 + 1, link.alpha * Math.min(1, link.b.alpha + 0.2));
-    });
-
-    linkPosition.needsUpdate = true;
-    linkAlpha.needsUpdate = true;
-
-    this.updateSparks(dt, still, focused);
-    this.updateRing(camera, rate, time, still);
-
-    if (!still) this.starLayer.rotation.y += dt * 0.004;
-
-    if (!still) this.dustLayer.rotation.y -= dt * 0.01;
-
-    this.updateLabels(camera);
-  }
-
-  private updateSparks(dt: number, still: boolean, focused: boolean) {
-    const position = attribute(this.sparkLayer, "position");
-    const tint = attribute(this.sparkLayer, "tint");
-    const size = attribute(this.sparkLayer, "size");
-    const alpha = attribute(this.sparkLayer, "alpha");
-
-    if (still) {
-      this.sparks = [];
-    } else if (this.visibleLinks.length) {
-      // Background chatter, plus a steady volley along the focused page's links.
-      this.emitDebt += dt * Math.min(14, 1.5 + this.visibleLinks.length * 0.07);
-
-      while (this.emitDebt >= 1) {
-        this.emitDebt -= 1;
-        const pick = this.visibleLinks[Math.floor(Math.random() * this.visibleLinks.length)];
-
-        if (pick !== undefined) this.emit(pick);
-      }
-
-      if (focused && this.selected) {
-        const own = this.visibleLinks.filter((index) => {
-          const link = this.links[index];
-
-          return link && (link.a.id === this.selected || link.b.id === this.selected);
-        });
-
-        if (own.length && Math.random() < dt * Math.min(9, 2 + own.length)) {
-          const pick = own[Math.floor(Math.random() * own.length)];
-
-          if (pick !== undefined) this.emit(pick);
+        if (Math.abs(y + height / 2 - n.sy) > n.size + 25) {
+          c.strokeStyle = this.tone(n);
+          c.globalAlpha = 0.6;
+          c.beginPath();
+          c.moveTo(n.sx, n.sy + Math.sign(y - n.sy) * (n.size + 2));
+          c.lineTo(n.sx, y + height / 2);
+          c.stroke();
         }
+
+        c.fillStyle = this.ground;
+        c.globalAlpha = active ? 0.98 : 0.78;
+        c.beginPath();
+        c.roundRect(x, y, width, height, 7);
+        c.fill();
+        c.globalAlpha = 1;
+        c.fillStyle = active ? this.ink : this.tone(n);
+        c.fillText(label, x + 8, y + height / 2);
+        used.push({ x, y, width, height });
+        seen.add(n.collection);
+        break;
       }
-    }
-
-    const white = new Color(1, 1, 1);
-    const colour = new Color();
-    let count = 0;
-
-    this.sparks = this.sparks.filter((spark) => {
-      const link = this.links[spark.link];
-
-      if (!link) return false;
-      spark.t += dt * spark.speed;
-      const [from, to] = spark.forward ? [link.a, link.b] : [link.b, link.a];
-
-      if (spark.t >= 1) {
-        to.pulse = Math.min(1, to.pulse + 0.7);
-
-        return false;
-      }
-
-      const t = spark.t;
-      position.setXYZ(
-        count,
-        (from.x ?? 0) + ((to.x ?? 0) - (from.x ?? 0)) * t,
-        (from.y ?? 0) + ((to.y ?? 0) - (from.y ?? 0)) * t,
-        (from.z ?? 0) + ((to.z ?? 0) - (from.z ?? 0)) * t,
-      );
-      colour.copy(from.colour).lerp(to.colour, t).lerp(white, 0.35);
-      tint.setXYZ(count, colour.r, colour.g, colour.b);
-      size.setX(count, 4.2);
-      const shown = this.visible.has(link.a.id) && this.visible.has(link.b.id);
-      const dim = focused && !this.lit.has(link.a.id) && !this.lit.has(link.b.id) ? 0.15 : 1;
-      alpha.setX(count, shown ? Math.sin(Math.PI * t) * 0.95 * dim : 0);
-      count++;
-
-      return true;
-    });
-
-    for (let index = count; index < maxSparks; index++) alpha.setX(index, 0);
-    position.needsUpdate = true;
-    tint.needsUpdate = true;
-    size.needsUpdate = true;
-    alpha.needsUpdate = true;
-  }
-
-  private updateRing(camera: PerspectiveCamera, rate: number, time: number, still: boolean) {
-    const node = this.selected ? this.byId.get(this.selected) : undefined;
-    const shown = node && this.visible.has(node.id);
-    const material = this.ring.material;
-    material.opacity = ease(material.opacity, shown ? 0.85 : 0, rate);
-
-    if (node) {
-      this.ring.position.set(node.x ?? 0, node.y ?? 0, node.z ?? 0);
-      const wobble = still ? 1 : 1 + Math.sin(time * 2.4) * 0.05;
-      this.ring.scale.setScalar(node.radius * node.scale * wobble);
-    }
-
-    this.ring.quaternion.copy(camera.quaternion);
-    this.ring.visible = material.opacity > 0.01;
-    this.ring.updateMatrixWorld();
-  }
-
-  private updateLabels(camera: PerspectiveCamera) {
-    const width = this.host.clientWidth;
-    const height = this.host.clientHeight;
-    const wanted = new Map<string, string>();
-
-    const add = (id: string | undefined, kind: string) => {
-      if (id && this.visible.has(id) && !wanted.has(id) && wanted.size < labelLimit)
-        wanted.set(id, kind);
-    };
-
-    add(this.selected, "selected");
-    add(this.hovered, "hovered");
-
-    if (this.lit.size) {
-      for (const id of this.lit) add(id, "near");
-    } else {
-      for (const id of this.hubs) add(id, "hub");
-    }
-
-    for (const [id, element] of this.labels) {
-      if (!wanted.has(id)) {
-        element.remove();
-        this.labels.delete(id);
-      }
-    }
-
-    const scale = height / (2 * Math.tan((camera.fov * Math.PI) / 360));
-    // Screen boxes of the labels placed so far; a label that would overlap one is hidden.
-    const placed: { x: number; y: number; w: number }[] = [];
-
-    for (const [id, kind] of wanted) {
-      const node = this.byId.get(id);
-
-      if (!node || node.x === undefined) continue;
-      let element = this.labels.get(id);
-
-      if (!element) {
-        element = document.createElement("div");
-        element.setAttribute("data-graph-label", "");
-        element.textContent = node.title.length > 36 ? `${node.title.slice(0, 35)}…` : node.title;
-        this.labelsHost.append(element);
-        this.labels.set(id, element);
-      }
-
-      element.dataset.kind = kind;
-      const point = this.scratch.set(node.x, node.y ?? 0, node.z ?? 0);
-      const depth = -point.clone().applyMatrix4(camera.matrixWorldInverse).z;
-      point.project(camera);
-
-      if (depth <= 0 || point.z > 1) {
-        element.style.opacity = "0";
-        continue;
-      }
-
-      const x = ((point.x + 1) / 2) * width;
-      const y = ((1 - point.y) / 2) * height + (node.radius * node.scale * scale) / depth + 6;
-
-      const fade =
-        kind === "selected" || kind === "hovered" ? 1 : Math.min(1, Math.max(0.35, 260 / depth));
-
-      const w = Math.min(260, element.textContent.length * 6.6 + 20);
-
-      if (placed.some((box) => Math.abs(box.x - x) < (box.w + w) / 2 && Math.abs(box.y - y) < 22)) {
-        element.style.opacity = "0";
-        continue;
-      }
-
-      placed.push({ x, y, w });
-
-      element.style.opacity = String(Math.min(1, node.alpha) * fade);
-      element.style.transform = `translate3d(${x.toFixed(1)}px, ${y.toFixed(1)}px, 0) translateX(-50%)`;
     }
   }
 }

@@ -1,3 +1,4 @@
+import { constellation, pick } from "../../src/components/graph/constellation.ts";
 import { GraphSchema } from "@brain/shared";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -77,4 +78,13 @@ it("gives an empty graph finite bounds", () => {
 
   expect(Object.values(bounds).every(Number.isFinite)).toBe(true);
   expect(bounds.width).toBeGreaterThan(0);
+});
+
+it("keeps every page in space and picks the front surface when projections overlap", () => {
+  const nodes = layoutGraph(graph, "3d").nodes;
+  const stars = constellation(nodes);
+  expect(new Set(stars.map((n) => n.id))).toEqual(new Set(graph.nodes.map((n) => n.id)));
+  expect(constellation(nodes)).toEqual(stars);
+  expect(pick(stars, 0, 0, 10)).toBe(stars.at(-1));
+  expect(pick(stars, 100, 0, 10)).toBeUndefined();
 });
