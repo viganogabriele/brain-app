@@ -9,6 +9,7 @@ import {
   Clock3,
   FileText,
   GitCommitHorizontal,
+  GitPullRequest,
   Hash,
   Hourglass,
   Inbox,
@@ -27,6 +28,7 @@ import {
 import { CaptureWidget, LinksWidget, TasksAside, TasksWidget, TextWidget } from "./capture.tsx";
 import { RecentDocuments } from "../../documents.tsx";
 import { ChangesWidget } from "./changes.tsx";
+import { PullsWidget } from "./pulls.tsx";
 import {
   BreakdownWidget,
   ClockWidget,
@@ -85,7 +87,6 @@ export const WIDGETS: WidgetDefinition[] = [
         label: "Name",
         kind: "text",
         placeholder: "From the theme",
-        help: "Defaults to `name:` in theme.md",
       },
       {
         key: "subtitle",
@@ -518,6 +519,19 @@ export const WIDGETS: WidgetDefinition[] = [
       },
       { key: "hour24", label: "24-hour clock", kind: "boolean" },
     ],
+  },
+  {
+    type: "pulls",
+    link: () => ({ to: "/issues" }),
+    label: "My pull requests",
+    description: "Your open pull requests on GitHub, shown while private files are on",
+    icon: GitPullRequest,
+    group: "Vault",
+    defaults: {},
+    size: "l",
+    height: 2,
+    component: PullsWidget,
+    fields: [],
   },
   {
     type: "problems",

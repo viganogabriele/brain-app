@@ -473,7 +473,12 @@ describe("OIDC sign-in", () => {
 
       expect(tokens.length).toBeGreaterThan(0);
 
-      for (const { id_token } of tokens) expect(id_token ?? "").not.toMatch(/eyJ/);
+      // The ciphertext is random base64url, so "eyJ" can occur inside it by chance: only a value
+      // that starts like a JWT would be a token left in the clear.
+      for (const { id_token } of tokens) {
+        expect(id_token).toMatch(/^v1\./);
+        expect(id_token).not.toMatch(/(^|\.)eyJ[\w-]*\.eyJ/);
+      }
     } finally {
       db.close();
     }

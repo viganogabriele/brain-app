@@ -1,4 +1,9 @@
-import { TaskInputSchema, TaskUpdateSchema, TaskListInputSchema } from "@brain/shared";
+import {
+  TaskInputSchema,
+  TaskListInputSchema,
+  TaskShareInputSchema,
+  TaskUpdateSchema,
+} from "@brain/shared";
 import type { Hono } from "hono";
 import type { TaskStore } from "../../tasks/store.ts";
 import type { EventHub } from "../../events/hub.ts";
@@ -52,6 +57,25 @@ export function registerTaskRoutes(app: Hono, store: TaskStore, hub: EventHub) {
     hub.publish({ type: "tasks" });
 
     return context.json({ removed: true });
+  });
+  app.post("/api/tasks/:id/share", async (context) => {
+    const input = TaskShareInputSchema.safeParse(await context.req.json().catch(() => null));
+
+    if (!input.success) return context.json(apiError("bad-request", "Invalid share"), 400);
+    const shared = store.share(context.req.param("id"), input.data);
+
+    if (!shared) return context.json(apiError("not-found", "Task not found"), 404);
+    hub.publish({ type: "tasks" });
+
+    return context.json(shared);
+  });
+  app.post("/api/tasks/:id/unshare", (context) => {
+    const task = store.unshare(context.req.param("id"));
+
+    if (!task) return context.json(apiError("not-found", "Task not found"), 404);
+    hub.publish({ type: "tasks" });
+
+    return context.json(task);
   });
   app.get("/api/tasks", (context) => context.json(store.list()));
   app.post("/api/tasks", async (context) => {

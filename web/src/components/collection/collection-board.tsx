@@ -67,7 +67,7 @@ function BoardColumn({
       data-collapsed={collapsed}
       data-over={isOver && origin !== column.id}
       data-dragging={active ? (column.drop === undefined ? "closed" : "open") : undefined}
-      className="w-72 shrink-0 space-y-3 rounded-3xl p-4"
+      className="min-w-60 flex-1 space-y-3 rounded-3xl p-3"
     >
       <h2 className="flex items-center justify-between gap-3 px-1 pb-3 font-medium">
         <span className="flex min-w-0 items-center gap-2 truncate">
@@ -331,7 +331,7 @@ export function CollectionBoard({
       onDragEnd={dragEnd}
       onDragCancel={() => setDragging(null)}
     >
-      <div data-collection-board className="flex gap-5 overflow-x-auto pb-4">
+      <div data-collection-board className="flex gap-3 overflow-x-auto pb-4">
         {columns.map((column) => {
           const cards = items.filter((item) => columnOf(item) === column);
 

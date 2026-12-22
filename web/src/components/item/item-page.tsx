@@ -1,5 +1,5 @@
 import { ProjectDocuments } from "../documents.tsx";
-import { WorkPanel } from "../projects/work-panel.tsx";
+import { ItemTasks } from "../tasks/item-tasks.tsx";
 import { isProjectCollection } from "../issues/issue-meta.ts";
 import { fieldText } from "../fields/field-value-view.tsx";
 import { Email, emailAddress } from "../fields/email.tsx";
@@ -125,7 +125,7 @@ function Direction({ entry }: { entry: LinkedItem }) {
   const Icon = both ? ArrowLeftRight : entry.outgoing ? ArrowRight : ArrowLeft;
 
   return (
-    <span data-link-direction title={label}>
+    <span data-link-direction data-tip={label}>
       <Icon aria-hidden="true" className="size-3.5" />
       <span className="sr-only">{label}</span>
     </span>
@@ -259,6 +259,8 @@ export function ItemPage({ path }: { path: string }) {
     rows: item.linked.filter((entry) => entry.item.collection === group.name),
   }));
 
+  // A project is mostly what is left to do on it; other pages are mostly their text.
+  const isProject = isProjectCollection(collection);
   const hasRepository = githubRepository(item) !== null;
 
   async function copyContext(current: ItemDetail) {
@@ -420,6 +422,7 @@ export function ItemPage({ path }: { path: string }) {
               </Disclosure>
             </section>
           )}
+          {isProject && <ItemTasks item={item} today={today} />}
           <section aria-label="Body" data-item-page-body>
             {item.frontmatterError && (
               <div role="alert" data-item-frontmatter-error>
@@ -440,14 +443,10 @@ export function ItemPage({ path }: { path: string }) {
               )}
             </SourceEditor>
           </section>
+          {!isProject && <ItemTasks item={item} today={today} />}
           <PersonDelegations item={item} today={today} />
           <ProjectIssues item={item} collection={collection} today={today} />
-          {isProjectCollection(collection) && (
-            <>
-              <ProjectDocuments item={item} />
-              <WorkPanel project={item.path} />
-            </>
-          )}
+          {isProject && <ProjectDocuments item={item} />}
           <GithubActivity item={item} />
           <section aria-label="History" data-item-page-history>
             <Disclosure title={<span className="text-sm font-medium">History</span>}>
@@ -486,7 +485,7 @@ export function ItemPage({ path }: { path: string }) {
               ) : (
                 <p className="px-1 py-2 text-sm text-muted-foreground">No properties</p>
               )}
-              <p data-item-path title={item.path}>
+              <p data-item-path data-tip={item.path}>
                 {item.path}
               </p>
             </Disclosure>

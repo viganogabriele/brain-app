@@ -1,9 +1,11 @@
-import { assignments } from "../../src/http/assignments.ts";
 import { expect, it } from "vite-plus/test";
 import { loadConfig } from "../../src/config.ts";
 import { EventHub } from "../../src/events/hub.ts";
 import { readLog } from "../../src/git/log.ts";
 import { createApp } from "../../src/http/app.ts";
+import { registerShareRoutes } from "../../src/http/share.ts";
+import { registerTaskRoutes } from "../../src/http/routes/tasks.ts";
+import { openTaskStore } from "../../src/tasks/store.ts";
 import { VaultIndex } from "../../src/index/vault-index.ts";
 import { localSyncStatus } from "../../src/sync/status.ts";
 import { copyExampleVault } from "../helpers/example-vault.ts";
@@ -145,7 +147,8 @@ it("accepts same-origin writes behind Tailscale Serve, which forwards HTTPS as p
 
 it("serves the isolated guest page without granting access to the owner API", async () => {
   const vault = await copyExampleVault();
-  const store = assignments(":memory:");
+  const store = openTaskStore(":memory:");
+  const hub = new EventHub();
 
   const index = await VaultIndex.open(vault.root, {
     timezone: "UTC",
@@ -156,18 +159,18 @@ it("serves the isolated guest page without granting access to the owner API", as
     const app = createApp({
       config: loadConfig({ VAULT_PATH: vault.root, ALLOWED_USER: "owner@example.com" }),
       index,
-      hub: new EventHub(),
+      hub,
       sync: localSyncStatus(false),
       readLog,
-      guestRoutes: (routes) => store.publicRoutes(routes),
-      register: (routes) => store.owner(routes),
+      guestRoutes: (routes) => registerShareRoutes(routes, store, hub),
+      register: (routes) => registerTaskRoutes(routes, store, hub),
     });
 
     const page = await app.request("/share");
     expect(page.status).toBe(200);
     expect(await page.text()).not.toContain('nonce="undefined"');
     expect((await app.request("/share/app.js")).status).toBe(200);
-    expect((await app.request("/api/assignments?private=1")).status).toBe(401);
+    expect((await app.request("/api/tasks")).status).toBe(401);
     expect(
       (
         await app.request("/share/task", {

@@ -45,8 +45,8 @@ it("shows one phone navigation row with the month in its week label and Today", 
   expect(
     within(row)
       .getAllByRole("button")
-      .map((button) => button.textContent),
-  ).toEqual(["‹", "›", "Today"]);
+      .map((button) => button.getAttribute("aria-label") ?? button.textContent),
+  ).toEqual(["Previous week", "Next week", "Today"]);
   expect(within(row).getByText("Week of 19 Oct")).toBeTruthy();
   const monthRow = screen.getByRole("heading", { name: "October 2026" }).parentElement;
   expect(monthRow?.classList.contains("hidden")).toBe(true);

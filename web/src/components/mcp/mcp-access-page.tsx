@@ -10,6 +10,7 @@ import { Check, Copy, KeyRound, Lock, ShieldAlert, Trash2, X } from "lucide-reac
 import { useId, useState } from "react";
 import { toast } from "sonner";
 
+import { useTheme } from "../../lib/cockpit.tsx";
 import { useApiClient } from "../../lib/queries.ts";
 import { Badge } from "../ui/badge.tsx";
 import { Button } from "../ui/button.tsx";
@@ -19,14 +20,15 @@ import { EmptyState } from "../ui/empty-state.tsx";
 import { IconBadge } from "../ui/icon-badge.tsx";
 import { Input } from "../ui/input.tsx";
 import { PageHeader } from "../ui/page-header.tsx";
+import { SelectField } from "../ui/select-field.tsx";
 import { Switch } from "../ui/switch.tsx";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs.tsx";
 
 const EXPIRY_OPTIONS = [
-  { value: "", label: "Never expires" },
-  { value: "30", label: "30 days" },
-  { value: "90", label: "90 days" },
-  { value: "365", label: "1 year" },
+  { value: "", label: "Never" },
+  { value: "30", label: "In 30 days" },
+  { value: "90", label: "In 90 days" },
+  { value: "365", label: "In a year" },
 ] as const;
 
 const QUERY_KEY = ["mcp-tokens"] as const;
@@ -44,7 +46,7 @@ function formatDate(iso: string | null): string {
 
   if (Number.isNaN(parsed.getTime())) return iso;
 
-  return parsed.toLocaleString(undefined, {
+  return parsed.toLocaleString("en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
   });
@@ -76,21 +78,33 @@ function copyText(value: string, label: string, onCopied?: () => void) {
   );
 }
 
-function claudeCodeSnippet(endpoint: string): string {
-  return `claude mcp add --transport http brain ${endpoint} --header "Authorization: Bearer \${BRAIN_MCP_TOKEN}"`;
+/** The app's name as an agent lists it among its servers: letters, digits and dashes only. */
+function serverAlias(appName: string): string {
+  return (
+    appName
+      .normalize("NFKD")
+      .replace(/[^\p{ASCII}]/gu, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "") || "vault"
+  );
 }
 
-function codexSnippet(endpoint: string): string {
-  return `[mcp_servers.brain]
+function claudeCodeSnippet(alias: string, endpoint: string): string {
+  return `claude mcp add --transport http ${alias} ${endpoint} --header "Authorization: Bearer \${BRAIN_MCP_TOKEN}"`;
+}
+
+function codexSnippet(alias: string, endpoint: string): string {
+  return `[mcp_servers.${alias}]
 url = "${endpoint}"
 bearer_token_env_var = "BRAIN_MCP_TOKEN"`;
 }
 
-function genericJsonSnippet(endpoint: string, tokenPlaceholder: string): string {
+function genericJsonSnippet(alias: string, endpoint: string, tokenPlaceholder: string): string {
   return JSON.stringify(
     {
       mcpServers: {
-        brain: {
+        [alias]: {
           type: "http",
           url: endpoint,
           headers: {
@@ -146,6 +160,8 @@ export function McpAccessPage() {
   const [createdToken, setCreatedToken] = useState<McpTokenCreateResult | null>(null);
 
   const endpoint = mcpEndpointUrl();
+  const { appName } = useTheme();
+  const alias = serverAlias(appName);
 
   const tokensQuery = useQuery({
     queryKey: QUERY_KEY,
@@ -161,10 +177,10 @@ export function McpAccessPage() {
       setAllowPrivate(false);
       setExpiryDays("");
       void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-      toast.success(`Token "${result.record.name}" created`);
+      toast.success(`Key for "${result.record.name}" created`);
     },
     onError: (error) => {
-      toast.error(error instanceof Error ? error.message : "Could not create token");
+      toast.error(error instanceof Error ? error.message : "Could not create the key");
     },
   });
 
@@ -173,10 +189,10 @@ export function McpAccessPage() {
       api.post(`/api/mcp-tokens/${encodeURIComponent(id)}/revoke`, {}, McpTokenActionResultSchema),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-      toast.success("Token revoked");
+      toast.success("Key revoked");
     },
     onError: (error) => {
-      toast.error(error instanceof Error ? error.message : "Could not revoke token");
+      toast.error(error instanceof Error ? error.message : "Could not revoke the key");
     },
   });
 
@@ -185,10 +201,10 @@ export function McpAccessPage() {
       api.post(`/api/mcp-tokens/${encodeURIComponent(id)}/delete`, {}, McpTokenActionResultSchema),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-      toast.success("Token removed");
+      toast.success("Key deleted");
     },
     onError: (error) => {
-      toast.error(error instanceof Error ? error.message : "Could not remove token");
+      toast.error(error instanceof Error ? error.message : "Could not delete the key");
     },
   });
 
@@ -215,20 +231,22 @@ export function McpAccessPage() {
   return (
     <div className="page-content space-y-6">
       <PageHeader
-        title="MCP access"
+        title="AI agents"
         count={activeCount}
-        description="Issue revocable bearer tokens so coding agents can manage tasks, vault documents, search, and internal issues over Streamable HTTP."
+        description="Let an assistant such as Claude Code or Codex read and edit your vault. Each one gets its own access key, which you can take back at any time."
         icon={<IconBadge icon={KeyRound} tone="lime" size="lg" />}
       />
 
       {createdToken && (
         <Card variant="raised">
           <CardHeader>
-            <CardTitle>Copy your new token now</CardTitle>
+            <CardTitle>Copy your new key now</CardTitle>
             <CardDescription>
-              Token for <strong>{createdToken.record.name}</strong> (
-              {createdToken.record.allowPrivate ? "private items allowed" : "public items only"}).
-              It is stored hashed and will never be shown again.
+              For <strong>{createdToken.record.name}</strong>,{" "}
+              {createdToken.record.allowPrivate
+                ? "private items included"
+                : "without private items"}
+              . It is shown only this once.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -241,16 +259,16 @@ export function McpAccessPage() {
                 <code className="min-w-0 flex-1 break-all font-mono text-xs">
                   {createdToken.token}
                 </code>
-                <CopyButton value={createdToken.token} label="MCP token copied" text="Copy token" />
+                <CopyButton value={createdToken.token} label="Access key copied" text="Copy key" />
                 <Button
                   type="button"
                   size="sm"
                   variant="ghost"
-                  aria-label="Dismiss token"
+                  aria-label="Hide the key"
                   onClick={() => setCreatedToken(null)}
                 >
                   <X aria-hidden="true" />
-                  Dismiss
+                  Hide
                 </Button>
               </div>
             </div>
@@ -258,23 +276,23 @@ export function McpAccessPage() {
         </Card>
       )}
 
-      <div className="grid gap-6 desk:grid-cols-2">
+      <div className="grid gap-6 *:min-w-0 desk:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle>Create token</CardTitle>
+            <CardTitle>New access key</CardTitle>
             <CardDescription>
-              Create one token per client or machine so you can revoke access individually.
+              Make one for each assistant or computer, so each can be removed on its own.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <form className="space-y-4" onSubmit={handleSubmit}>
               <div className="space-y-1.5">
-                <label htmlFor={nameId} className="text-sm font-medium">
-                  Client name
+                <label htmlFor={nameId} className="block text-sm font-medium">
+                  Name
                 </label>
                 <Input
                   id={nameId}
-                  placeholder="e.g. Claude Code — laptop"
+                  placeholder="Claude Code on my laptop"
                   maxLength={80}
                   value={name}
                   onChange={(event) => setName(event.target.value)}
@@ -282,21 +300,16 @@ export function McpAccessPage() {
               </div>
 
               <div className="space-y-1.5">
-                <label htmlFor={expiryId} className="text-sm font-medium">
-                  Expiration
+                <label htmlFor={expiryId} className="block text-sm font-medium">
+                  Expires
                 </label>
-                <select
+                <SelectField
                   id={expiryId}
-                  className="flex h-10 w-full rounded-2xl border bg-background px-3 text-sm"
+                  label="Expires"
                   value={expiryDays}
-                  onChange={(event) => setExpiryDays(event.target.value)}
-                >
-                  {EXPIRY_OPTIONS.map((option) => (
-                    <option key={option.value} value={option.value}>
-                      {option.label}
-                    </option>
-                  ))}
-                </select>
+                  options={[...EXPIRY_OPTIONS]}
+                  onChange={setExpiryDays}
+                />
               </div>
 
               <div className="flex items-start justify-between gap-4 rounded-2xl border bg-raised p-4">
@@ -309,8 +322,7 @@ export function McpAccessPage() {
                     Allow private items
                   </label>
                   <p className="text-xs text-muted-foreground">
-                    Off by default. When off, private files, private lines, private issues, and
-                    private attachments stay hidden from this token.
+                    When off, everything marked private stays hidden from this assistant.
                   </p>
                 </div>
                 <Switch
@@ -328,7 +340,7 @@ export function McpAccessPage() {
               )}
 
               <Button type="submit" disabled={createMutation.isPending || name.trim() === ""}>
-                {createMutation.isPending ? "Creating…" : "Create token"}
+                {createMutation.isPending ? "Creating…" : "Create key"}
               </Button>
             </form>
           </CardContent>
@@ -336,35 +348,32 @@ export function McpAccessPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Connect a client</CardTitle>
-            <CardDescription>
-              Streamable HTTP MCP endpoint. Every request requires a Bearer token.
-            </CardDescription>
+            <CardTitle>Connect an assistant</CardTitle>
+            <CardDescription>Give it this address and one of your keys.</CardDescription>
           </CardHeader>
           <CardContent>
             <div className="space-y-4">
               <div className="flex flex-wrap items-center gap-2 rounded-2xl border bg-raised p-3">
                 <code className="min-w-0 flex-1 break-all font-mono text-xs">{endpoint}</code>
-                <CopyButton value={endpoint} label="Endpoint URL copied" text="Copy URL" />
+                <CopyButton value={endpoint} label="Address copied" text="Copy" />
               </div>
 
               <Tabs defaultValue="claude">
                 <TabsList>
                   <TabsTrigger value="claude">Claude Code</TabsTrigger>
                   <TabsTrigger value="codex">Codex</TabsTrigger>
-                  <TabsTrigger value="json">JSON</TabsTrigger>
+                  <TabsTrigger value="json">Other</TabsTrigger>
                 </TabsList>
                 <TabsContent value="claude">
                   <div className="space-y-2 pt-2">
                     <pre className="overflow-x-auto rounded-2xl border bg-raised p-3 font-mono text-xs">
-                      {claudeCodeSnippet(endpoint)}
+                      {claudeCodeSnippet(alias, endpoint)}
                     </pre>
                     <p className="text-xs text-muted-foreground">
-                      Set <code>BRAIN_MCP_TOKEN</code> in your environment first so the token stays
-                      out of shell history.
+                      Save the key as <code>BRAIN_MCP_TOKEN</code> on that computer first.
                     </p>
                     <CopyButton
-                      value={claudeCodeSnippet(endpoint)}
+                      value={claudeCodeSnippet(alias, endpoint)}
                       label="Claude Code command copied"
                       text="Copy command"
                     />
@@ -373,24 +382,24 @@ export function McpAccessPage() {
                 <TabsContent value="codex">
                   <div className="space-y-2 pt-2">
                     <pre className="overflow-x-auto rounded-2xl border bg-raised p-3 font-mono text-xs">
-                      {codexSnippet(endpoint)}
+                      {codexSnippet(alias, endpoint)}
                     </pre>
                     <CopyButton
-                      value={codexSnippet(endpoint)}
-                      label="Codex config copied"
-                      text="Copy TOML"
+                      value={codexSnippet(alias, endpoint)}
+                      label="Codex settings copied"
+                      text="Copy settings"
                     />
                   </div>
                 </TabsContent>
                 <TabsContent value="json">
                   <div className="space-y-2 pt-2">
                     <pre className="overflow-x-auto rounded-2xl border bg-raised p-3 font-mono text-xs">
-                      {genericJsonSnippet(endpoint, snippetToken)}
+                      {genericJsonSnippet(alias, endpoint, snippetToken)}
                     </pre>
                     <CopyButton
-                      value={genericJsonSnippet(endpoint, snippetToken)}
-                      label="MCP JSON config copied"
-                      text="Copy JSON"
+                      value={genericJsonSnippet(alias, endpoint, snippetToken)}
+                      label="Settings copied"
+                      text="Copy settings"
                     />
                   </div>
                 </TabsContent>
@@ -402,11 +411,8 @@ export function McpAccessPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Tokens</CardTitle>
-          <CardDescription>
-            Revoking a token takes effect immediately. Tokens can only call /mcp and never access
-            account or session settings.
-          </CardDescription>
+          <CardTitle>Access keys</CardTitle>
+          <CardDescription>A revoked key stops working at once.</CardDescription>
         </CardHeader>
         <CardContent>
           {tokensQuery.isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
@@ -418,8 +424,8 @@ export function McpAccessPage() {
           {!tokensQuery.isLoading && !tokensQuery.error && tokens.length === 0 && (
             <EmptyState
               icon={KeyRound}
-              title="No MCP tokens yet"
-              description="Create a bearer token above to connect Claude Code, Codex, T3 Code, or another Streamable HTTP MCP client."
+              title="No access keys yet"
+              description="Create one above to connect an assistant."
             />
           )}
           {tokens.length > 0 && (
@@ -444,10 +450,10 @@ export function McpAccessPage() {
                         {token.allowPrivate ? (
                           <Badge variant="default">
                             <ShieldAlert aria-hidden="true" />
-                            Private allowed
+                            Private items
                           </Badge>
                         ) : (
-                          <Badge variant="outline">Public only</Badge>
+                          <Badge variant="outline">No private items</Badge>
                         )}
                       </div>
                       <p className="text-xs text-muted-foreground">
@@ -462,7 +468,7 @@ export function McpAccessPage() {
                       {status === "active" && (
                         <ConfirmAction
                           title={`Revoke "${token.name}"?`}
-                          description="Any MCP client using this token will immediately lose access."
+                          description="The assistant using this key loses access at once."
                           actionLabel="Revoke"
                           disabled={revokeMutation.isPending}
                           onConfirm={async () => {
@@ -477,7 +483,7 @@ export function McpAccessPage() {
                       )}
                       <ConfirmAction
                         title={`Delete "${token.name}"?`}
-                        description="This removes the token record permanently. Active clients using it will immediately lose access."
+                        description="The key is removed from this list, and an assistant still using it loses access at once."
                         actionLabel="Delete"
                         disabled={deleteMutation.isPending}
                         onConfirm={async () => {

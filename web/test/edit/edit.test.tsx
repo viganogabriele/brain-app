@@ -446,7 +446,7 @@ it("requires all required fields before creating a new item", async () => {
   setup(<NewItemDialog collection={requiredCollection} onCreated={() => {}} />, fetcher);
   fireEvent.click(screen.getByRole("button", { name: "New item" }));
   fireEvent.click(screen.getByRole("button", { name: "Create" }));
-  expect((await screen.findByRole("alert")).textContent).toContain("caption, phase");
+  expect((await screen.findByRole("alert")).textContent).toContain("Required: Caption, Phase");
   expect(operationPath(fetcher)).toBeUndefined();
   await userEvent.type(screen.getByRole("textbox", { name: "caption" }), "Added title");
   await chooseOption("phase", "First");

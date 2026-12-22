@@ -108,8 +108,10 @@
     box-shadow 300ms var(--ease-out),
     scale 300ms var(--ease-out);
 
-  &:hover {
-    border-color: var(--border-strong);
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--border-strong);
+    }
   }
   &[data-editing] {
     border-style: dashed;
@@ -161,17 +163,21 @@
     background 150ms ease-out,
     color 150ms ease-out;
 
-  &:hover {
-    background: var(--raised-strong);
-    color: var(--foreground);
+  @media (hover: hover) {
+    &:hover {
+      background: var(--raised-strong);
+      color: var(--foreground);
+    }
   }
   &:focus-visible {
     box-shadow: 0 0 0 2px var(--accent-color);
     color: var(--foreground);
   }
-  &[data-danger]:hover {
-    color: var(--destructive);
-    background: color-mix(in oklab, var(--destructive) 14%, transparent);
+  @media (hover: hover) {
+    &[data-danger]:hover {
+      color: var(--destructive);
+      background: color-mix(in oklab, var(--destructive) 14%, transparent);
+    }
   }
   /* Fingers need a bigger target than a pointer. */
   @media (pointer: coarse) {
@@ -234,8 +240,10 @@
     background 150ms ease-out,
     color 150ms ease-out;
 
-  &:hover {
-    color: var(--foreground);
+  @media (hover: hover) {
+    &:hover {
+      color: var(--foreground);
+    }
   }
   &:focus-visible {
     box-shadow: 0 0 0 2px var(--accent-color);
@@ -265,12 +273,19 @@
     color 200ms var(--ease-out),
     background 200ms var(--ease-out);
 
-  &:hover,
   &:focus-visible {
     border-color: color-mix(in oklab, var(--accent-color) 55%, transparent);
     background: color-mix(in oklab, var(--accent-color) 5%, transparent);
     color: var(--foreground);
     outline: none;
+  }
+  @media (hover: hover) {
+    &:hover {
+      border-color: color-mix(in oklab, var(--accent-color) 55%, transparent);
+      background: color-mix(in oklab, var(--accent-color) 5%, transparent);
+      color: var(--foreground);
+      outline: none;
+    }
   }
 }
 @utility dash-empty {
@@ -347,17 +362,26 @@
   & svg {
     transition: transform 200ms var(--ease-out);
   }
-  [data-spotlight]:hover &,
   &:focus-visible {
     opacity: 1;
   }
-  &:hover,
+  @media (hover: hover) {
+    [data-spotlight]:hover & {
+      opacity: 1;
+    }
+  }
   &:focus-visible {
     background: var(--raised-strong);
     color: var(--foreground);
   }
-  &:hover svg {
-    transform: translate(1px, -1px);
+  @media (hover: hover) {
+    &:hover {
+      background: var(--raised-strong);
+      color: var(--foreground);
+    }
+    &:hover svg {
+      transform: translate(1px, -1px);
+    }
   }
   &:focus-visible {
     box-shadow: 0 0 0 2px var(--accent-color);
@@ -424,9 +448,11 @@
     background 150ms ease-out,
     color 150ms ease-out;
 
-  &:hover:not(:disabled) {
-    background: var(--raised-strong);
-    color: var(--foreground);
+  @media (hover: hover) {
+    &:hover:not(:disabled) {
+      background: var(--raised-strong);
+      color: var(--foreground);
+    }
   }
   &:focus-visible {
     box-shadow: 0 0 0 2px var(--accent-color);
@@ -468,11 +494,17 @@
     background: var(--accent-color);
     box-shadow: 0 0 8px var(--accent-color);
   }
-  &:hover,
   &:focus-visible {
     border-color: var(--border-strong);
     background: var(--raised-strong);
     color: var(--foreground);
+  }
+  @media (hover: hover) {
+    &:hover {
+      border-color: var(--border-strong);
+      background: var(--raised-strong);
+      color: var(--foreground);
+    }
   }
   &:focus-visible {
     box-shadow: 0 0 0 2px var(--accent-color);
@@ -557,16 +589,7 @@
 
 /* ---- hero --------------------------------------------------------------------------------------- */
 @utility clock-colon {
-  animation: blink 2s steps(1) infinite;
-
-  :root[data-motion="none"] & {
-    animation: none;
-  }
-}
-@keyframes blink {
-  50% {
-    opacity: 0.25;
-  }
+  opacity: 0.45;
 }
 @utility ring-arc {
   transition: stroke-dashoffset 900ms var(--ease-out);
@@ -586,8 +609,10 @@
     background 200ms var(--ease-out),
     transform 200ms var(--ease-out);
 
-  &:hover {
-    transform: translateY(-2px);
+  @media (hover: hover) {
+    &:hover {
+      transform: translateY(-2px);
+    }
   }
 }
 @utility spark-bar {
@@ -599,7 +624,7 @@
     color-mix(in oklab, var(--accent-color) 30%, transparent)
   );
   transform-origin: bottom;
-  animation: grow-up 700ms var(--ease-out) both;
+  animation: grow-up 700ms var(--ease-out) backwards;
   animation-delay: calc(var(--i, 0) * 30ms + 150ms);
 
   &[data-empty] {
@@ -750,14 +775,6 @@
   stroke-width: 1.2;
   transition: stroke 200ms ease-out;
 
-  &[data-signal] {
-    stroke: color-mix(in oklab, var(--accent-color) 70%, transparent);
-    stroke-dasharray: 6 240;
-    stroke-width: 1.6;
-    stroke-linecap: round;
-    animation: signal 4.5s linear infinite;
-    animation-delay: var(--d, 0s);
-  }
   &[data-lit] {
     stroke: var(--accent-color);
     stroke-width: 1.6;
@@ -765,14 +782,6 @@
   }
   :root[data-motion="none"] & {
     animation: none;
-  }
-}
-@keyframes signal {
-  from {
-    stroke-dashoffset: 246;
-  }
-  to {
-    stroke-dashoffset: 0;
   }
 }
 @utility graph-node {
@@ -785,11 +794,13 @@
     filter 200ms ease-out;
   transform-box: fill-box;
   transform-origin: center;
-  animation: node-in 700ms var(--ease-spring) both;
+  animation: node-in 700ms var(--ease-spring) backwards;
   animation-delay: calc(var(--i, 0) * 8ms);
 
-  &:hover {
-    filter: drop-shadow(0 0 6px var(--node));
+  @media (hover: hover) {
+    &:hover {
+      filter: drop-shadow(0 0 6px var(--node));
+    }
   }
   &[data-dim] {
     opacity: 0.18;
@@ -822,14 +833,13 @@
   }
 }
 
-/* ---- dialogs and sheets: more opaque glass ------------------------------------------------------ */
+/* ---- dialogs and sheets: opaque, so nothing behind them is repainted ------------------------------------------------------ */
 [data-slot="dialog-content"],
 [data-slot="sheet-content"],
 [data-slot="popover-content"],
 [data-slot="dropdown-menu-content"],
 [data-slot="select-content"] {
-  background: color-mix(in oklab, var(--popover) 94%, transparent) !important;
-  backdrop-filter: blur(24px) saturate(1.4);
+  background: var(--popover) !important;
 }
 @media (width >= 40rem) {
   [data-slot="dialog-content"][data-wide] {
@@ -843,6 +853,73 @@
   padding: 0;
   gap: 0;
   overflow: hidden;
+}
+
+/* ---- toasts: the library's own sheet is not in a layer, so its look is set here ------------------- */
+[data-sonner-toast][data-styled="true"] {
+  border-color: var(--border-strong) !important;
+  border-radius: 18px !important;
+  background: var(--popover) !important;
+  color: var(--foreground) !important;
+  box-shadow: var(--floating-shadow) !important;
+}
+[data-sonner-toast][data-styled="true"] [data-button] {
+  height: 32px !important;
+  padding-inline: 14px !important;
+  border-radius: 999px !important;
+  background: var(--primary) !important;
+  color: var(--primary-foreground) !important;
+}
+
+/* ---- the one tooltip ---------------------------------------------------------------------------- */
+[data-app-tip] {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 200;
+  max-width: min(20rem, calc(100vw - 16px));
+  width: max-content;
+  padding: 8px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  background: var(--popover);
+  color: var(--foreground);
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  box-shadow: var(--floating-shadow);
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+
+  &[data-open] {
+    visibility: visible;
+    opacity: 1;
+    transition: opacity 120ms ease-out;
+  }
+}
+
+/* ---- picking a colour --------------------------------------------------------------------------- */
+[data-color-sample] {
+  height: 3rem;
+  border-radius: 14px;
+  background: var(--picked);
+}
+[data-slot="slider"][data-tone] [data-slot="slider-track"] {
+  height: 12px;
+}
+[data-slot="slider"][data-tone="hue"] [data-slot="slider-track"] {
+  background: linear-gradient(to right in hsl longer hue, #f00, #f00);
+}
+[data-slot="slider"][data-tone="saturation"] [data-slot="slider-track"] {
+  background: linear-gradient(
+    to right,
+    hsl(var(--picked-hue) 0% 50%),
+    hsl(var(--picked-hue) 100% 50%)
+  );
+}
+[data-slot="slider"][data-tone="lightness"] [data-slot="slider-track"] {
+  background: linear-gradient(to right, #000, hsl(var(--picked-hue) 100% 50%), #fff);
 }
 
 /* ---- studio ------------------------------------------------------------------------------------- */
@@ -860,12 +937,7 @@
       color-mix(in oklab, var(--accent-color-2) 30%, transparent),
       transparent 70%
     );
-  filter: blur(30px);
   opacity: calc(var(--glow-strength) + 0.2);
-}
-@utility range {
-  width: 100%;
-  accent-color: var(--accent-color);
 }
 @utility bg-swatch {
   position: relative;
@@ -992,8 +1064,10 @@
     background 150ms ease-out,
     border-color 150ms ease-out;
 
-  &:hover {
-    background: var(--raised-strong);
+  @media (hover: hover) {
+    &:hover {
+      background: var(--raised-strong);
+    }
   }
   &[data-today] {
     border-color: color-mix(in oklab, var(--accent-color) 45%, transparent);
@@ -1023,10 +1097,14 @@
   opacity: 0;
   transition: opacity 150ms ease-out;
 
-  :where(.group):hover &,
   :where(.group):focus-within &,
   &:focus-visible {
     opacity: 1;
+  }
+  @media (hover: hover) {
+    :where(.group):hover & {
+      opacity: 1;
+    }
   }
   @media (hover: none) {
     opacity: 1;
@@ -1048,8 +1126,7 @@
   padding: 6px 6px 6px 16px;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
-  background: color-mix(in oklab, var(--popover) 94%, transparent);
-  backdrop-filter: blur(24px) saturate(1.4);
+  background: var(--popover);
   box-shadow: var(--floating-shadow);
   transform: translateX(-50%);
   animation: editbar-in 220ms var(--ease-out) both;
@@ -1070,4 +1147,9 @@
 }
 .dash-grid[data-editing] {
   padding-bottom: 72px;
+}
+
+/* A short list of links keeps its own height instead of stretching to its neighbour's. */
+[data-size]:has([data-launchpad]) {
+  align-self: start;
 }

@@ -32,7 +32,7 @@ export function Avatar({
   ...props
 }: ComponentProps<"span"> &
   VariantProps<typeof avatarVariants> & { name: string; initials?: string; src?: string | null }) {
-  const words = name.trim().split(/\s+/);
+  const words = name.match(/[\p{L}\p{N}][^\s]*/gu) ?? [];
   const letters = initials ?? [words[0]?.[0], words.length > 1 ? words.at(-1)?.[0] : ""].join("");
 
   return (

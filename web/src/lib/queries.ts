@@ -120,10 +120,16 @@ export function useNotes() {
   return useRead(queryKeys.notes(isPrivate), "notes", ItemSummarySchema.array());
 }
 
-export function useDelegations() {
+export function useDelegations(enabled = true) {
   const { isPrivate } = usePrivateMode();
 
-  return useRead(queryKeys.delegations(isPrivate), "delegations", DelegationRegisterSchema);
+  return useRead(
+    queryKeys.delegations(isPrivate),
+    "delegations",
+    DelegationRegisterSchema,
+    undefined,
+    enabled,
+  );
 }
 
 export function useItem(path: string) {

@@ -80,33 +80,48 @@ describe("search palette", () => {
   it("groups items and actions", async () => {
     setup();
     fireEvent.click(await screen.findByRole("button", { name: "Open search" }));
+    // Before anything is typed there is nothing to find, only places to go.
+    expect(await screen.findByRole("option", { name: "Books" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "Graph" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Items" })).toBeNull();
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "quiet garden" } });
     expect(await screen.findByText(result.title)).toBeTruthy();
     expect(screen.getByRole("group", { name: "Items" })).toBeTruthy();
-    expect(screen.getByRole("group", { name: "Actions" })).toBeTruthy();
-    expect(screen.getByText(result.path)).toBeTruthy();
     expect(screen.getByText(result.snippet)).toBeTruthy();
-    fireEvent.change(screen.getByRole("textbox"), { target: { value: "quiet garden" } });
-    // Go-to actions follow the query, and there is no placeholder "New …" action.
-    expect(screen.queryByRole("option", { name: "Go to Books" })).toBeNull();
+    // Destinations follow the query, and there is no placeholder "New …" action.
+    expect(screen.queryByRole("group", { name: "Go to" })).toBeNull();
+    expect(screen.queryByRole("option", { name: "Books" })).toBeNull();
     expect(screen.queryByRole("option", { name: /^New / })).toBeNull();
   });
-  it("navigates Go to actions and item selections", async () => {
+  it("navigates to destinations and item selections", async () => {
     const { router } = setup();
     fireEvent.click(await screen.findByRole("button", { name: "Open search" }));
-    fireEvent.click(await screen.findByRole("option", { name: "Go to Books" }));
+    fireEvent.click(await screen.findByRole("option", { name: "Books" }));
     await waitFor(() => expect(router.state.location.pathname).toBe("/c/books"));
     fireEvent.click(screen.getByRole("button", { name: "Open search" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "quiet" } });
     fireEvent.click(
-      within(await screen.findByRole("group", { name: "Items" })).getByRole("option"),
+      await within(await screen.findByRole("group", { name: "Items" })).findByRole("option"),
     );
     await waitFor(() => expect(router.state.location.pathname).toBe(`/items/${result.path}`));
   });
   it("supports keyboard item navigation", async () => {
     const { router } = setup();
     fireEvent.click(await screen.findByRole("button", { name: "Open search" }));
-    await screen.findByText(result.title);
     const input = screen.getByRole("textbox", { name: "Search your vault" });
+    fireEvent.change(input, { target: { value: "quiet" } });
+    await screen.findByText(result.title);
     fireEvent.keyDown(input, { key: "Home" });
+    fireEvent.keyDown(input, { key: "Enter" });
+    await waitFor(() => expect(router.state.location.pathname).toBe(`/items/${result.path}`));
+  });
+  it("opens the first result on Enter instead of adding a task", async () => {
+    const { router } = setup();
+    fireEvent.click(await screen.findByRole("button", { name: "Open search" }));
+    const input = screen.getByRole("textbox", { name: "Search your vault" });
+    fireEvent.change(input, { target: { value: "quiet" } });
+    expect(screen.queryByRole("option", { name: /^Add task/ })).toBeNull();
+    await screen.findByRole("option", { name: "Add task: quiet" });
     fireEvent.keyDown(input, { key: "Enter" });
     await waitFor(() => expect(router.state.location.pathname).toBe(`/items/${result.path}`));
   });
@@ -122,6 +137,7 @@ describe("search palette", () => {
 
     setup(fetcher);
     fireEvent.click(await screen.findByRole("button", { name: "Open search" }));
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "nothing" } });
     expect(await screen.findByText("No items found")).toBeTruthy();
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "broken" } });
     expect(await screen.findByText("Could not search your vault.")).toBeTruthy();
@@ -133,7 +149,7 @@ describe("search palette", () => {
 
     setup(fetcher);
     fireEvent.click(await screen.findByRole("button", { name: "Open search" }));
-    await screen.findByText(result.title);
+    await screen.findByRole("option", { name: "Books" });
     vi.useFakeTimers();
     fireEvent.change(screen.getByRole("textbox"), { target: { value: "qui" } });
     await act(() => vi.advanceTimersByTimeAsync(100));

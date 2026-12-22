@@ -1,12 +1,14 @@
 import type { Collection, GraphNode, ItemSummary } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Network } from "lucide-react";
+import { Network } from "lucide-react";
 import type { ReactNode } from "react";
 import { Avatar } from "../ui/avatar.tsx";
 import { EditItemDialog } from "../edit/edit-item-dialog.tsx";
-import { FieldValueView } from "../fields/field-value-view.tsx";
+import { FieldValueView, fieldText, readableText } from "../fields/field-value-view.tsx";
+import { relativeAge } from "../../lib/format.ts";
+import { Badge } from "../ui/badge.tsx";
 import { TaskCheckbox } from "../edit/task-checkbox.tsx";
-import { fieldLabel, overviewFields } from "./presentation.ts";
+import { fieldLabel, goesByName, isPlaceholder, overviewFields } from "./presentation.ts";
 
 export function ItemTitle({ item }: { item: ItemSummary }) {
   return (
@@ -18,6 +20,60 @@ export function ItemTitle({ item }: { item: ItemSummary }) {
     >
       <span className="min-w-0 break-words">{item.title}</span>
     </Link>
+  );
+}
+
+/** One item on one line of a phone's list: who or what it is, a few words about it, its state. */
+export function ItemRow({
+  item,
+  collection,
+  today,
+  targets = [],
+}: {
+  item: ItemSummary;
+  collection: Collection;
+  today: string;
+  targets?: GraphNode[];
+}) {
+  const fields = overviewFields(collection);
+  const state = fields.find((field) => field.type === "enum");
+
+  const about = fields.flatMap((field) => {
+    const value = item.fields[field.name];
+
+    if (field === state || value == null || value === "" || isPlaceholder(value)) return [];
+
+    if (field.type === "date") return [relativeAge(fieldText(value), today)];
+
+    return field.type === "boolean" ? [] : [readableText(fieldText(value), targets)];
+  });
+
+  return (
+    <article data-item-row>
+      {collection.doneField ? (
+        <TaskCheckbox
+          item={item}
+          field={collection.doneField}
+          checked={item.fields[collection.doneField] === true}
+          label={`Done: ${item.title}`}
+        />
+      ) : (
+        goesByName(collection) && (
+          <Avatar
+            name={item.title}
+            tone={collection.color === "white" ? "neutral" : collection.color}
+            aria-hidden="true"
+          />
+        )
+      )}
+      <Link data-item-row-link to="/items/$" params={{ _splat: item.path }}>
+        <span data-item-row-title>{item.title}</span>
+        {about.length > 0 && <span data-item-row-about>{about.slice(0, 2).join(" · ")}</span>}
+      </Link>
+      {state && item.fields[state.name] != null && item.fields[state.name] !== "" && (
+        <Badge variant="secondary">{fieldText(item.fields[state.name])}</Badge>
+      )}
+    </article>
   );
 }
 
@@ -61,7 +117,7 @@ export function ItemCard({
             label={`Done: ${item.title}`}
           />
         )}
-        {!collection.doneField && (
+        {goesByName(collection) && !collection.doneField && (
           <Avatar
             name={item.title}
             tone={collection.color === "white" ? "neutral" : collection.color}
@@ -71,35 +127,20 @@ export function ItemCard({
         <div className="min-w-0 flex-1">
           <ItemTitle item={item} />
         </div>
-        {/* The title is the link for keyboards and screen readers; this is a larger pointer target. */}
-        <Link
-          to="/items/$"
-          params={{ _splat: item.path }}
-          tabIndex={-1}
-          aria-hidden="true"
-          data-collection-card-arrow
-        >
-          <ArrowUpRight className="size-4" />
-        </Link>
       </div>
       <dl className="mt-4 space-y-3 text-sm text-subtle-foreground">
-        {fields.map((field) => (
-          <div className="min-w-0" key={field.name}>
-            <dt className="text-xs text-muted-foreground">{fieldLabel(field.name)}</dt>
-            <dd className="min-w-0 break-words">
-              {item.fields[field.name] == null || item.fields[field.name] === "" ? (
-                <span className="text-muted-foreground">—</span>
-              ) : (
-                <FieldValueView
-                  field={field}
-                  value={item.fields[field.name]}
-                  today={today}
-                  targets={targets}
-                />
-              )}
-            </dd>
-          </div>
-        ))}
+        {fields.map((field) => {
+          const value = item.fields[field.name];
+
+          return value == null || value === "" ? null : (
+            <div className="min-w-0" key={field.name}>
+              <dt className="text-xs text-muted-foreground">{fieldLabel(field.name)}</dt>
+              <dd className="min-w-0 break-words">
+                <FieldValueView field={field} value={value} today={today} targets={targets} />
+              </dd>
+            </div>
+          );
+        })}
       </dl>
       <footer data-item-card-footer>
         <span

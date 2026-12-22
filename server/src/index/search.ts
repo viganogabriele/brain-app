@@ -22,6 +22,47 @@ function textOf(item: ItemSummary, file: VaultFile): string {
     .trim();
 }
 
+/** The words a reader sees: no heading marks, emphasis, brackets or link targets. */
+function plainText(text: string): string {
+  return text
+    .replace(/!?\[\[(?:[^\]|]*\|)?([^\]|]*)\]\]/g, (_, name: string) =>
+      (name.split("/").at(-1) ?? name).replace(/\.md$/i, "").replace(/[-_]+/g, " "),
+    )
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/^\s*(?:#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
+    .replace(/[*`]+|~~/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** What a result shows under its title: the text of the page first, then its fields. */
+function snippetOf(item: ItemSummary, file: VaultFile): string {
+  const body = plainText(file.body);
+  const opening = body.startsWith(item.title) ? body.slice(item.title.length).trim() : body;
+
+  return [opening, plainText(Object.values(item.fields).map(fieldText).join(" "))]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** About 140 characters around the first match, starting on a whole word. */
+function excerpt(text: string, terms: string[]): string {
+  const lower = text.toLowerCase();
+
+  const positions = terms.flatMap((term) => {
+    const position = lower.indexOf(term);
+
+    return position < 0 ? [] : [position];
+  });
+
+  const from = (positions.length ? Math.min(...positions) : 0) - 24;
+
+  if (from <= 0) return text.slice(0, 140);
+  const start = text.indexOf(" ", from) + 1;
+
+  return `… ${text.slice(start, start + 140)}`;
+}
+
 export class VaultSearch {
   private readonly index = new MiniSearch({
     fields: ["title", "slug", "text", "privateTitle", "privateSlug", "privateText"],
@@ -46,10 +87,7 @@ export class VaultSearch {
 
       if (!file) continue;
       const text = publicItem && publicFile ? textOf(publicItem, publicFile) : "";
-      this.snippets.set(
-        path,
-        publicItem ? [publicItem.title, publicItem.slug, text].join(" ") : "",
-      );
+      this.snippets.set(path, publicItem && publicFile ? snippetOf(publicItem, publicFile) : "");
       this.index.add({
         path,
         title: [publicItem?.title, ...(publicItem?.aliases ?? [])].join(" "),
@@ -83,17 +121,10 @@ export class VaultSearch {
 
         if (!item) return [];
         const text = this.snippets.get(item.path) ?? "";
-        const lower = text.toLowerCase();
 
         const alias = item.aliases?.find((name) =>
           name.toLowerCase().includes(query.trim().toLowerCase()),
         );
-
-        const positions = result.terms
-          .map((term) => lower.indexOf(term))
-          .filter((position) => position >= 0);
-
-        const start = Math.max(0, (positions.length ? Math.min(...positions) : 0) - 45);
 
         return [
           {
@@ -101,7 +132,7 @@ export class VaultSearch {
             slug: item.slug,
             title: item.title,
             collection: item.collection,
-            snippet: alias ? `Alias: ${alias}` : text.slice(start, start + 140),
+            snippet: alias ? `Alias: ${alias}` : excerpt(text, result.terms),
             score: result.score,
           },
         ];

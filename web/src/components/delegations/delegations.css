@@ -49,21 +49,6 @@
   container-type: inline-size;
 }
 
-[data-delegations-section-header] {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-[data-delegations-section-title] {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 10px;
-}
-
 /* ---- Scope bar, quick team filters & combinable filters ------------------------------------------ */
 
 [data-delegations-toolbar] {
@@ -82,7 +67,7 @@
   padding: 4px;
   max-width: 100%;
   border-radius: 999px;
-  background: var(--background);
+  background: var(--raised);
 }
 
 [data-delegations-scope-bar] button {
@@ -108,14 +93,22 @@
 }
 
 [data-delegations-filters] {
-  display: grid;
-  grid-template-columns: minmax(0, 1.4fr) repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   align-items: center;
 }
 
-[data-delegations-filters][data-view="people"] {
-  grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr));
+[data-delegations-filters] > * {
+  flex: 1 1 140px;
+}
+
+[data-delegations-filters] > input {
+  flex-basis: 260px;
+}
+
+[data-delegations-filters] > button:not([role="combobox"]) {
+  flex: 0 0 auto;
 }
 
 /* ---- Groups & rows ------------------------------------------------------------------------------- */
@@ -179,9 +172,11 @@
     border-color 160ms var(--ease-out);
 }
 
-[data-delegation-row]:hover {
-  border-color: var(--border-strong);
-  background: var(--raised-strong);
+@media (hover: hover) {
+  [data-delegation-row]:hover {
+    border-color: var(--border-strong);
+    background: var(--raised-strong);
+  }
 }
 
 [data-delegation-row][data-urgency="overdue"] {
@@ -189,8 +184,10 @@
   background: color-mix(in oklab, var(--destructive) 5%, var(--raised));
 }
 
-[data-delegation-row][data-urgency="overdue"]:hover {
-  border-color: color-mix(in oklab, var(--destructive) 58%, var(--border));
+@media (hover: hover) {
+  [data-delegation-row][data-urgency="overdue"]:hover {
+    border-color: color-mix(in oklab, var(--destructive) 58%, var(--border));
+  }
 }
 
 [data-delegation-row][data-urgency="due_today"],
@@ -229,8 +226,10 @@
   cursor: pointer;
 }
 
-[data-delegation-title-btn]:hover {
-  color: var(--primary);
+@media (hover: hover) {
+  [data-delegation-title-btn]:hover {
+    color: var(--primary);
+  }
 }
 
 [data-delegation-title-btn]:focus-visible {
@@ -337,9 +336,11 @@
   border-radius: 4px;
 }
 
-[data-delegation-person-link]:hover {
-  color: var(--primary);
-  text-decoration: underline;
+@media (hover: hover) {
+  [data-delegation-person-link]:hover {
+    color: var(--primary);
+    text-decoration: underline;
+  }
 }
 
 [data-delegation-person-link]:focus-visible {
@@ -578,8 +579,10 @@
   transition: background-color 140ms var(--ease-out);
 }
 
-[data-workload-deadline-btn]:hover {
-  background: var(--raised);
+@media (hover: hover) {
+  [data-workload-deadline-btn]:hover {
+    background: var(--raised);
+  }
 }
 
 [data-workload-deadline-btn]:focus-visible {
@@ -614,9 +617,11 @@
     border-color 140ms var(--ease-out);
 }
 
-[data-workload-item]:hover {
-  border-color: var(--border-strong);
-  background: var(--raised-strong);
+@media (hover: hover) {
+  [data-workload-item]:hover {
+    border-color: var(--border-strong);
+    background: var(--raised-strong);
+  }
 }
 
 [data-workload-item][data-urgency="overdue"] {
@@ -650,24 +655,6 @@
 
 @container (width < 880px) {
   [data-workload-grid] {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@container (width < 760px) {
-  [data-delegations-filters],
-  [data-delegations-filters][data-view="people"] {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  [data-delegations-filters] > :first-child {
-    grid-column: 1 / -1;
-  }
-}
-
-@container (width < 480px) {
-  [data-delegations-filters],
-  [data-delegations-filters][data-view="people"] {
     grid-template-columns: minmax(0, 1fr);
   }
 }

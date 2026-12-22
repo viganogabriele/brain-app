@@ -1,4 +1,4 @@
-import { addDays, daysBetween, endOfWeek, type TaskPriority } from "@brain/shared";
+import { addDays, daysBetween, endOfWeek, type AppTask, type TaskPriority } from "@brain/shared";
 
 const weekdayLong = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" });
 const weekdayShort = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" });
@@ -58,4 +58,26 @@ export function rescheduleChoices(today: string): Array<{ label: string; due: st
     ...(daysBetween(today, weekend) > 1 ? [{ label: "This weekend", due: weekend }] : []),
     { label: "Next week", due: nextWeek },
   ];
+}
+
+export interface ShareState {
+  tone: "waiting" | "active" | "done" | "expired";
+  label: string;
+}
+
+/** Where a shared task stands with the person it was sent to, in words. */
+export function shareState(task: Pick<AppTask, "done" | "share">, now = Date.now()): ShareState {
+  const share = task.share;
+  const who = share?.person || "your friend";
+
+  if (task.done) return { tone: "done", label: "Done" };
+
+  if (share && Date.parse(share.expiresAt) <= now)
+    return { tone: "expired", label: "The link has expired" };
+
+  if (share?.started) return { tone: "active", label: `In progress with ${who}` };
+
+  if (share?.answeredAt) return { tone: "waiting", label: `Answered by ${who}` };
+
+  return { tone: "waiting", label: `Waiting for ${who}` };
 }

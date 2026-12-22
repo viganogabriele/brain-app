@@ -16,7 +16,9 @@ function localToday(): string {
  * A quick-add line read as you type: the title plus any date, priority and list it names. Dismissing a
  * chip keeps that phrase as plain text. `defaults` fill whatever the line does not say.
  */
-export function useTaskDraft(defaults: { listId?: string | null; due?: string | null } = {}) {
+export function useTaskDraft(
+  defaults: { listId?: string | null; due?: string | null; attachments?: string[] } = {},
+) {
   const meta = useMeta();
   const lists = useTaskLists();
   const [text, setText] = useState("");
@@ -36,6 +38,7 @@ export function useTaskDraft(defaults: { listId?: string | null; due?: string | 
         due: parsed.due ?? defaults.due ?? null,
         priority: parsed.priority ?? "normal",
         listId: parsed.listId ?? defaults.listId ?? null,
+        ...(defaults.attachments && { attachments: defaults.attachments }),
       }
     : null;
 
@@ -176,7 +179,7 @@ export function TaskChips({
               <button
                 type="button"
                 aria-label={`Keep “${token.text}” as text`}
-                title="Keep as text"
+                data-tip="Keep as text"
                 onClick={() => draft.dismiss(token)}
               >
                 <X aria-hidden="true" />

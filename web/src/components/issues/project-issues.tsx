@@ -118,7 +118,7 @@ export function ProjectIssues({
                   <span data-tone="evaluating">{evaluating.length} to evaluate</span>
                 </span>
               ) : (
-                "Private to your Second Brain — independent of GitHub issues."
+                "Kept in your vault, separate from GitHub issues."
               )}
             </p>
           </div>

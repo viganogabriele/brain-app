@@ -30,13 +30,10 @@ import { DelegationRow } from "../components/delegations/delegation-row.tsx";
 import { PersonWorkloadView } from "../components/delegations/person-workload.tsx";
 import { typing } from "../components/shell/shortcuts.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { Card, CardContent, CardHeader } from "../components/ui/card.tsx";
 import { Disclosure } from "../components/ui/disclosure.tsx";
 import { EmptyState } from "../components/ui/empty-state.tsx";
-import { IconBadge } from "../components/ui/icon-badge.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { PageHeader } from "../components/ui/page-header.tsx";
-import { SectionLabel } from "../components/ui/section-label.tsx";
 import { SelectField } from "../components/ui/select-field.tsx";
 import { usePrivateMode } from "../lib/private-mode.tsx";
 import { useDelegations, useMeta } from "../lib/queries.ts";
@@ -64,9 +61,9 @@ export const Route = createFileRoute("/delegations")({
 });
 
 const SCOPE_TABS: Array<{ value: ScopeFilter; label: string }> = [
-  { value: "open", label: "Aperti" },
-  { value: "history", label: "Storico" },
-  { value: "all", label: "Tutti" },
+  { value: "open", label: "Open" },
+  { value: "history", label: "History" },
+  { value: "all", label: "All" },
 ];
 
 function DelegationsPage() {
@@ -173,16 +170,16 @@ function DelegationsPage() {
           const needle = textQuery.trim().toLowerCase();
 
           const peopleText = [
-            entry.lead.kind === "self" ? "self tu" : entry.lead.label,
+            entry.lead.kind === "self" ? "self you" : entry.lead.label,
             ...entry.contributors.map((person) =>
-              person.kind === "self" ? "self tu" : person.label,
+              person.kind === "self" ? "self you" : person.label,
             ),
             entry.assignedBy
               ? entry.assignedBy.kind === "self"
-                ? "self tu"
+                ? "self you"
                 : entry.assignedBy.label
               : "",
-            isSelfAssignedDelegation(entry) ? "autonomo preso in carico autonomamente" : "",
+            isSelfAssignedDelegation(entry) ? "self-assigned" : "",
           ].join(" ");
 
           const haystack = [
@@ -247,7 +244,7 @@ function DelegationsPage() {
 
           const haystack = [
             personRefLabel(entry.person),
-            entry.person.kind === "self" ? "self tu" : entry.person.slug,
+            entry.person.kind === "self" ? "self you" : entry.person.slug,
             ...entry.teams.flatMap((team) => [team, formatTeamLabel(team)]),
             ...entry.openItems.flatMap((item) => [item.title, item.id, item.nextStep ?? ""]),
           ]
@@ -353,305 +350,188 @@ function DelegationsPage() {
   return (
     <div data-delegations-page className="page-content">
       <div data-delegations-intro>
-        <SectionLabel>Registro del vault · sola lettura</SectionLabel>
         <PageHeader
-          title="Incarichi"
+          title="Delegations"
           count={openAll.length}
           description={
             register?.found && all.length > 0 ? (
               <span data-delegations-summary>
                 {overdueAll.length > 0 && (
-                  <span data-tone="overdue">
-                    {overdueAll.length} {overdueAll.length === 1 ? "scaduto" : "scaduti"}
-                  </span>
+                  <span data-tone="overdue">{overdueAll.length} overdue</span>
                 )}
-                {soonAll.length > 0 && <span data-tone="soon">{soonAll.length} in scadenza</span>}
-                <span data-tone="open">
-                  {openAll.length} {openAll.length === 1 ? "aperto" : "aperti"}
-                </span>
-                {inProgressAll.length > 0 && <span>{inProgressAll.length} in corso</span>}
-                {plannedAll.length > 0 && (
-                  <span>
-                    {plannedAll.length} {plannedAll.length === 1 ? "pianificato" : "pianificati"}
-                  </span>
-                )}
-                <span>{historyAll.length} in storico</span>
+                {soonAll.length > 0 && <span data-tone="soon">{soonAll.length} due soon</span>}
+                <span data-tone="open">{openAll.length} open</span>
+                {inProgressAll.length > 0 && <span>{inProgressAll.length} in progress</span>}
+                {plannedAll.length > 0 && <span>{plannedAll.length} planned</span>}
+                {historyAll.length > 0 && <span>{historyAll.length} closed</span>}
               </span>
             ) : (
-              <>
-                Deleghe e responsabilità lette dal registro nel vault,{" "}
-                <span className="text-foreground">aggiornate al refresh.</span>
-              </>
+              <>Who is doing what, read from the register in your vault.</>
             )
           }
         />
       </div>
 
-      <Card>
-        <CardHeader>
-          <div data-delegations-section-header>
-            <div data-delegations-section-title>
-              <IconBadge icon={view === "people" ? Users : ClipboardList} tone="muted" />
-              <div className="min-w-0">
-                <h2 className="text-lg font-medium">
-                  {view === "people"
-                    ? teamFilter
-                      ? `Carico per persona · Team ${formatTeamLabel(teamFilter)}`
-                      : "Carico per persona"
-                    : teamFilter
-                      ? `Team ${formatTeamLabel(teamFilter)}`
-                      : "Tutti gli incarichi"}
-                </h2>
-                {register?.sources.length ? (
-                  <p className="truncate font-mono text-xs text-muted-foreground">
-                    {register.sources.join(", ")}
-                  </p>
-                ) : null}
-              </div>
-            </div>
+      <div className="space-y-6">
+        <ReadState
+          pending={query.isPending}
+          error={query.error}
+          retry={() => void query.refetch()}
+        />
 
-            {hasFilters && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  updateSearch({
-                    team: undefined,
-                    person: undefined,
-                    status: undefined,
-                    q: undefined,
-                  })
-                }
-              >
-                <RotateCcw aria-hidden="true" />
-                Azzera filtri
-              </Button>
-            )}
-          </div>
-        </CardHeader>
+        {!query.isPending && !query.isError && register && !register.found && (
+          <EmptyState
+            icon={ClipboardList}
+            title="No delegation register yet"
+            description={
+              isPrivate
+                ? "Add a delegations.md file with a table of delegations to your vault and they show up here."
+                : "If the register is marked private, show private items to see it."
+            }
+            action={
+              !isPrivate ? (
+                <Button type="button" variant="outline" onClick={() => setPrivate(true)}>
+                  <Eye aria-hidden="true" />
+                  Show private items
+                </Button>
+              ) : undefined
+            }
+          />
+        )}
 
-        <CardContent>
-          <div className="space-y-6">
-            <ReadState
-              pending={query.isPending}
-              error={query.error}
-              retry={() => void query.refetch()}
-            />
-
-            {!query.isPending && !query.isError && register && !register.found && (
-              <EmptyState
-                icon={ClipboardList}
-                title="Nessun registro incarichi trovato"
-                description={
-                  isPrivate
-                    ? "Nel vault configurato non è presente un file delegations.md con la tabella degli incarichi."
-                    : "Nel vault visibile non è presente un registro incarichi. Se il file ha private: true nel frontmatter, attiva la modalità privata per consultarlo."
-                }
-                action={
-                  !isPrivate ? (
-                    <Button type="button" variant="outline" onClick={() => setPrivate(true)}>
-                      <Eye aria-hidden="true" />
-                      Mostra file privati
-                    </Button>
-                  ) : undefined
-                }
-              />
-            )}
-
-            {!query.isPending && !query.isError && register?.found && (
-              <>
-                <div className="space-y-3">
-                  <div data-delegations-toolbar>
-                    <div
-                      data-delegations-scope-bar
-                      role="group"
-                      aria-label="Modalità vista incarichi"
-                    >
-                      <Button
-                        type="button"
-                        variant={view === "list" ? "secondary" : "ghost"}
-                        size="sm"
-                        aria-pressed={view === "list"}
-                        onClick={() => updateSearch({ view: undefined })}
-                      >
-                        <List aria-hidden="true" className="size-3.5" />
-                        Elenco
-                      </Button>
-                      <Button
-                        type="button"
-                        variant={view === "people" ? "secondary" : "ghost"}
-                        size="sm"
-                        aria-pressed={view === "people"}
-                        onClick={() => updateSearch({ view: "people" })}
-                      >
-                        <Users aria-hidden="true" className="size-3.5" />
-                        Carico per persona
-                        <span data-delegations-scope-count aria-hidden="true">
-                          {visibleWorkloads.length}
-                        </span>
-                      </Button>
-                    </div>
-
-                    {view === "list" && (
-                      <div
-                        data-delegations-scope-bar
-                        role="group"
-                        aria-label="Filtra incarichi per stato apertura"
-                      >
-                        {SCOPE_TABS.map((tab) => (
-                          <Button
-                            key={tab.value}
-                            type="button"
-                            variant={scope === tab.value ? "secondary" : "ghost"}
-                            size="sm"
-                            aria-pressed={scope === tab.value}
-                            onClick={() => handleScopeChange(tab.value)}
-                          >
-                            {tab.label}
-                            <span data-delegations-scope-count aria-hidden="true">
-                              {scopeCounts[tab.value]}
-                            </span>
-                          </Button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {teamOptions.length > 0 && (
-                    <div data-delegations-team-bar role="group" aria-label="Filtri rapidi per team">
-                      <Button
-                        type="button"
-                        variant={teamFilter === "" ? "secondary" : "outline"}
-                        size="sm"
-                        aria-pressed={teamFilter === ""}
-                        onClick={() => updateSearch({ team: undefined })}
-                      >
-                        Tutti i team
-                        <span data-delegations-scope-count aria-hidden="true">
-                          {teamQuickCounts.total}
-                        </span>
-                      </Button>
-                      {teamOptions.map((option) => (
-                        <Button
-                          key={option.value}
-                          type="button"
-                          variant={teamFilter === option.value ? "secondary" : "outline"}
-                          size="sm"
-                          aria-pressed={teamFilter === option.value}
-                          onClick={() =>
-                            updateSearch({
-                              team: teamFilter === option.value ? undefined : option.value,
-                            })
-                          }
-                        >
-                          {option.label}
-                          <span data-delegations-scope-count aria-hidden="true">
-                            {teamQuickCounts.byTeam.get(option.value) ?? 0}
-                          </span>
-                        </Button>
-                      ))}
-                    </div>
-                  )}
-
-                  <div data-delegations-filters data-view={view}>
-                    <Input
-                      ref={searchInputRef}
-                      type="search"
-                      aria-label="Cerca incarichi"
-                      placeholder={
-                        view === "people"
-                          ? "Cerca persona, team o incarico aperto…"
-                          : "Cerca titolo, persona, prossimo passo, esito o ID…"
-                      }
-                      value={textQuery}
-                      onChange={(event) => updateSearch({ q: event.target.value })}
-                    />
-
-                    <SelectField
-                      label="Filtra per team"
-                      value={teamFilter}
-                      options={[{ value: "", label: "Tutti i team" }, ...teamOptions]}
-                      onChange={(value) => updateSearch({ team: value || undefined })}
-                    />
-
-                    <SelectField
-                      label="Filtra per persona"
-                      value={personFilter}
-                      options={[{ value: "", label: "Tutte le persone" }, ...personOptions]}
-                      onChange={(value) => updateSearch({ person: value || undefined })}
-                    />
-
-                    {view === "list" && (
-                      <SelectField
-                        label="Filtra per stato"
-                        value={statusFilter}
-                        options={[
-                          { value: "", label: "Tutti gli stati" },
-                          ...DELEGATION_STATUSES.map((value) => ({
-                            value,
-                            label: DELEGATION_STATUS_META[value].label,
-                          })),
-                        ]}
-                        onChange={handleStatusChange}
-                      />
-                    )}
-                  </div>
+        {!query.isPending && !query.isError && register?.found && (
+          <>
+            <div className="space-y-3">
+              <div data-delegations-toolbar>
+                <div data-delegations-scope-bar role="group" aria-label="View">
+                  <Button
+                    type="button"
+                    variant={view === "list" ? "secondary" : "ghost"}
+                    size="sm"
+                    aria-pressed={view === "list"}
+                    onClick={() => updateSearch({ view: undefined })}
+                  >
+                    <List aria-hidden="true" className="size-3.5" />
+                    List
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={view === "people" ? "secondary" : "ghost"}
+                    size="sm"
+                    aria-pressed={view === "people"}
+                    onClick={() => updateSearch({ view: "people" })}
+                  >
+                    <Users aria-hidden="true" className="size-3.5" />
+                    By person
+                    <span data-delegations-scope-count aria-hidden="true">
+                      {visibleWorkloads.length}
+                    </span>
+                  </Button>
                 </div>
 
-                {warnings.length > 0 && (
-                  <section aria-label="Avvisi del registro" data-delegations-warnings>
-                    <Disclosure
-                      title={
-                        <>
-                          <AlertTriangle aria-hidden="true" className="size-4 text-warning" />
-                          <span>
-                            {warnings.length}{" "}
-                            {warnings.length === 1 ? "avviso nel registro" : "avvisi nel registro"}
-                          </span>
-                        </>
+                {view === "list" && (
+                  <div
+                    data-delegations-scope-bar
+                    role="group"
+                    aria-label="Filter by open or closed"
+                  >
+                    {SCOPE_TABS.map((tab) => (
+                      <Button
+                        key={tab.value}
+                        type="button"
+                        variant={scope === tab.value ? "secondary" : "ghost"}
+                        size="sm"
+                        aria-pressed={scope === tab.value}
+                        onClick={() => handleScopeChange(tab.value)}
+                      >
+                        {tab.label}
+                        <span data-delegations-scope-count aria-hidden="true">
+                          {scopeCounts[tab.value]}
+                        </span>
+                      </Button>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {teamOptions.length > 1 && (
+                <div data-delegations-team-bar role="group" aria-label="Filter by team">
+                  <Button
+                    type="button"
+                    variant={teamFilter === "" ? "secondary" : "outline"}
+                    size="sm"
+                    aria-pressed={teamFilter === ""}
+                    onClick={() => updateSearch({ team: undefined })}
+                  >
+                    All teams
+                    <span data-delegations-scope-count aria-hidden="true">
+                      {teamQuickCounts.total}
+                    </span>
+                  </Button>
+                  {teamOptions.map((option) => (
+                    <Button
+                      key={option.value}
+                      type="button"
+                      variant={teamFilter === option.value ? "secondary" : "outline"}
+                      size="sm"
+                      aria-pressed={teamFilter === option.value}
+                      onClick={() =>
+                        updateSearch({
+                          team: teamFilter === option.value ? undefined : option.value,
+                        })
                       }
                     >
-                      <ul className="space-y-1.5 px-1 pb-2">
-                        {warnings.map((warning, index) => (
-                          <li
-                            key={`${warning.sourcePath}-${warning.line ?? 0}-${warning.code}-${index}`}
-                            data-delegation-warning-item
-                          >
-                            <span className="font-mono text-xs text-muted-foreground">
-                              {warning.line !== null
-                                ? `${warning.sourcePath}:${warning.line}`
-                                : warning.sourcePath}
-                            </span>
-                            {warning.rowId && (
-                              <span className="font-mono text-xs text-foreground">
-                                [{warning.rowId}]
-                              </span>
-                            )}
-                            <span>{warning.message}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    </Disclosure>
-                  </section>
+                      {option.label}
+                      <span data-delegations-scope-count aria-hidden="true">
+                        {teamQuickCounts.byTeam.get(option.value) ?? 0}
+                      </span>
+                    </Button>
+                  ))}
+                </div>
+              )}
+
+              <div data-delegations-filters data-view={view}>
+                <Input
+                  ref={searchInputRef}
+                  type="search"
+                  aria-label="Search delegations"
+                  placeholder={
+                    view === "people"
+                      ? "Search a person, team or delegation…"
+                      : "Search delegations…"
+                  }
+                  value={textQuery}
+                  onChange={(event) => updateSearch({ q: event.target.value })}
+                />
+
+                <SelectField
+                  label="Filter by person"
+                  value={personFilter}
+                  options={[{ value: "", label: "Everyone" }, ...personOptions]}
+                  onChange={(value) => updateSearch({ person: value || undefined })}
+                />
+
+                {view === "list" && (
+                  <SelectField
+                    label="Filter by status"
+                    value={statusFilter}
+                    options={[
+                      { value: "", label: "Any status" },
+                      ...DELEGATION_STATUSES.map((value) => ({
+                        value,
+                        label: DELEGATION_STATUS_META[value].label,
+                      })),
+                    ]}
+                    onChange={handleStatusChange}
+                  />
                 )}
 
-                {view === "people" ? (
-                  <PersonWorkloadView
-                    workloads={visibleWorkloads}
-                    today={today}
-                    activeTeam={teamFilter}
-                    hasFilters={Boolean(teamFilter || personFilter || textQuery.trim())}
-                    onSelectDelegation={(clicked) => updateSearch({ id: clicked.id })}
-                    onFilterPerson={(key) =>
-                      updateSearch({
-                        view: undefined,
-                        person: key,
-                        scope: undefined,
-                        status: undefined,
-                      })
-                    }
-                    onResetFilters={() =>
+                {hasFilters && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() =>
                       updateSearch({
                         team: undefined,
                         person: undefined,
@@ -659,81 +539,149 @@ function DelegationsPage() {
                         q: undefined,
                       })
                     }
-                  />
-                ) : visible.length === 0 ? (
-                  <EmptyState
-                    icon={hasFilters ? Search : ClipboardList}
-                    title={
-                      hasFilters
-                        ? "Nessun incarico corrisponde ai filtri"
-                        : scope === "history"
-                          ? "Nessun incarico nello storico"
-                          : scope === "open"
-                            ? "Nessun incarico aperto registrato"
-                            : "Registro incarichi vuoto"
-                    }
-                    description={
-                      hasFilters
-                        ? "Prova a modificare o azzerare i filtri per team, persona o stato."
-                        : "Le righe valide presenti nel file delegations.md compaiono qui automaticamente."
-                    }
-                    action={
-                      hasFilters ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() =>
-                            updateSearch({
-                              team: undefined,
-                              person: undefined,
-                              status: undefined,
-                              q: undefined,
-                            })
-                          }
-                        >
-                          Azzera filtri
-                        </Button>
-                      ) : undefined
-                    }
-                  />
-                ) : scope === "open" && urgentVisible.length > 0 ? (
-                  <div data-delegation-groups>
-                    <div data-delegation-group>
-                      <div data-delegation-group-header>
-                        <span data-delegation-group-dot data-tone="urgent" aria-hidden="true" />
-                        <h3 className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-                          In scadenza o scaduti
-                        </h3>
-                        <span className="text-xs tabular-nums text-muted-foreground">
-                          {urgentVisible.length}
-                        </span>
-                      </div>
-                      {renderList(urgentVisible)}
-                    </div>
-
-                    {nonUrgentVisible.length > 0 && (
-                      <div data-delegation-group>
-                        <div data-delegation-group-header>
-                          <span data-delegation-group-dot data-tone="open" aria-hidden="true" />
-                          <h3 className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-                            Altri incarichi aperti
-                          </h3>
-                          <span className="text-xs tabular-nums text-muted-foreground">
-                            {nonUrgentVisible.length}
-                          </span>
-                        </div>
-                        {renderList(nonUrgentVisible)}
-                      </div>
-                    )}
-                  </div>
-                ) : (
-                  renderList(visible)
+                  >
+                    <RotateCcw aria-hidden="true" />
+                    Clear filters
+                  </Button>
                 )}
-              </>
+              </div>
+            </div>
+
+            {warnings.length > 0 && (
+              <section aria-label="Register warnings" data-delegations-warnings>
+                <Disclosure
+                  title={
+                    <>
+                      <AlertTriangle aria-hidden="true" className="size-4 text-warning" />
+                      <span>
+                        {warnings.length}{" "}
+                        {warnings.length === 1
+                          ? "warning in the register"
+                          : "warnings in the register"}
+                      </span>
+                    </>
+                  }
+                >
+                  <ul className="space-y-1.5 px-1 pb-2">
+                    {warnings.map((warning, index) => (
+                      <li
+                        key={`${warning.sourcePath}-${warning.line ?? 0}-${warning.code}-${index}`}
+                        data-delegation-warning-item
+                      >
+                        <span className="font-mono text-xs text-muted-foreground">
+                          {warning.line !== null
+                            ? `${warning.sourcePath}:${warning.line}`
+                            : warning.sourcePath}
+                        </span>
+                        {warning.rowId && (
+                          <span className="font-mono text-xs text-foreground">
+                            [{warning.rowId}]
+                          </span>
+                        )}
+                        <span>{warning.message}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </Disclosure>
+              </section>
             )}
-          </div>
-        </CardContent>
-      </Card>
+
+            {view === "people" ? (
+              <PersonWorkloadView
+                workloads={visibleWorkloads}
+                today={today}
+                activeTeam={teamFilter}
+                hasFilters={Boolean(teamFilter || personFilter || textQuery.trim())}
+                onSelectDelegation={(clicked) => updateSearch({ id: clicked.id })}
+                onFilterPerson={(key) =>
+                  updateSearch({
+                    view: undefined,
+                    person: key,
+                    scope: undefined,
+                    status: undefined,
+                  })
+                }
+                onResetFilters={() =>
+                  updateSearch({
+                    team: undefined,
+                    person: undefined,
+                    status: undefined,
+                    q: undefined,
+                  })
+                }
+              />
+            ) : visible.length === 0 ? (
+              <EmptyState
+                icon={hasFilters ? Search : ClipboardList}
+                title={
+                  hasFilters
+                    ? "No delegation matches these filters"
+                    : scope === "history"
+                      ? "Nothing in the history yet"
+                      : scope === "open"
+                        ? "No open delegations recorded"
+                        : "The register is empty"
+                }
+                description={
+                  hasFilters
+                    ? "Change or clear the filters for team, person or status."
+                    : "Every valid row of delegations.md shows up here."
+                }
+                action={
+                  hasFilters ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() =>
+                        updateSearch({
+                          team: undefined,
+                          person: undefined,
+                          status: undefined,
+                          q: undefined,
+                        })
+                      }
+                    >
+                      Clear filters
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : scope === "open" && urgentVisible.length > 0 ? (
+              <div data-delegation-groups>
+                <div data-delegation-group>
+                  <div data-delegation-group-header>
+                    <span data-delegation-group-dot data-tone="urgent" aria-hidden="true" />
+                    <h3 className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
+                      Due soon or overdue
+                    </h3>
+                    <span className="text-xs tabular-nums text-muted-foreground">
+                      {urgentVisible.length}
+                    </span>
+                  </div>
+                  {renderList(urgentVisible)}
+                </div>
+
+                {nonUrgentVisible.length > 0 && (
+                  <div data-delegation-group>
+                    <div data-delegation-group-header>
+                      <span data-delegation-group-dot data-tone="open" aria-hidden="true" />
+                      <h3 className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
+                        Other open delegations
+                      </h3>
+                      <span className="text-xs tabular-nums text-muted-foreground">
+                        {nonUrgentVisible.length}
+                      </span>
+                    </div>
+                    {renderList(nonUrgentVisible)}
+                  </div>
+                )}
+              </div>
+            ) : (
+              renderList(visible)
+            )}
+          </>
+        )}
+      </div>
 
       <DelegationDetailDialog
         delegation={selected}

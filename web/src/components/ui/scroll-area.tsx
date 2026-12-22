@@ -15,7 +15,12 @@ function ScrollArea({
   return (
     <ScrollAreaPrimitive.Root
       data-slot="scroll-area"
-      className={cn("relative min-w-0 min-h-0", variant === "fill" && "h-full", className)}
+      className={cn(
+        "relative min-w-0 min-h-0",
+        variant === "fill" && "h-full",
+        variant === "dialog" && "-m-1",
+        className,
+      )}
       {...props}
     >
       <ScrollAreaPrimitive.Viewport
@@ -29,12 +34,14 @@ function ScrollArea({
           variant === "list" && "max-h-64",
           variant === "notes" && "max-h-[calc(100dvh-240px)]",
           variant === "dialog" &&
-            "max-h-[calc(100dvh-var(--keyboard-inset,0px)-96px)] sm:max-h-[calc(100dvh-128px)]",
+            // Room for a focus ring, which the scrolling edge would cut.
+            "p-1 max-h-[calc(100dvh-var(--keyboard-inset,0px)-96px)] sm:max-h-[calc(100dvh-128px)]",
         )}
       >
         {children}
       </ScrollAreaPrimitive.Viewport>
-      <ScrollBar />
+      {/* In a dialog the bar sits in the padding, never over the controls. */}
+      <ScrollBar className={variant === "dialog" ? "translate-x-4" : undefined} />
       {horizontal && <ScrollBar orientation="horizontal" />}
       <ScrollAreaPrimitive.Corner />
     </ScrollAreaPrimitive.Root>

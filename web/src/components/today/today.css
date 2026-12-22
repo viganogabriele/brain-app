@@ -1,52 +1,28 @@
 [data-today-page] {
   container-type: inline-size;
 }
-[data-today-intro] {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  min-width: 0;
-}
-[data-today-date-title] {
-  display: block;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  font-size: clamp(32px, 3.4vw, 48px);
-  line-height: 1.12;
-  letter-spacing: -0.035em;
-}
-[data-today-stats] {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  align-items: stretch;
-  gap: 16px;
-}
 [data-today-overview],
 [data-today-secondary] {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
-  align-items: stretch;
-  gap: 20px;
+  align-items: start;
+  gap: 32px 40px;
 }
-[data-today-card-heading] {
+[data-today-heading] {
   display: flex;
-  min-width: 0;
-  flex-wrap: wrap;
+  min-height: 36px;
   align-items: center;
   justify-content: space-between;
   gap: 16px;
 }
-[data-today-section-title] {
-  font-size: 24px;
-  font-weight: 400;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
+[data-today-heading] h2 {
+  font-size: 18px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
 }
-[data-today-quick-add] {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
+[data-today-date] {
+  font-size: 15px;
+  color: var(--subtle-foreground);
 }
 [data-today-timeline] {
   display: flex;
@@ -119,44 +95,16 @@
   white-space: nowrap;
   font-weight: 500;
 }
-[data-today-stale-name]:hover {
-  color: var(--primary);
-}
-[data-today-ask] {
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  color: var(--subtle-foreground);
-  transition:
-    color 160ms var(--ease-out),
-    background-color 160ms var(--ease-out),
-    border-color 160ms var(--ease-out),
-    box-shadow 160ms var(--ease-out);
-}
-[data-today-ask] svg {
-  color: var(--primary);
-}
-[data-today-ask]:hover {
-  color: var(--foreground);
-  border-color: color-mix(in oklab, var(--accent-color) 50%, var(--border-strong));
-  background: color-mix(in oklab, var(--accent-color) 12%, transparent);
-  box-shadow: 0 0 24px -10px var(--accent-color);
+@media (hover: hover) {
+  [data-today-stale-name]:hover {
+    color: var(--primary);
+  }
 }
 @media (pointer: coarse) {
   [data-today-stale-name] {
     min-height: 44px;
     padding-block: 11px;
   }
-}
-[data-today-review-link] {
-  display: inline-flex;
-  min-height: 44px;
-  align-items: center;
-  gap: 6px;
-  color: var(--subtle-foreground);
-  font-size: 12px;
-}
-[data-today-review-link]:hover {
-  color: var(--foreground);
 }
 [data-today-activity] {
   display: flex;
@@ -182,19 +130,6 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-/* Three tiles fit down to ~420px (a tablet column beside the sidebar); below that they become a row to
-   swipe, each wide enough to read whole. */
-@container (width < 420px) {
-  [data-today-stats] {
-    grid-template-columns: repeat(3, minmax(190px, 1fr));
-    overflow-x: auto;
-    scroll-snap-type: x proximity;
-    padding-bottom: 4px;
-  }
-  [data-today-stats] > * {
-    scroll-snap-align: start;
-  }
-}
 @container (width < 440px) {
   [data-today-stale-row] {
     grid-template-columns: 40px minmax(0, 1fr);
@@ -206,14 +141,4 @@
   [data-today-timeline-day] {
     gap: 8px;
   }
-}
-
-[data-today-focus-switch] {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px;
-  max-width: 100%;
-  border-radius: 999px;
-  background: var(--background);
 }

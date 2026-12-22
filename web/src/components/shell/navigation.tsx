@@ -1,22 +1,16 @@
-import { ScrollArea } from "../ui/scroll-area.tsx";
 import { UserMenu } from "./user-menu.tsx";
 import type { Collection, Meta } from "@brain/shared";
-import { isDelegationOpen } from "@brain/shared";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
-  CalendarClock,
-  CircleDot,
-  ClipboardList,
+  ChevronDown,
   FileText,
   GitFork,
-  KeyRound,
   LayoutGrid,
   ListChecks,
-  Paintbrush,
   Plus,
   Search,
+  Settings,
   Sparkles,
-  TriangleAlert,
 } from "lucide-react";
 import { motion } from "motion/react";
 import { z } from "zod";
@@ -25,26 +19,31 @@ import type { ReactNode } from "react";
 import { collectionTextClass } from "../../lib/collections.ts";
 import { useDashboards, useTheme } from "../../lib/cockpit.tsx";
 import { formatCount } from "../../lib/format.ts";
-import { useDelegations, usePrefetchPage } from "../../lib/queries.ts";
+import { usePrefetchPage } from "../../lib/queries.ts";
 import { useSearchDialog } from "../../lib/search-dialog.tsx";
-import { useIssues } from "../../lib/issues.ts";
+import { useStoredFlag } from "../../lib/stored-flag.ts";
 import { useTasks } from "../../lib/tasks.ts";
 import { VaultIcon } from "../cockpit/vault-icon.tsx";
 import { NewDashboardDialog } from "../cockpit/new-dashboard-dialog.tsx";
+import { ScrollArea } from "../ui/scroll-area.tsx";
 import { Brand } from "./brand.tsx";
-import { Badge } from "../ui/badge.tsx";
+import { hubFor } from "./hubs.tsx";
+import { useNewTask } from "./new-task.tsx";
+import { PrivateSwitch } from "./private-switch.tsx";
+import { SyncIndicator } from "./sync-status.tsx";
+import { UpdateControl } from "./update-control.tsx";
 
 function CollectionIcon({ collection }: { collection: Collection }) {
   return (
     <VaultIcon
-      name={collection.icon === "folder" ? "folder" : collection.icon}
+      name={collection.icon}
       className={`size-4 shrink-0 ${collectionTextClass[collection.color]}`}
     />
   );
 }
 
 const rowClass =
-  "nav-row relative flex min-h-13 items-center gap-3 rounded-full px-4 text-sm text-subtle-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground desk:min-h-10";
+  "nav-row relative flex min-h-11 items-center gap-3 rounded-full px-3.5 text-sm text-subtle-foreground transition-colors hover:text-foreground aria-[current=page]:text-foreground desk:min-h-8.5";
 
 /** The moving pill behind the active sidebar entry. */
 function ActivePill() {
@@ -59,61 +58,45 @@ function ActivePill() {
 }
 
 type NavTarget =
-  | {
-      to:
-        | "/tasks"
-        | "/issues"
-        | "/delegations"
-        | "/today"
-        | "/graph"
-        | "/documents"
-        | "/notes"
-        | "/problems"
-        | "/access"
-        | "/customize";
-    }
-  | { to: "/c/$name"; params: { name: string } };
+  | { to: "/" | "/tasks" | "/graph" | "/notes" | "/customize" }
+  | { to: "/c/$name" | "/d/$name"; params: { name: string } };
 
 function NavLink({
   target,
-  exact,
+  active,
   icon,
   label,
   trailing,
 }: {
   target: NavTarget;
-  exact?: boolean;
+  active: boolean;
   icon: ReactNode;
   label: ReactNode;
   trailing?: ReactNode;
 }) {
   const prefetchData = usePrefetchPage();
 
-  const prefetch = (page: NavTarget) => {
-    prefetchData(page);
+  const prefetch = () => {
+    if (target.to === "/c/$name") prefetchData({ to: target.to, params: target.params });
+    else prefetchData({ to: target.to });
 
     // The 3D graph is its own, larger chunk, loaded by the page only once it renders.
-    if (page.to === "/graph") void import("../graph/graph-3d.tsx").catch(() => undefined);
+    if (target.to === "/graph") void import("../graph/graph-3d.tsx").catch(() => undefined);
   };
 
   return (
     <Link
       {...target}
-      onPointerEnter={() => prefetch(target)}
-      onFocus={() => prefetch(target)}
-      onTouchStart={() => prefetch(target)}
-      activeOptions={{ exact: exact ?? false }}
+      onPointerEnter={prefetch}
+      onFocus={prefetch}
+      onTouchStart={prefetch}
       className={rowClass}
-      activeProps={{ "aria-current": "page" }}
+      aria-current={active ? "page" : undefined}
     >
-      {({ isActive }: { isActive: boolean }) => (
-        <>
-          {isActive && <ActivePill />}
-          {icon}
-          <span className="min-w-0 flex-1 truncate">{label}</span>
-          {trailing}
-        </>
-      )}
+      {active && <ActivePill />}
+      {icon}
+      <span className="min-w-0 flex-1 truncate">{label}</span>
+      {trailing}
     </Link>
   );
 }
@@ -125,119 +108,88 @@ const count = (value: number) => (
   </span>
 );
 
-function CollectionLinks({ meta }: { meta: Meta }) {
-  return (
-    <>
-      {meta.collections
-        .filter((collection) => !collection.doneField)
-        .map((collection) => (
-          <NavLink
-            key={collection.name}
-            target={{ to: "/c/$name", params: { name: collection.name } }}
-            icon={<CollectionIcon collection={collection} />}
-            label={collection.label}
-            trailing={count(collection.count)}
-          />
-        ))}
-    </>
-  );
+function usePathname(): string {
+  return useLocation({ select: (location) => location.pathname });
 }
 
-function NotesLink({ count: notes }: { count: number }) {
-  return (
-    <NavLink
-      target={{ to: "/notes" }}
-      icon={<FileText aria-hidden="true" className="size-4" />}
-      label="Notes"
-      trailing={count(notes)}
-    />
-  );
-}
-
-function TasksLink() {
-  const tasks = useTasks();
-  const open = tasks.data?.filter((task) => !task.done).length ?? 0;
+function TasksLink({ active }: { active: boolean }) {
+  const open = useTasks().data?.filter((task) => !task.done).length ?? 0;
 
   return (
     <NavLink
       target={{ to: "/tasks" }}
-      icon={<ListChecks aria-hidden="true" className="size-4" />}
+      active={active}
+      icon={<ListChecks aria-hidden="true" className="size-4 shrink-0" />}
       label="Tasks"
       trailing={open > 0 ? count(open) : null}
     />
   );
 }
 
-function IssuesLink() {
-  const issues = useIssues();
-
-  const open =
-    issues.data?.filter((issue) => !issue.archived && issue.status !== "done").length ?? 0;
+/** Where every day starts. Always first, and always the same three. */
+function MainSection() {
+  const pathname = usePathname();
+  const { dashboards } = useDashboards();
+  const home = dashboards[0];
 
   return (
-    <NavLink
-      target={{ to: "/issues" }}
-      icon={<CircleDot aria-hidden="true" className="size-4" />}
-      label="Issues"
-      trailing={open > 0 ? count(open) : null}
-    />
+    <>
+      <NavLink
+        target={{ to: "/" }}
+        active={pathname === "/"}
+        icon={
+          home ? (
+            <VaultIcon name={home.meta.icon} className="size-4 shrink-0" />
+          ) : (
+            <Sparkles aria-hidden="true" className="size-4 shrink-0" />
+          )
+        }
+        label={home?.meta.title ?? "Home"}
+      />
+      <TasksLink active={hubFor(pathname) === "tasks"} />
+      <NavLink
+        target={{ to: "/graph" }}
+        active={pathname === "/graph"}
+        icon={<GitFork aria-hidden="true" className="size-4 shrink-0" />}
+        label="Graph"
+      />
+    </>
   );
 }
 
-function DelegationsLink() {
-  const delegations = useDelegations();
-
-  const open =
-    delegations.data?.items.filter((entry) => isDelegationOpen(entry.status)).length ?? 0;
+/** A titled group that folds away; the choice is remembered on this device. */
+function Section({
+  id,
+  title,
+  action,
+  children,
+}: {
+  id: string;
+  title: string;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useStoredFlag(`brain:nav:${id}`, true);
 
   return (
-    <NavLink
-      target={{ to: "/delegations" }}
-      icon={<ClipboardList aria-hidden="true" className="size-4" />}
-      label="Incarichi"
-      trailing={open > 0 ? count(open) : null}
-    />
-  );
-}
-
-function GraphLink() {
-  return (
-    <NavLink
-      target={{ to: "/graph" }}
-      icon={<GitFork aria-hidden="true" className="size-4" />}
-      label="Graph"
-    />
-  );
-}
-
-function ProblemsLink({ count: problems }: { count: number }) {
-  return (
-    <NavLink
-      target={{ to: "/problems" }}
-      icon={<TriangleAlert aria-hidden="true" className="size-4" />}
-      label="Problems"
-      trailing={
-        <Badge variant="outline">
-          <span className="tabular-nums">
-            <span className="sr-only">, </span>
-            <span className={problems > 0 ? "text-warning" : "text-muted-foreground"}>
-              {formatCount(problems)}
-            </span>
-          </span>
-        </Badge>
-      }
-    />
-  );
-}
-
-function SectionTitle({ children, action }: { children: ReactNode; action?: ReactNode }) {
-  return (
-    <div className="flex items-center justify-between px-4 pb-1.5 pt-6 first:pt-1">
-      <p className="text-2xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-        {children}
-      </p>
-      {action}
-    </div>
+    <section aria-label={title} className="pt-4">
+      <div className="flex min-h-7 items-center justify-between gap-2 pr-2 pl-3.5">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="group flex min-w-0 flex-1 items-center gap-1.5 rounded-full text-left text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
+        >
+          {title}
+          <ChevronDown
+            aria-hidden="true"
+            className={`size-3 transition-transform ${open ? "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100" : "-rotate-90"}`}
+          />
+        </button>
+        {action}
+      </div>
+      {open && children}
+    </section>
   );
 }
 
@@ -248,8 +200,8 @@ function NavPlaceholder({ rows }: { rows: 2 | 4 }) {
   return (
     <div aria-hidden="true" data-nav-placeholder className="flex flex-col">
       {PLACEHOLDER_ROWS.slice(0, rows).map((row) => (
-        <span key={row} className="flex min-h-13 items-center px-4 desk:min-h-10">
-          <span className="widget-shimmer h-4 w-full rounded-full" />
+        <span key={row} className="flex min-h-11 items-center px-4 desk:min-h-8.5">
+          <span className="widget-shimmer h-3 w-full rounded-full" />
         </span>
       ))}
     </div>
@@ -258,95 +210,80 @@ function NavPlaceholder({ rows }: { rows: 2 | 4 }) {
 
 function SpacesSection() {
   const { dashboards, pending } = useDashboards();
-  const pathname = useLocation({ select: (location) => location.pathname });
+  const pathname = usePathname();
 
   return (
-    <>
-      <SectionTitle
-        action={
-          <NewDashboardDialog
-            trigger={
-              <button
-                type="button"
-                aria-label="New space"
-                className="flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-raised-strong hover:text-foreground"
-              >
-                <Plus className="size-3.5" />
-              </button>
-            }
-          />
-        }
-      >
-        Spaces
-      </SectionTitle>
+    <Section
+      id="spaces"
+      title="Spaces"
+      action={
+        <NewDashboardDialog
+          trigger={
+            <button
+              type="button"
+              aria-label="New space"
+              className="flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-raised-strong hover:text-foreground"
+            >
+              <Plus className="size-3.5" />
+            </button>
+          }
+        />
+      }
+    >
       {pending && dashboards.length === 0 && <NavPlaceholder rows={2} />}
-      {dashboards.map((dashboard, index) => {
-        const home = index === 0;
-
-        return (
-          <Link
-            key={dashboard.path}
-            to={home ? "/" : "/d/$name"}
-            params={home ? {} : { name: dashboard.name }}
-            className={rowClass}
-            aria-current={
-              (home && pathname === "/") || pathname === `/d/${dashboard.name}` ? "page" : undefined
-            }
-          >
-            {((home && pathname === "/") || pathname === `/d/${dashboard.name}`) && <ActivePill />}
-            <VaultIcon name={dashboard.meta.icon} className="size-4 shrink-0 text-primary" />
-            <span className="min-w-0 flex-1 truncate">{dashboard.meta.title}</span>
-          </Link>
-        );
-      })}
-    </>
+      {dashboards.slice(1).map((dashboard) => (
+        <NavLink
+          key={dashboard.path}
+          target={{ to: "/d/$name", params: { name: dashboard.name } }}
+          active={pathname === `/d/${dashboard.name}`}
+          icon={<VaultIcon name={dashboard.meta.icon} className="size-4 shrink-0" />}
+          label={dashboard.meta.title}
+        />
+      ))}
+    </Section>
   );
 }
 
-function WorkspaceSection() {
-  return (
-    <>
-      <SectionTitle>Workspace</SectionTitle>
-      <TasksLink />
-      <IssuesLink />
-      <DelegationsLink />
-      <NavLink
-        target={{ to: "/today" }}
-        icon={<CalendarClock aria-hidden="true" className="size-4" />}
-        label="Today"
-      />
-      <GraphLink />
-    </>
-  );
-}
+function LibrarySection({ meta, loading }: { meta?: Meta; loading: boolean }) {
+  const pathname = decodeURIComponent(usePathname());
 
-function CollectionsSection({ meta, loading }: { meta?: Meta; loading: boolean }) {
   return (
-    <>
-      <SectionTitle>Collections</SectionTitle>
-      {meta ? (
-        <>
-          <CollectionLinks meta={meta} />
+    <Section id="library" title="Library">
+      {!meta && loading && <NavPlaceholder rows={4} />}
+      {meta?.collections
+        .filter((collection) => !collection.doneField)
+        .map((collection) => (
           <NavLink
-            target={{ to: "/documents" }}
-            icon={<FileText aria-hidden="true" className="size-4" />}
-            label="Documents"
+            key={collection.name}
+            target={{ to: "/c/$name", params: { name: collection.name } }}
+            active={pathname === `/c/${collection.name}`}
+            icon={<CollectionIcon collection={collection} />}
+            label={collection.label}
+            trailing={count(collection.count)}
           />
-          <NotesLink count={meta.notesCount} />
-        </>
-      ) : (
-        loading && <NavPlaceholder rows={4} />
+        ))}
+      {meta && (
+        <NavLink
+          target={{ to: "/notes" }}
+          active={hubFor(pathname) === "notes"}
+          icon={<FileText aria-hidden="true" className="size-4 shrink-0" />}
+          label="Notes"
+          trailing={count(meta.notesCount)}
+        />
       )}
-    </>
+    </Section>
   );
 }
 
-const SECTIONS = ["dashboards", "workspace", "collections"] as const;
+// "workspace" is still accepted in `.brain/theme.md`: those pages now live under Tasks, always on top.
+const SECTIONS = ["dashboards", "collections"] as const;
 const SectionSchema = z.enum(SECTIONS);
 
 export function LeftNav({ meta, loading = false }: { meta?: Meta; loading?: boolean }) {
   const search = useSearchDialog();
+  const newTask = useNewTask();
   const { theme } = useTheme();
+  const pathname = usePathname();
 
   const order = [
     ...(theme.sidebar ?? []).flatMap((name) => {
@@ -359,43 +296,66 @@ export function LeftNav({ meta, loading = false }: { meta?: Meta; loading?: bool
 
   return (
     <aside className="app-sidebar flex min-h-0 w-60 shrink-0 flex-col p-3">
-      <Brand className="mb-4 px-3 pt-2" subtitle={meta?.vaultName} />
-      <button
-        type="button"
-        onClick={search.open}
-        className="sidebar-search mx-1 mb-2 flex h-10 items-center gap-2.5 rounded-full px-3.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-      >
-        <Search className="size-4" />
-        <span className="min-w-0 flex-1 truncate text-left">Search or jump…</span>
-        <kbd className="kbd">⌘K</kbd>
-      </button>
+      <div className="mb-3 flex items-center justify-between gap-2 pt-1 pl-2">
+        <Brand />
+        <PrivateSwitch />
+      </div>
+      <div className="mb-3 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={search.open}
+          className="sidebar-search flex h-9 min-w-0 flex-1 items-center gap-2.5 rounded-full px-3.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <Search className="size-4 shrink-0" />
+          <span className="min-w-0 flex-1 truncate text-left">Search</span>
+          <kbd className="kbd" aria-hidden="true">
+            ⌘K
+          </kbd>
+        </button>
+        <button
+          type="button"
+          aria-label="New task"
+          data-tip="New task (C)"
+          onClick={newTask}
+          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform hover:scale-105 active:scale-95"
+        >
+          <Plus className="size-4" />
+        </button>
+      </div>
       <div className="min-h-0 flex-1">
         <ScrollArea>
-          <nav aria-label="Main navigation" className="isolate pb-8">
+          <nav aria-label="Main navigation" className="isolate pb-6">
+            <MainSection />
             {order.map((section) =>
               section === "dashboards" ? (
                 <SpacesSection key={section} />
-              ) : section === "workspace" ? (
-                <WorkspaceSection key={section} />
               ) : (
-                <CollectionsSection key={section} meta={meta} loading={loading} />
+                <LibrarySection key={section} meta={meta} loading={loading} />
               ),
             )}
           </nav>
         </ScrollArea>
       </div>
-      <div className="mt-2 flex flex-col gap-0.5 border-t pt-2">
-        {meta && <ProblemsLink count={meta.problemCount} />}
-        <NavLink
-          target={{ to: "/access" }}
-          icon={<KeyRound aria-hidden="true" className="size-4" />}
-          label="MCP access"
-        />
+      <div className="mt-1 flex flex-col border-t pt-2">
+        {meta && (
+          <div data-sidebar-status>
+            <SyncIndicator sync={meta.sync} />
+            <UpdateControl />
+          </div>
+        )}
         <NavLink
           target={{ to: "/customize" }}
-          icon={<Paintbrush aria-hidden="true" className="size-4" />}
-          label="Customize"
-          trailing={<kbd className="kbd">⌘,</kbd>}
+          active={hubFor(pathname) === "settings"}
+          icon={<Settings aria-hidden="true" className="size-4 shrink-0" />}
+          label="Settings"
+          trailing={
+            meta && meta.problemCount > 0 ? (
+              <span className="text-xs tabular-nums text-warning">
+                {formatCount(meta.problemCount)}
+                <span className="sr-only"> problems</span>
+              </span>
+            ) : null
+          }
         />
         <UserMenu />
       </div>
@@ -403,36 +363,48 @@ export function LeftNav({ meta, loading = false }: { meta?: Meta; loading?: bool
   );
 }
 
+const TABS = [
+  { to: "/", label: "Home", Icon: Sparkles },
+  { to: "/tasks", label: "Tasks", Icon: ListChecks },
+  { to: "/browse", label: "Browse", Icon: LayoutGrid },
+] as const;
+
 export function BottomTabs() {
+  const pathname = usePathname();
+  const newTask = useNewTask();
+  const hub = hubFor(pathname);
+  const current = pathname === "/" ? "/" : hub === "tasks" ? "/tasks" : "/browse";
+
+  const tab = ({ to, label, Icon }: (typeof TABS)[number]) => (
+    <Link
+      key={to}
+      to={to}
+      aria-current={current === to ? "page" : undefined}
+      className="relative isolate flex min-h-14 min-w-11 flex-1 flex-col items-center justify-center gap-1 rounded-full text-xs font-medium text-subtle-foreground transition-colors aria-[current=page]:text-primary"
+    >
+      {current === to && (
+        <motion.span
+          layoutId="dock-active"
+          aria-hidden="true"
+          className="absolute inset-0 -z-10 rounded-full bg-primary-soft"
+        />
+      )}
+      <Icon aria-hidden="true" className="size-5" />
+      {label}
+    </Link>
+  );
+
   return (
     <nav data-shell-tabs aria-label="Bottom tabs" className="shell-dock flex shrink-0 desk:hidden">
-      {[
-        { to: "/", label: "Home", Icon: Sparkles },
-        { to: "/tasks", label: "Tasks", Icon: ListChecks },
-        { to: "/browse", label: "Browse", Icon: LayoutGrid },
-      ].map(({ to, label, Icon }) => (
-        <Link
-          key={to}
-          to={to}
-          activeOptions={{ exact: true }}
-          activeProps={{ "aria-current": "page" }}
-          className="relative isolate flex min-h-14 min-w-11 flex-1 flex-col items-center justify-center gap-1 rounded-full text-xs font-medium text-subtle-foreground transition-colors aria-[current=page]:text-primary"
-        >
-          {({ isActive }: { isActive: boolean }) => (
-            <>
-              {isActive && (
-                <motion.span
-                  layoutId="dock-active"
-                  aria-hidden="true"
-                  className="absolute inset-0 -z-10 rounded-full bg-primary-soft"
-                />
-              )}
-              <Icon aria-hidden="true" className="size-5" />
-              {label}
-            </>
-          )}
-        </Link>
-      ))}
+      {TABS.map(tab)}
+      <button
+        type="button"
+        aria-label="New task"
+        onClick={newTask}
+        className="flex size-13 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform active:scale-95"
+      >
+        <Plus aria-hidden="true" />
+      </button>
     </nav>
   );
 }

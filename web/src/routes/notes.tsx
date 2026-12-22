@@ -190,23 +190,29 @@ function NoteReader({ path }: { path: string }) {
     <section className="note-reader" aria-label="Note reader">
       <ReadState pending={query.isPending} error={query.error} retry={() => void query.refetch()} />
       {item && (
-        <>
-          <div className="section-heading">
-            <div className="min-w-0">
-              <p className="eyebrow">{item.path}</p>
-              <h2 className="break-words text-2xl font-semibold">{item.title}</h2>
-            </div>
-            <Button asChild variant="ghost" size="sm">
-              <Link to="/items/$" params={{ _splat: item.path }}>
-                Open page
-                <ArrowUpRight aria-hidden="true" />
-              </Link>
-            </Button>
-          </div>
-          <SourceEditor key={item.path} item={item} resolve={itemLinkResolver(item)}>
-            <Markdown text={displayBody(item.body, item.title)} resolve={itemLinkResolver(item)} />
-          </SourceEditor>
-        </>
+        <SourceEditor
+          key={item.path}
+          item={item}
+          resolve={itemLinkResolver(item)}
+          label={
+            <>
+              <p className="flex flex-wrap items-center gap-x-3 text-xs text-muted-foreground">
+                <span className="break-all">{item.path}</span>
+                <Link
+                  to="/items/$"
+                  params={{ _splat: item.path }}
+                  className="inline-flex min-h-8 items-center gap-1 text-primary hover:underline"
+                >
+                  Open page
+                  <ArrowUpRight aria-hidden="true" className="size-3.5" />
+                </Link>
+              </p>
+              <h2 className="break-words text-2xl font-semibold text-foreground">{item.title}</h2>
+            </>
+          }
+        >
+          <Markdown text={displayBody(item.body, item.title)} resolve={itemLinkResolver(item)} />
+        </SourceEditor>
       )}
     </section>
   );

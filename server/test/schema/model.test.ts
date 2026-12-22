@@ -129,7 +129,7 @@ describe("example vault model", () => {
     expect(collection("books").titleField).toBe("title");
     expect(collection("recipes").titleField).toBeNull();
     expect(collection("tasks").titleField).toBe("title");
-    expect(title("contacts/sam-oduya.md")).toBe("sam-oduya");
+    expect(title("contacts/sam-oduya.md")).toBe("Sam oduya");
     expect(title("contacts/marta-quiroga.md")).toBe("Marta Quiroga");
     expect(title("notes/about.md")).toBe("About Ada");
     expect(title("notes/scratch.md")).toBe("Scratch");
@@ -314,7 +314,18 @@ describe("model inference edge cases", () => {
     expect(inferred.titleOf(fixtureFile("sample/a.md", "```md\n# Code\n```\n# Heading"))).toBe(
       "Heading",
     );
-    expect(inferred.titleOf(fixtureFile("sample/a.md", "## Smaller"))).toBe("a");
+    expect(inferred.titleOf(fixtureFile("sample/a.md", "## Smaller"))).toBe("A");
+  });
+
+  it("reads a slug as plain words when the file names no title", () => {
+    const inferred = synthetic({});
+    const named = (slug: string) => inferred.titleOf(fixtureFile(`sample/${slug}.md`, "Text."));
+
+    expect(named("spring-meetup-2026")).toBe("Spring meetup 2026");
+    expect(named("reading_list")).toBe("Reading list");
+    expect(named("assembly-2026-10")).toBe("Assembly 2026-10");
+    expect(named("2026-10-05")).toBe("2026-10-05");
+    expect(named("README")).toBe("README");
   });
 
   it("cycles default palette colours after exhaustion", () => {

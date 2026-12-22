@@ -11,6 +11,7 @@ import {
 } from "./select.tsx";
 
 export function SelectField({
+  id,
   label,
   value,
   options,
@@ -18,6 +19,7 @@ export function SelectField({
   disabled,
   invalid,
 }: {
+  id?: string;
   label: string;
   value: string;
   /** Options sharing a `group` are listed together under that heading, in first-seen order. */
@@ -36,7 +38,7 @@ export function SelectField({
       onValueChange={(next) => onChange(next === empty ? "" : next)}
       disabled={disabled}
     >
-      <SelectTrigger data-field-control aria-label={label} aria-invalid={invalid}>
+      <SelectTrigger id={id} data-field-control aria-label={label} aria-invalid={invalid}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper" align="start">

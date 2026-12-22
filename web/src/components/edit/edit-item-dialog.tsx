@@ -135,7 +135,7 @@ export function EditItemDialog({
           type="button"
           variant="ghost"
           size="icon-sm"
-          title={label}
+          data-tip={label}
           disabled={item.readonly}
           aria-label={`${label}: ${item.title}`}
         >

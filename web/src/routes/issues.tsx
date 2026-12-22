@@ -11,8 +11,8 @@ import {
   type ProjectIssue,
 } from "@brain/shared";
 import { createFileRoute } from "@tanstack/react-router";
-import { CircleDot, RotateCcw, Search } from "lucide-react";
-import { useEffect, useMemo, useRef } from "react";
+import { CircleDot, RotateCcw, Search, SlidersHorizontal } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { z } from "zod";
 
 import { ReadState } from "../components/collection/read-state.tsx";
@@ -26,14 +26,12 @@ import {
 } from "../components/issues/issue-meta.ts";
 import { IssueQuickAdd } from "../components/issues/issue-quick-add.tsx";
 import { IssueRow } from "../components/issues/issue-row.tsx";
+import { MyPulls } from "../components/projects/my-pulls.tsx";
 import { typing } from "../components/shell/shortcuts.tsx";
 import { Button } from "../components/ui/button.tsx";
-import { Card, CardContent, CardHeader } from "../components/ui/card.tsx";
 import { EmptyState } from "../components/ui/empty-state.tsx";
-import { IconBadge } from "../components/ui/icon-badge.tsx";
 import { Input } from "../components/ui/input.tsx";
 import { PageHeader } from "../components/ui/page-header.tsx";
-import { SectionLabel } from "../components/ui/section-label.tsx";
 import { SelectField } from "../components/ui/select-field.tsx";
 import { useIssues } from "../lib/issues.ts";
 import { useLinkTargets, useMeta } from "../lib/queries.ts";
@@ -57,10 +55,11 @@ export const Route = createFileRoute("/issues")({
   validateSearch: IssuesSearchSchema,
 });
 
-const STAGE_TABS: Array<{ value: StageFilter; label: string }> = [
+/** `focused` stages are parts of Active: a link can open them, the bar shows them only then. */
+const STAGE_TABS: Array<{ value: StageFilter; label: string; focused?: boolean }> = [
   { value: "active", label: "Active" },
-  { value: "actionable", label: "Actionable" },
-  { value: "evaluating", label: "To evaluate" },
+  { value: "actionable", label: "Actionable", focused: true },
+  { value: "evaluating", label: "To evaluate", focused: true },
   { value: "done", label: "Done" },
   { value: "archived", label: "Archived" },
   { value: "all", label: "All" },
@@ -74,6 +73,8 @@ function IssuesPage() {
   const linkTargets = useLinkTargets();
   const tasks = useTasks();
 
+  // Undecided until the button is used: filters that arrive in the address are shown.
+  const [filtersOpen, setFiltersOpen] = useState<boolean | null>(null);
   const quickAdd = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -195,6 +196,19 @@ function IssuesPage() {
     projectFilter || typeFilter || statusFilter || priorityFilter || textQuery.trim(),
   );
 
+  const narrowed = Boolean(projectFilter || typeFilter || statusFilter || priorityFilter);
+  const showFilters = filtersOpen ?? narrowed;
+
+  function clearFilters() {
+    updateSearch({
+      project: undefined,
+      type: undefined,
+      status: undefined,
+      priority: undefined,
+      q: undefined,
+    });
+  }
+
   function renderList(entries: ProjectIssue[]) {
     return (
       <ul data-issue-list>
@@ -211,246 +225,198 @@ function IssuesPage() {
     );
   }
 
+  const tabs = STAGE_TABS.filter((tab) => !tab.focused || tab.value === stage);
+
   return (
     <div data-issues-page className="page-content">
-      <div data-issues-intro>
-        <SectionLabel>Project backlog &amp; ideas</SectionLabel>
-        <PageHeader
-          title="Issues"
-          count={activeAll.length}
-          description={
-            activeAll.length > 0 ? (
-              <span data-issues-summary>
-                <span data-tone="actionable">{actionableAll.length} actionable</span>
-                <span data-tone="evaluating">{evaluatingAll.length} to evaluate</span>
-              </span>
-            ) : (
-              <>
-                Ideas, improvements and bugs across your vault,{" "}
-                <span className="text-foreground">ready for you and your agents.</span>
-              </>
-            )
-          }
-        >
-          <IssueDialog projectPath={projectFilter || undefined} projectOptions={projectOptions} />
-        </PageHeader>
-      </div>
-
-      <Card>
-        <CardHeader>
-          <div data-issues-section-header>
-            <div data-issues-section-title>
-              <IconBadge icon={CircleDot} tone="muted" />
-              <h2 className="text-lg font-medium">
-                {projectFilter
-                  ? (projectOptions.find((entry) => entry.value === projectFilter)?.label ??
-                    "Project issues")
-                  : "All project issues"}
-              </h2>
-            </div>
-            {hasFilters && (
-              <Button
+      <PageHeader
+        title="Issues"
+        description={
+          activeAll.length > 0
+            ? `${actionableAll.length} actionable · ${evaluatingAll.length} to evaluate`
+            : "Ideas, improvements and bugs, project by project."
+        }
+      >
+        <IssueDialog projectPath={projectFilter || undefined} projectOptions={projectOptions} />
+      </PageHeader>
+      <IssueQuickAdd
+        projectOptions={projectOptions}
+        defaultProjectPath={projectFilter || undefined}
+        inputRef={quickAdd}
+        shortcut="N"
+        placeholder="Add an idea, improvement or bug…"
+      />
+      <div className="space-y-3">
+        <div data-issues-toolbar>
+          <div data-segmented role="group" aria-label="Filter issues by stage">
+            {tabs.map((tab) => (
+              <button
+                key={tab.value}
                 type="button"
-                variant="ghost"
-                size="sm"
-                onClick={() =>
-                  updateSearch({
-                    project: undefined,
-                    type: undefined,
-                    status: undefined,
-                    priority: undefined,
-                    q: undefined,
-                  })
-                }
+                aria-pressed={stage === tab.value}
+                onClick={() => updateSearch({ stage: tab.value })}
               >
-                <RotateCcw aria-hidden="true" />
-                Clear filters
-              </Button>
-            )}
+                {tab.label}
+                <span>{stageCounts[tab.value]}</span>
+              </button>
+            ))}
           </div>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-6">
-            <IssueQuickAdd
-              projectOptions={projectOptions}
-              defaultProjectPath={projectFilter || undefined}
-              inputRef={quickAdd}
-              shortcut="N"
-              placeholder="Capture an idea, proposal, feature, improvement or bug…"
+          <div data-issues-search>
+            <Input
+              type="search"
+              aria-label="Search issues"
+              placeholder="Find an issue…"
+              value={textQuery}
+              onChange={(event) => updateSearch({ q: event.target.value })}
+            />
+          </div>
+          <Button
+            type="button"
+            variant={showFilters ? "secondary" : "ghost"}
+            aria-expanded={showFilters}
+            onClick={() => setFiltersOpen(!showFilters)}
+          >
+            <SlidersHorizontal aria-hidden="true" />
+            Filters
+          </Button>
+          {hasFilters && (
+            <Button type="button" variant="ghost" onClick={clearFilters}>
+              <RotateCcw aria-hidden="true" />
+              Clear filters
+            </Button>
+          )}
+        </div>
+        {showFilters && (
+          <div data-issues-filters>
+            <SelectField
+              label="Filter by project"
+              value={projectFilter}
+              options={[{ value: "", label: "All projects" }, ...projectOptions]}
+              onChange={(value) => updateSearch({ project: value || undefined })}
             />
 
-            <div className="space-y-3">
-              <div data-issues-scope-bar role="group" aria-label="Filter issues by stage">
-                {STAGE_TABS.map((tab) => (
-                  <Button
-                    key={tab.value}
-                    type="button"
-                    variant={stage === tab.value ? "secondary" : "ghost"}
-                    size="sm"
-                    aria-pressed={stage === tab.value}
-                    onClick={() => updateSearch({ stage: tab.value })}
-                  >
-                    {tab.label}
-                    <span data-issues-scope-count aria-hidden="true">
-                      {stageCounts[tab.value]}
-                    </span>
+            <SelectField
+              label="Filter by type"
+              value={typeFilter}
+              options={[
+                { value: "", label: "All types" },
+                ...ISSUE_TYPES.map((value) => ({
+                  value,
+                  label: ISSUE_TYPE_META[value].label,
+                })),
+              ]}
+              onChange={(value) => {
+                const parsed = IssueTypeSchema.safeParse(value);
+                updateSearch({ type: parsed.success ? parsed.data : undefined });
+              }}
+            />
+
+            <SelectField
+              label="Filter by status"
+              value={statusFilter}
+              options={[
+                { value: "", label: "All statuses" },
+                ...ISSUE_STATUSES.map((value) => ({
+                  value,
+                  label: ISSUE_STATUS_META[value].label,
+                })),
+              ]}
+              onChange={(value) => {
+                const parsed = IssueStatusSchema.safeParse(value);
+                updateSearch({ status: parsed.success ? parsed.data : undefined });
+              }}
+            />
+
+            <SelectField
+              label="Filter by priority"
+              value={priorityFilter}
+              options={[
+                { value: "", label: "All priorities" },
+                ...ISSUE_PRIORITIES.map((value) => ({
+                  value,
+                  label: ISSUE_PRIORITY_META[value].label,
+                })),
+              ]}
+              onChange={(value) => {
+                const parsed = IssuePrioritySchema.safeParse(value);
+                updateSearch({ priority: parsed.success ? parsed.data : undefined });
+              }}
+            />
+          </div>
+        )}
+      </div>
+      <ReadState
+        pending={issuesQuery.isPending}
+        error={issuesQuery.error}
+        retry={() => void issuesQuery.refetch()}
+      />
+      {!issuesQuery.isPending && !issuesQuery.isError && (
+        <>
+          {visible.length === 0 ? (
+            <EmptyState
+              icon={hasFilters ? Search : CircleDot}
+              title={
+                hasFilters
+                  ? "No matching issues"
+                  : stage === "archived"
+                    ? "No archived issues"
+                    : stage === "done"
+                      ? "No completed issues yet"
+                      : stage === "evaluating"
+                        ? "No ideas waiting to be evaluated"
+                        : "No internal issues yet"
+              }
+              description={
+                hasFilters
+                  ? "Try adjusting or clearing your search and filters."
+                  : "Capture your first project idea, improvement, feature or bug above."
+              }
+              action={
+                hasFilters ? (
+                  <Button type="button" variant="outline" onClick={clearFilters}>
+                    Clear filters
                   </Button>
-                ))}
-              </div>
-
-              <div data-issues-filters>
-                <Input
-                  type="search"
-                  aria-label="Search issues"
-                  placeholder="Search title, description or project…"
-                  value={textQuery}
-                  onChange={(event) => updateSearch({ q: event.target.value })}
-                />
-
-                <SelectField
-                  label="Filter by project"
-                  value={projectFilter}
-                  options={[{ value: "", label: "All projects" }, ...projectOptions]}
-                  onChange={(value) => updateSearch({ project: value || undefined })}
-                />
-
-                <SelectField
-                  label="Filter by type"
-                  value={typeFilter}
-                  options={[
-                    { value: "", label: "All types" },
-                    ...ISSUE_TYPES.map((value) => ({
-                      value,
-                      label: ISSUE_TYPE_META[value].label,
-                    })),
-                  ]}
-                  onChange={(value) => {
-                    const parsed = IssueTypeSchema.safeParse(value);
-                    updateSearch({ type: parsed.success ? parsed.data : undefined });
-                  }}
-                />
-
-                <SelectField
-                  label="Filter by status"
-                  value={statusFilter}
-                  options={[
-                    { value: "", label: "All statuses" },
-                    ...ISSUE_STATUSES.map((value) => ({
-                      value,
-                      label: ISSUE_STATUS_META[value].label,
-                    })),
-                  ]}
-                  onChange={(value) => {
-                    const parsed = IssueStatusSchema.safeParse(value);
-                    updateSearch({ status: parsed.success ? parsed.data : undefined });
-                  }}
-                />
-
-                <SelectField
-                  label="Filter by priority"
-                  value={priorityFilter}
-                  options={[
-                    { value: "", label: "All priorities" },
-                    ...ISSUE_PRIORITIES.map((value) => ({
-                      value,
-                      label: ISSUE_PRIORITY_META[value].label,
-                    })),
-                  ]}
-                  onChange={(value) => {
-                    const parsed = IssuePrioritySchema.safeParse(value);
-                    updateSearch({ priority: parsed.success ? parsed.data : undefined });
-                  }}
-                />
-              </div>
-            </div>
-
-            <ReadState
-              pending={issuesQuery.isPending}
-              error={issuesQuery.error}
-              retry={() => void issuesQuery.refetch()}
+                ) : undefined
+              }
             />
-
-            {!issuesQuery.isPending && !issuesQuery.isError && (
-              <>
-                {visible.length === 0 ? (
-                  <EmptyState
-                    icon={hasFilters ? Search : CircleDot}
-                    title={
-                      hasFilters
-                        ? "No matching issues"
-                        : stage === "archived"
-                          ? "No archived issues"
-                          : stage === "done"
-                            ? "No completed issues yet"
-                            : stage === "evaluating"
-                              ? "No ideas waiting to be evaluated"
-                              : "No internal issues yet"
-                    }
-                    description={
-                      hasFilters
-                        ? "Try adjusting or clearing your search and filters."
-                        : "Capture your first project idea, improvement, feature or bug above."
-                    }
-                    action={
-                      hasFilters ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() =>
-                            updateSearch({
-                              project: undefined,
-                              type: undefined,
-                              status: undefined,
-                              priority: undefined,
-                              q: undefined,
-                            })
-                          }
-                        >
-                          Clear filters
-                        </Button>
-                      ) : undefined
-                    }
-                  />
-                ) : stage === "active" && !statusFilter ? (
-                  <div data-issue-groups>
-                    {actionableVisible.length > 0 && (
-                      <div data-issue-group>
-                        <div data-issue-group-header>
-                          <span data-issue-group-dot data-stage="actionable" aria-hidden="true" />
-                          <h3 className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-                            Actionable work
-                          </h3>
-                          <span className="text-xs tabular-nums text-muted-foreground">
-                            {actionableVisible.length}
-                          </span>
-                        </div>
-                        {renderList(actionableVisible)}
-                      </div>
-                    )}
-
-                    {evaluatingVisible.length > 0 && (
-                      <div data-issue-group>
-                        <div data-issue-group-header>
-                          <span data-issue-group-dot data-stage="evaluating" aria-hidden="true" />
-                          <h3 className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-                            Ideas to evaluate
-                          </h3>
-                          <span className="text-xs tabular-nums text-muted-foreground">
-                            {evaluatingVisible.length}
-                          </span>
-                        </div>
-                        {renderList(evaluatingVisible)}
-                      </div>
-                    )}
+          ) : stage === "active" && !statusFilter ? (
+            <div data-issue-groups>
+              {actionableVisible.length > 0 && (
+                <div data-issue-group>
+                  <div data-issue-group-header>
+                    <span data-issue-group-dot data-stage="actionable" aria-hidden="true" />
+                    <h3 className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
+                      Actionable work
+                    </h3>
+                    <span className="text-xs tabular-nums text-muted-foreground">
+                      {actionableVisible.length}
+                    </span>
                   </div>
-                ) : (
-                  renderList(visible)
-                )}
-              </>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+                  {renderList(actionableVisible)}
+                </div>
+              )}
+
+              {evaluatingVisible.length > 0 && (
+                <div data-issue-group>
+                  <div data-issue-group-header>
+                    <span data-issue-group-dot data-stage="evaluating" aria-hidden="true" />
+                    <h3 className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
+                      Ideas to evaluate
+                    </h3>
+                    <span className="text-xs tabular-nums text-muted-foreground">
+                      {evaluatingVisible.length}
+                    </span>
+                  </div>
+                  {renderList(evaluatingVisible)}
+                </div>
+              )}
+            </div>
+          ) : (
+            renderList(visible)
+          )}
+        </>
+      )}
+      <MyPulls />
     </div>
   );
 }

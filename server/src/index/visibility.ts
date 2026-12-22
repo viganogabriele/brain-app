@@ -9,7 +9,7 @@ function isString(value: FieldValue): value is string {
   return typeof value === "string";
 }
 
-function isRaw(value: FieldValue): value is { raw: string } {
+export function isRaw(value: FieldValue): value is { raw: string } {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 

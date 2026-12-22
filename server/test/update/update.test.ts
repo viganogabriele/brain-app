@@ -21,7 +21,7 @@ import { EventHub } from "../../src/events/hub.ts";
 import { readLog } from "../../src/git/log.ts";
 import { GitQueue } from "../../src/git/queue.ts";
 import { createApp } from "../../src/http/app.ts";
-import { assignments } from "../../src/http/assignments.ts";
+import { registerShareRoutes } from "../../src/http/share.ts";
 import { registerAppRoutes } from "../../src/http/routes/all.ts";
 import { registerUpdateRoutes } from "../../src/http/routes/update.ts";
 import { VaultIndex } from "../../src/index/vault-index.ts";
@@ -451,7 +451,6 @@ describe("update HTTP endpoints, auth, CSRF, and guest isolation", () => {
     const statusDir = await makeTempDir("brain-upd-status-");
     const requestDir = await makeTempDir("brain-upd-req-");
     const dataDir = await makeTempDir("brain-upd-data-");
-    const shared = assignments(":memory:");
 
     const index = await VaultIndex.open(vault.root, {
       timezone: "UTC",
@@ -480,9 +479,8 @@ describe("update HTTP endpoints, auth, CSRF, and guest isolation", () => {
         hub,
         sync: queue,
         readLog,
-        guestRoutes: (routes) => shared.publicRoutes(routes),
+        guestRoutes: (routes) => registerShareRoutes(routes, tasks, hub),
         register(routes) {
-          shared.owner(routes);
           registerAppRoutes(routes, { config, index, hub, queue, tasks, isRepository: false });
         },
       });
@@ -612,7 +610,6 @@ describe("update HTTP endpoints, auth, CSRF, and guest isolation", () => {
       expect(secondBody.coalesced).toBe(true);
       expect(secondBody.requestId).toBe(firstBody.requestId);
     } finally {
-      shared.close();
       tasks.close();
       index.close();
       await vault.cleanup();
@@ -634,7 +631,6 @@ describe("update HTTP endpoints, auth, CSRF, and guest isolation", () => {
     const hub = new EventHub();
     const queue = new GitQueue({ root: vault.root, author: null, remote: null });
     const tasks = openTaskStore(join(dataDir, "app.db"));
-    const shared = assignments(":memory:");
 
     const loaded = loadConfig({
       VAULT_PATH: vault.root,
@@ -673,7 +669,7 @@ describe("update HTTP endpoints, auth, CSRF, and guest isolation", () => {
         hub,
         sync: localSyncStatus(false),
         readLog,
-        guestRoutes: (routes) => shared.publicRoutes(routes),
+        guestRoutes: (routes) => registerShareRoutes(routes, tasks, hub),
         oidc: { sessions, provider: createOidcProvider(config.auth) },
         register: (routes) =>
           registerAppRoutes(routes, { config, index, hub, queue, tasks, isRepository: false }),
@@ -743,7 +739,6 @@ describe("update HTTP endpoints, auth, CSRF, and guest isolation", () => {
       expect(postUnconf.status).toBe(503);
       expect(ApiErrorSchema.parse(await postUnconf.json()).error.code).toBe("unavailable");
     } finally {
-      shared.close();
       sessions.close();
       tasks.close();
       index.close();

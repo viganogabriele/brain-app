@@ -80,7 +80,7 @@ export function TaskNotes({ text }: { text: string }) {
   parts.push(line.slice(cursor));
 
   return (
-    <span data-task-row-notes title={text}>
+    <span data-task-row-notes data-tip={text}>
       {parts}
     </span>
   );

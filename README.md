@@ -256,7 +256,7 @@ Variables set in your shell win over `.env`. Without `AUTH_MODE` the server list
 | `VAULT_PATH`                          | required            | the vault's git clone                                                                                |
 | `DATA_PATH`                           | `./data`            | where `app.db` lives                                                                                 |
 | `GIT_REMOTE`                          | none                | remote to pull from and push to; none means local only                                               |
-| `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL` | git config          | identity of every commit                                                                             |
+| `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL` | git config          | identity of every commit; first name = app name until theme.md sets one                              |
 | `AUTH_MODE`                           | `none`              | `oidc`, `tailscale` or `none` (loopback only)                                                        |
 | `PORT`, `HOST`                        | `3000`, `127.0.0.1` | where the server listens                                                                             |
 | `TZ`                                  | system              | timezone for Today and the agenda                                                                    |
@@ -278,12 +278,16 @@ deploy/     Caddyfile and the Tailscale compose override
 More background: [`SPEC.md`](SPEC.md) (what the app is and why) and [`docs/design.md`](docs/design.md)
 (visual rules).
 
-### Private dashboard and shared tasks
+### Sharing a task
 
-Enable **Show private** on Home to see open pull requests authored by the GitHub account authenticated on the server (`GH_TOKEN`, `GITHUB_TOKEN` or `gh auth login`). The feed searches across accessible repositories, refreshes every two minutes and flags partial results at GitHub's 1,000-result search limit.
+Any task can be sent to someone without an account. Open its menu (or the share button on its row), choose **Share with a friend** and copy the link; on a phone, **Send link** opens the system share sheet. **Create and share** does it in one step for a new task. The guest sees the title, the due date and, only if you turn on **Include my notes**, the notes; they can set the status and leave a message, which appear on the task at once. The name you give the guest, the list and the linked pages stay with you.
 
-In a project, enable **Show private**, enter an assignee label and a description under **Shared tasks**, then copy the link and send it privately. The guest sees the description, status and latest update. The assignee label and project path stay with the owner. Home refreshes shared tasks every 15 seconds. Assignments live in the server's `app.db` and are associated with the project's file path.
+A task can also be linked to pages and documents, shared or not. A page lists its tasks, and a task added there is linked to it.
 
-Anyone holding the link can read and update that one task for 30 days. The assignee label does not verify identity. **New link** invalidates the previous link, **Revoke** keeps the record and **Delete** removes it. Only a hash of the link secret is stored. Copy it before leaving the project page.
+Anyone holding the link can read and update that one task for 30 days from the last time you copied it. The name does not verify identity. **Stop sharing** makes the link useless at once and keeps the task. The link secret is stored in the server's `app.db`, so the same link can be copied again: protect that file and its backups like the vault. Shared tasks made by older versions become ordinary tasks linked to their project, and their links keep working until they expire.
 
 Guests need network access to the Brain origin over HTTPS. The guest page, script and task endpoint (`/share`, `/share/app.js`, `/share/task`) run before owner sign-in. Keep the owner routes protected. A localhost or tailnet-only address remains unreachable outside that network. Never expose an unauthenticated Brain server to share a task.
+
+### Pull requests
+
+With **Show private** on, the **Issues** tab lists the open pull requests authored by the GitHub account authenticated on the server (`GH_TOKEN`, `GITHUB_TOKEN` or `gh auth login`), and the `pulls` widget puts them on any dashboard. The feed searches across accessible repositories, refreshes every two minutes and flags partial results at GitHub's 1,000-result search limit.

@@ -26,6 +26,8 @@ export interface OidcAuthDeps {
   sessions: SessionStore;
   provider: OidcProvider;
   trustProxy: boolean;
+  /** The name shown on the sign-in pages. */
+  appName: () => Promise<string>;
   /** Security events (sign-in, denial, sign-out): one JSON line each, never a token. */
   log?: (event: SecurityEvent) => void;
   /** Requests per minute per address on /auth/*. */
@@ -86,13 +88,6 @@ function nonceOf(c: Context): string {
   return c.get("secureHeadersNonce") ?? "";
 }
 
-function page(c: Context, kind: AuthPageKind, signInHref?: string): Response {
-  const { status, html } = renderAuthPage(kind, nonceOf(c), signInHref);
-  c.header("Cache-Control", "no-store");
-
-  return c.html(html, status);
-}
-
 function wantsPage(c: Context): boolean {
   return (
     c.req.method === "GET" &&
@@ -128,6 +123,13 @@ export function registerOidcAuth(app: Hono, deps: OidcAuthDeps): void {
   const globalLoginLimiter = new RateLimiter(deps.globalLoginRateLimit ?? 120, 60_000);
   const cookieBase = { httpOnly: true, secure: true, sameSite: "Lax", path: "/" } as const;
   const ip = (c: Context) => clientAddress(c, deps.trustProxy);
+
+  async function page(c: Context, kind: AuthPageKind, signInHref = "/auth/login") {
+    const { status, html } = renderAuthPage(kind, nonceOf(c), signInHref, await deps.appName());
+    c.header("Cache-Control", "no-store");
+
+    return c.html(html, status);
+  }
 
   app.use("/auth/*", async (c, next) => {
     const path = c.req.path;

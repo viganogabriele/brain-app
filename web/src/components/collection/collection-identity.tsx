@@ -1,38 +1,14 @@
 import type { Collection } from "@brain/shared";
-import {
-  BookOpen,
-  CalendarDays,
-  Circle,
-  FileText,
-  Folder,
-  ListChecks,
-  Notebook,
-  Users,
-} from "lucide-react";
-import { IconBadge } from "../ui/icon-badge.tsx";
-import { collectionDotClass } from "../../lib/collections.ts";
 
-const icons = {
-  "book-open": BookOpen,
-  "calendar-days": CalendarDays,
-  circle: Circle,
-  "file-text": FileText,
-  folder: Folder,
-  "list-checks": ListChecks,
-  notebook: Notebook,
-  users: Users,
-};
+import { collectionTextClass } from "../../lib/collections.ts";
+import { VaultIcon } from "../cockpit/vault-icon.tsx";
 
+/** A collection's own icon in its own colour, beside its name. */
 export function CollectionIdentity({ collection }: { collection: Collection }) {
-  const icon = Object.entries(icons).find(([name]) => name === collection.icon)?.[1] ?? Folder;
-
   return (
-    <span className="relative inline-flex shrink-0">
-      <IconBadge icon={icon} tone="muted" size="lg" />
-      <span
-        aria-hidden="true"
-        className={`absolute right-0 bottom-0 size-3 rounded-full border-2 border-background ${collectionDotClass[collection.color]}`}
-      />
-    </span>
+    <VaultIcon
+      name={collection.icon}
+      className={`size-6 shrink-0 ${collectionTextClass[collection.color]}`}
+    />
   );
 }

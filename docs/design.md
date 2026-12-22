@@ -64,13 +64,14 @@ properties; stylesheets read them. State goes in `data-*` attributes (`data-edit
 
 ## Atmosphere
 
-- `.ambient` (fixed, behind everything): `aurora` (three drifting accent blobs), `nebula` (a slow conic
+- `.ambient` (fixed, behind everything): `aurora` (three accent blobs), `nebula` (a conic
   swirl, blobs and a starfield), `grid` (a perspective horizon), `stars` (a canvas starfield whose near
   stars link into faint constellations), `mesh` (still gradient), `plain`. `glow` scales its opacity;
-  `grain` adds film grain; a vignette keeps edges dark.
+  `grain` adds film grain; a vignette keeps edges dark. Nothing here moves on its own: a page at rest uses
+  no processor time, so no endless animation and no `backdrop-filter` on surfaces that are always visible.
 - `data-spotlight` on a card lights a radial glow and a 1px gradient border under the pointer (one global
   pointer listener, `useSpotlight`).
-- The brain orb (`brain-orb`) is a turning conic sphere in the three accents.
+- The brain orb (`brain-orb`) is a conic sphere in the three accents.
 
 ## Shared primitives and APIs
 
@@ -159,15 +160,20 @@ Done. Entering edit mode moves nothing on the page.
 
 ## Shell (SPEC §5.1)
 
-Desktop: a 240px glass sidebar inset 12px: the brain orb and vault name, a "Search or jump" pill (⌘K),
-then **Spaces** (one entry per dashboard, `+` creates one from a template), **Workspace** (Tasks with the
-open count, Today, Graph) and **Collections** (from the schema), in the order `sidebar:` in
-theme.md sets. Problems and Customize (⌘,) sit at the bottom. The active entry has an accent-tinted pill
-that slides between entries. The top bar keeps breadcrumbs (rooted at the home dashboard's title), sync
-status and private mode. Search lives in the desktop sidebar.
+Desktop: a 240px sidebar inset 12px: the brain orb with the private switch, a search pill (⌘K) with the **+**
+that creates a task from anywhere (`C`), then Home, Tasks with the open count, and Graph. Below, two groups
+that fold: **Spaces** (one entry per dashboard, `+` creates one from a template) and **Library** (the
+collections and Notes), in the order `sidebar:` in theme.md sets. Sync status, Settings (⌘,) and the account
+sit at the bottom. The active entry has an accent-tinted pill that slides between entries. There is no top
+bar and no breadcrumb: an item's page starts with a link to its collection.
 
-Phone: header with the orb, search and private control; a floating glass dock **Home · Tasks ·
-Browse** with a sliding active pill. Browse lists spaces, workspace pages, collections and Customize.
+Pages that belong together are tabs (`HubTabs`, `shell/hubs.tsx`), not entries of the sidebar: Tasks · Today ·
+Issues · Delegations, Notes · Documents, Appearance · AI agents · Problems. The active tab is the page's visible
+title; `PageHeader` then keeps its `h1` for screen readers only.
+
+Phone: header with the orb, search and private control; a floating dock **Home · Tasks · Browse · +** with a
+sliding active pill. Browse lists what Home and Tasks do not already hold: spaces, the library, Graph and
+Settings. Collections are one-line rows, not cards.
 
 ## Dashboards (`/`, `/d/<name>`; [`cockpit.md`](cockpit.md))
 
@@ -184,7 +190,7 @@ Cards in a responsive grid (one column on the phone, two on desktop):
 
 1. **Due and upcoming** (widest card): grouped by day ("Today", "Tomorrow", weekday + date), overdue group
    first in warning colour. Each row: collection dot, title, collection label, the date field name in mono
-   muted. Items of collections with a `done` field get a checkbox (read-only until Phase 4). A quick-add input
+   muted. Items of collections with a `done` field get a checkbox. A quick-add input
    at the bottom ("Add a task…").
 2. **Getting stale** lists up to five items, oldest first, with their title and relative age.
 3. **Problems**: the count, big number in mono, links to Problems (the old "health" card).
@@ -195,14 +201,14 @@ Cards in a responsive grid (one column on the phone, two on desktop):
 ## Collection view (D11 tables, D3 board, D4 calendar → SPEC §5.3)
 
 - Header: icon + label + count; toolbar: view switch (Table / Board / Calendar, only the supported ones),
-  search input, filter, sort, "+ New" (disabled until Phase 4).
+  search input, filter, sort, "New item".
 - **Table** (the canvas People/Events tables are the model): sticky header, first column the title (bold)
   with the slug in mono muted beneath on desktop; one column per field; dates as relative age with the exact
   date in a tooltip; numbers right-aligned with an inline bar (`bg-primary/30`) proportional to the column
   max; enums as small pills; links as chips with the target's title; lists as comma-separated pills. On the
   phone the table becomes a card list (title + summary fields).
 - **Board**: one column per enum value (declared order), column header with value and count; cards show
-  title and summary fields; drag is Phase 4 (a toast previews the write: "status: raw → draft").
+  title and summary fields; drag, or "Move to", writes the new value.
 - **Calendar**: month grid, items as chips on their day coloured by collection, ‹ › month navigation and
   "Today". On the phone: a week list instead of the grid.
 
@@ -241,8 +247,9 @@ the side card is a bottom sheet.
 
 ## Search (D18 → SPEC §5.6)
 
-`⌘K` dialog (shadcn Command): input, results grouped "Items" (title, collection dot, path in mono muted,
-snippet) and "Actions" for navigation and quick commands.
+`⌘K` dialog (shadcn Command): a borderless field over the rows. "Go to" lists the pages, spaces and
+collections with their icons; "Items" shows collection dot, title, one line of plain text around the match,
+and the collection's name on the right. File paths stay on the item page.
 On the phone it opens full screen from the header search button.
 
 ## Problems (D17 → SPEC §5.7)

@@ -149,14 +149,14 @@ it("can leave a saved calendar when its date field is excluded from the agenda",
     return Response.json({ ...(await response.json()), collections: [savedCalendar] });
   });
 
-  const saved = await screen.findByRole("combobox", { name: "Saved view" });
+  const saved = await screen.findByRole("button", { name: "First phase" });
   await screen.findByText("Alpha");
-  expect(saved.textContent).toBe("First phase");
+  expect(saved.getAttribute("aria-pressed")).toBe("true");
   expect(screen.queryByText("Second appointment")).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Calendar" }));
 
   await screen.findByText("Second appointment");
-  expect(saved.textContent).toBe("Saved views");
+  expect(saved.getAttribute("aria-pressed")).toBe("false");
   expect(router.state.location.search.saved).toBeUndefined();
   fireEvent.click(screen.getByRole("button", { name: "Filters" }));
   expect(screen.getByRole("combobox", { name: "Date field" }).textContent).toBe("When");

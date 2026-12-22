@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Copy, Download, FileText, X } from "lucide-react";
+import { ArrowUpRight, Copy, Download, FileText, Link2, X } from "lucide-react";
 import { toast } from "sonner";
 import { ItemDetailSchema, type ItemDetail, type GraphNode } from "@brain/shared";
 import { useApiClient, useItem, useLinkTargets } from "../lib/queries.ts";
@@ -37,6 +37,15 @@ function copyMarkdown(source: string) {
   void clipboard.writeText(source).then(
     () => toast.success("Markdown copied"),
     () => toast.error("Copy unavailable"),
+  );
+}
+
+/** One document in a side sheet; closed while `path` is null. */
+export function DocumentReader({ path, onClose }: { path: string | null; onClose: () => void }) {
+  return (
+    <Sheet open={path !== null} onOpenChange={(open) => !open && onClose()}>
+      {path !== null && <Reader path={path} />}
+    </Sheet>
   );
 }
 
@@ -140,7 +149,7 @@ export function DocumentRow({
     >
       <button
         type="button"
-        title={path}
+        data-tip={path}
         className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left text-primary hover:underline"
         onClick={() => setOpen(true)}
       >
@@ -167,9 +176,7 @@ export function DocumentRow({
           <X aria-hidden="true" />
         </Button>
       )}
-      <Sheet open={open} onOpenChange={setOpen}>
-        {open && <Reader path={path} />}
-      </Sheet>
+      <DocumentReader path={open ? path : null} onClose={() => setOpen(false)} />
     </div>
   );
 }
@@ -177,9 +184,12 @@ export function DocumentRow({
 export function Attachments({
   paths = [],
   onChange,
+  label,
 }: {
   paths?: string[];
   onChange?: (paths: string[]) => void;
+  /** What the button that adds one says. */
+  label?: string;
 }) {
   const unique = [...new Set(paths)];
 
@@ -194,6 +204,7 @@ export function Attachments({
       ))}
       {onChange && (
         <DocumentPicker
+          label={label}
           attached={unique}
           attach={(path) => {
             if (!unique.includes(path)) onChange([...unique, path]);
@@ -207,21 +218,25 @@ export function Attachments({
 export function DocumentPicker({
   attach,
   attached = [],
+  label = "Attach document",
 }: {
   attach?: (path: string) => void;
   attached?: string[];
+  label?: string;
 }) {
   const [open, setOpen] = useState(false);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <Button type="button" size="sm" variant="outline" onClick={() => setOpen(true)}>
-        {attach ? "Attach document" : "Add document"}
+        {attach && <Link2 aria-hidden="true" />}
+        {attach ? label : "Add document"}
       </Button>
       <DialogContent>
         {open && (
           <DocumentForm
             existing={!!attach}
+            label={label}
             attached={attached}
             finish={(path) => {
               attach?.(path);
@@ -236,10 +251,12 @@ export function DocumentPicker({
 
 function DocumentForm({
   existing,
+  label,
   attached,
   finish,
 }: {
   existing: boolean;
+  label: string;
   attached: string[];
   finish: (path: string) => void;
 }) {
@@ -297,7 +314,7 @@ function DocumentForm({
 
   return (
     <div className="grid min-w-0 gap-3">
-      <DialogTitle>{existing ? "Attach document" : "Add document"}</DialogTitle>
+      <DialogTitle>{existing ? label : "Add document"}</DialogTitle>
       <DialogDescription>
         {existing
           ? "Pick an existing file, upload a .md file, or write Markdown. New files are saved in documents/."
@@ -460,7 +477,7 @@ export function ProjectDocuments({ item }: { item: ItemDetail }) {
   const editable = !item.readonly && item.source !== null && !write.isPending;
 
   return (
-    <section className="space-y-2">
+    <section data-item-documents className="space-y-2">
       <h2 className="font-medium">Documents</h2>
       <Attachments paths={paths} onChange={editable ? update : undefined} />
     </section>

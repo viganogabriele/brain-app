@@ -8,7 +8,16 @@ import {
   type YamlValue,
 } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
-import { ArrowUp, CheckCheck, CornerDownLeft, ExternalLink, Flag, Link2, Type } from "lucide-react";
+import {
+  ArrowUp,
+  CheckCheck,
+  CornerDownLeft,
+  ExternalLink,
+  Flag,
+  Link2,
+  Type,
+  Users,
+} from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
@@ -21,9 +30,9 @@ import { Markdown } from "../../markdown/markdown.tsx";
 import { NewItemFormDialog } from "../../edit/new-item-dialog.tsx";
 import { SmartTaskField, TaskChips, useTaskDraft } from "../../tasks/smart-input.tsx";
 import { TaskCheck } from "../../tasks/task-check.tsx";
-import { Attachments } from "../../documents.tsx";
+import { TaskLinks } from "../../tasks/task-links.tsx";
 import { TaskDialog } from "../../tasks/task-dialog.tsx";
-import { dueText } from "../../tasks/task-format.ts";
+import { dueText, shareState } from "../../tasks/task-format.ts";
 import { VaultIcon } from "../vault-icon.tsx";
 import { WidgetEmpty, WidgetLoading, queryState } from "./parts.tsx";
 import { bool, num, record, str, strings, type WidgetProps } from "./types.ts";
@@ -67,11 +76,21 @@ function TaskRow({
             "min-w-0 flex-1 truncate rounded-md text-left text-sm transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
             task.done && "text-muted-foreground line-through",
           )}
-          title={task.notes ? `${task.title}\n\n${task.notes}` : task.title}
+          data-tip={task.notes ? `${task.title}\n\n${task.notes}` : task.title}
         >
           {task.title}
         </button>
-        <Attachments paths={task.attachments} />
+        {(task.share || Boolean(task.attachments?.length)) && (
+          <div data-widget-task-links>
+            {task.share && (
+              <span data-task-share-chip data-tone={shareState(task).tone}>
+                <Users aria-hidden="true" />
+                {task.share.person || "Shared"}
+              </span>
+            )}
+            <TaskLinks paths={task.attachments} />
+          </div>
+        )}
       </div>
       {task.priority === "high" && (
         <Flag aria-label="High priority" className="size-3.5 shrink-0 text-destructive" />
@@ -199,7 +218,7 @@ export function TasksAside() {
   const open = tasks.data.filter((task) => !task.done).length;
 
   return (
-    <span className="widget-count" title={`${open} open tasks`}>
+    <span className="widget-count" data-tip={`${open} open tasks`}>
       {open}
       <span className="sr-only"> open</span>
     </span>
@@ -433,7 +452,7 @@ export function LinksWidget({ options }: WidgetProps) {
   }
 
   return (
-    <ul className="auto-grid-sm gap-2">
+    <ul data-launchpad className="auto-grid-sm gap-2">
       {links.map((link) => {
         const wiki = /^\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]$/.exec(link.url)?.[1]?.trim();
 
@@ -484,7 +503,7 @@ export function LinksWidget({ options }: WidgetProps) {
                 {content}
               </a>
             ) : (
-              <span className={cn(className, "opacity-60")} title={link.url}>
+              <span className={cn(className, "opacity-60")} data-tip={link.url}>
                 {content}
               </span>
             )}

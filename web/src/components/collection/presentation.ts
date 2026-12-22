@@ -29,6 +29,11 @@ export function agendaField(collection: Collection): FieldDef | undefined {
   );
 }
 
+/** People, companies, anything known by a name: only for these do initials mean something. */
+export function goesByName(collection: Collection): boolean {
+  return collection.titleField === "name";
+}
+
 /** Collections with a calendar view and no done field read best as a timeline. */
 export function isEventCollection(collection: Collection): boolean {
   return !collection.doneField && collection.views.some((view) => view.type === "calendar");
