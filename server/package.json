@@ -11,7 +11,7 @@
     "@hono/node-server": "^2.1.11",
     "better-sqlite3": "^13.2.0",
     "chokidar": "^6.0.1",
-    "hono": "^4.13.24",
+    "hono": "^5.0.3",
     "minisearch": "^7.2.0",
     "openid-client": "^6.9.1",
     "picomatch": "^4.0.7",
