@@ -8,7 +8,10 @@ export interface Gesture {
   fling: (x: number, y: number) => void;
   /** The pointer took hold: whatever is moving stops under it. */
   grab: () => void;
-  zoom: (factor: number) => void;
+  /** Pixels the view is dragged by, without turning it. */
+  pan: (x: number, y: number) => void;
+  /** `at` is the point of the canvas to keep still; without it the middle stays. */
+  zoom: (factor: number, at?: { x: number; y: number }) => void;
   hover: (event?: PointerEvent) => void;
   click: (event: PointerEvent) => void;
   reset: () => void;
@@ -19,24 +22,53 @@ const radians = 0.008;
 /** An arrow key press glides about 11 degrees. */
 const key = 0.2 / glide;
 
+/** Pixels one Shift and arrow key press moves the view. */
+const step = 48;
+
+const arrows = new Map([
+  ["ArrowLeft", { x: -1, y: 0 }],
+  ["ArrowRight", { x: 1, y: 0 }],
+  ["ArrowUp", { x: 0, y: -1 }],
+  ["ArrowDown", { x: 0, y: 1 }],
+]);
+
 export function orbit(canvas: HTMLCanvasElement, g: Gesture, signal: AbortSignal) {
   const points = new Map<number, PointerEvent>();
   let start: PointerEvent | undefined;
   let velocity = { x: 0, y: 0 };
+  let panning = false;
 
-  const span = () => {
+  const onCanvas = (x: number, y: number) => {
+    const box = canvas.getBoundingClientRect();
+
+    return { x: x - box.left, y: y - box.top };
+  };
+
+  /** Distance and midpoint of the two fingers. */
+  const pinch = () => {
     const [a, b] = points.values();
 
-    return a && b ? Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)) : 1;
+    return a && b
+      ? {
+          span: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)),
+          x: (a.clientX + b.clientX) / 2,
+          y: (a.clientY + b.clientY) / 2,
+        }
+      : { span: 1, x: 0, y: 0 };
   };
 
   canvas.addEventListener(
     "pointerdown",
     (e) => {
-      if (e.button !== 0) return;
+      if (e.button > 2) return;
+
+      // The middle button would start the browser's autoscroll.
+      if (e.button === 1) e.preventDefault();
+
       canvas.setPointerCapture(e.pointerId);
       points.set(e.pointerId, e);
-      start = points.size === 1 ? e : undefined;
+      panning = e.button !== 0 || e.shiftKey;
+      start = points.size === 1 && !panning ? e : undefined;
       velocity = { x: 0, y: 0 };
       g.hover();
       g.grab();
@@ -56,10 +88,14 @@ export function orbit(canvas: HTMLCanvasElement, g: Gesture, signal: AbortSignal
 
       if (start && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) < 5) return;
       start = undefined;
-      const before = span();
+      const before = pinch();
       points.set(e.pointerId, e);
 
-      if (points.size > 1) g.zoom(span() / before);
+      if (points.size > 1) {
+        const after = pinch();
+        g.zoom(after.span / before.span, onCanvas(before.x, before.y));
+        g.pan(after.x - before.x, after.y - before.y);
+      } else if (panning) g.pan(e.clientX - prev.clientX, e.clientY - prev.clientY);
       else {
         const x = (e.clientX - prev.clientX) * radians;
         const y = (e.clientY - prev.clientY) * radians;
@@ -96,18 +132,29 @@ export function orbit(canvas: HTMLCanvasElement, g: Gesture, signal: AbortSignal
     },
     { signal },
   );
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault(), { signal });
   canvas.addEventListener("pointerleave", () => g.hover(), { signal });
   canvas.addEventListener(
     "wheel",
     (e) => {
       e.preventDefault();
-      g.zoom(Math.exp(-Math.sign(e.deltaY) * Math.min(0.3, Math.abs(e.deltaY) * 0.002)));
+      const factor = Math.exp(-Math.sign(e.deltaY) * Math.min(0.3, Math.abs(e.deltaY) * 0.002));
+      g.zoom(factor, onCanvas(e.clientX, e.clientY));
     },
     { signal, passive: false },
   );
   canvas.addEventListener(
     "keydown",
     (e) => {
+      const arrow = arrows.get(e.key);
+
+      if (arrow && e.shiftKey) {
+        g.pan(arrow.x * step, arrow.y * step);
+        e.preventDefault();
+
+        return;
+      }
+
       switch (e.key) {
         case "ArrowLeft":
           g.fling(-key, 0);

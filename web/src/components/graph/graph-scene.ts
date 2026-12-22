@@ -1,4 +1,12 @@
-import { constellation, horizon, pick, project, type Star } from "./constellation.ts";
+import {
+  constellation,
+  horizon,
+  pick,
+  project,
+  shifted,
+  turned,
+  type Star,
+} from "./constellation.ts";
 import { GraphGl, type Pose } from "./graph-gl.ts";
 import { adjacency, gpuAvailable, reducedMotion, type GraphViewProps } from "./graph-view.ts";
 import { glide, orbit } from "./orbit.ts";
@@ -95,7 +103,7 @@ export class GraphScene {
     canvas.setAttribute("role", "application");
     canvas.setAttribute(
       "aria-label",
-      "3D graph. Arrow keys rotate, plus and minus zoom, Home resets. Find a page with search.",
+      "3D graph. Arrow keys rotate, with Shift they move, plus and minus zoom, Home resets. Find a page with search.",
     );
     host.before(this.gl.canvas);
     host.append(canvas);
@@ -117,9 +125,22 @@ export class GraphScene {
           else this.spin = { x, y };
           this.invalidate();
         },
-        zoom: (factor) => {
+        pan: (x, y) => {
           this.halt();
+          this.shift(-x / this.scale, -y / this.scale);
+          this.invalidate();
+        },
+        zoom: (factor, at) => {
+          this.halt();
+          const before = this.scale;
           this.pose.zoom = clamp(this.pose.zoom * factor, 0.45, 4);
+
+          // What is under the pointer stays under it.
+          if (at) {
+            const grown = 1 / before - 1 / this.scale;
+            this.shift((at.x - this.width / 2) * grown, (at.y - this.height / 2) * grown);
+          }
+
           this.invalidate();
         },
         reset: () => this.fit(),
@@ -234,8 +255,20 @@ export class GraphScene {
   }
 
   private turn(x: number, y: number) {
-    this.pose.yaw += x;
-    this.pose.pitch = clamp(this.pose.pitch + y, -steepest, steepest);
+    // Up close the same angle sweeps much further across the screen.
+    const ease = Math.max(1, this.pose.zoom);
+    const next = turned(this.pose, x / ease, y / ease);
+    this.pose.yaw = next.yaw;
+    this.pose.pitch = clamp(next.pitch, -steepest, steepest);
+  }
+
+  private shift(x: number, y: number) {
+    Object.assign(this.pose, shifted(this.pose, x, y));
+  }
+
+  /** Pixels per graph unit at the depth of the camera's target. */
+  private get scale() {
+    return Math.max(1, Math.min(this.width * 0.42, this.height * 0.385)) * this.pose.zoom;
   }
 
   private move(to: Pose, duration = 750) {
@@ -413,15 +446,15 @@ export class GraphScene {
     const gap = now - this.lastFrame;
     this.lastFrame = now;
     const running = this.advance(now, Math.min(gap, 50));
-    const scale = Math.min(width * 0.42, height * 0.385) * pose.zoom;
+    const { scale } = this;
     const sharp = Math.min(devicePixelRatio, this.gpu ? 2 : 1);
     const near = this.lit && this.neighbours.get(this.lit.id);
     project(this.stars, { pose, width, height, scale });
 
     for (const n of this.stars) {
       n.state = n === this.lit ? 2 : near?.has(n.id) ? 1 : 0;
-      const turned = smooth(clamp((n.facing - horizon) / 0.3, 0, 1));
-      n.alpha = (0.12 + 0.88 * turned) * (n.state ? 1 : 1 - 0.75 * this.dim);
+      const front = smooth(clamp((n.facing - horizon) / 0.3, 0, 1));
+      n.alpha = (0.12 + 0.88 * front) * (n.state ? 1 : 1 - 0.75 * this.dim);
     }
 
     const progress = this.pulse ? ((now - this.pulse.start) % pulseTime) / pulseTime : -1;

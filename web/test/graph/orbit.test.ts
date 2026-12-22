@@ -12,6 +12,7 @@ function setup() {
     fling: vi.fn(),
     grab: vi.fn(),
     zoom: vi.fn(),
+    pan: vi.fn(),
     hover: vi.fn(),
     click: vi.fn(),
     reset: vi.fn(),
@@ -19,8 +20,8 @@ function setup() {
 
   orbit(canvas, calls, abort.signal);
 
-  const send = (type: string, id: number, x: number, y: number, time: number) => {
-    const event = new MouseEvent(type, { clientX: x, clientY: y, button: 0 });
+  const send = (type: string, id: number, x: number, y: number, time: number, button = 0) => {
+    const event = new MouseEvent(type, { clientX: x, clientY: y, button, cancelable: true });
     Object.defineProperties(event, { pointerId: { value: id }, timeStamp: { value: time } });
     canvas.dispatchEvent(event);
   };
@@ -56,9 +57,25 @@ it("stays put after a pause before release and never flings out of a pinch", () 
   send("pointerdown", 1, 0, 0, 500);
   send("pointerdown", 2, 100, 0, 510);
   send("pointermove", 2, 200, 0, 520);
-  expect(calls.zoom).toHaveBeenLastCalledWith(2);
+  expect(calls.zoom).toHaveBeenLastCalledWith(2, { x: 50, y: 0 });
+  expect(calls.pan).toHaveBeenLastCalledWith(50, 0);
   send("pointerup", 2, 200, 0, 525);
   send("pointerup", 1, 0, 0, 530);
+  expect(calls.fling).not.toHaveBeenCalled();
+  expect(calls.click).not.toHaveBeenCalled();
+});
+
+it("moves the view with the secondary button or Shift and the arrows, never turning it", () => {
+  const { canvas, calls, send } = setup();
+  send("pointerdown", 1, 10, 10, 0, 2);
+  send("pointermove", 1, 13, 14, 16, 2);
+  send("pointerup", 1, 13, 14, 20, 2);
+  canvas.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", shiftKey: true }));
+  expect(calls.pan.mock.calls).toEqual([
+    [3, 4],
+    [-48, 0],
+  ]);
+  expect(calls.rotate).not.toHaveBeenCalled();
   expect(calls.fling).not.toHaveBeenCalled();
   expect(calls.click).not.toHaveBeenCalled();
 });
