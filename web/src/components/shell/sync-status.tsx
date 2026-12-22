@@ -87,9 +87,9 @@ export function SyncIndicator({ sync }: { sync: SyncStatus }) {
         </button>
       </PopoverTrigger>
       <PopoverContent align="start">
-        <div role="status" className="flex w-72 flex-col gap-3 text-sm">
+        <div role="status" className="flex flex-col gap-3 text-sm wrap-anywhere">
           <p className="font-medium">{words[sync.state]}</p>
-          <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-1.5 text-xs">
             <dt className="text-muted-foreground">Last pull</dt>
             <dd>{sinceLabel(sync.lastPullAt, now)}</dd>
             <dt className="text-muted-foreground">Last push</dt>
