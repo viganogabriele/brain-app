@@ -47,14 +47,19 @@ function Row({
   );
 }
 
-function CollectionLink({ collection, nested }: { collection: Collection; nested?: boolean }) {
+function CollectionLink({ collection, space }: { collection: Collection; space?: string }) {
   const locked = collection.count === 0 && Boolean(collection.hiddenCount);
 
   return (
-    <Link to="/c/$name" params={{ name: collection.name }} data-nested={nested}>
+    <Link to="/c/$name" params={{ name: collection.name }} data-nested={space !== undefined}>
       <Row
         icon={<CollectionIdentity collection={collection} className="size-5" />}
-        label={collection.label}
+        // A space named after its collection would show the same word twice.
+        label={
+          collection.label.toLowerCase() === space?.toLowerCase()
+            ? `All ${collection.label.toLowerCase()}`
+            : collection.label
+        }
         count={locked ? undefined : collection.count}
         locked={locked}
       />
@@ -86,7 +91,11 @@ function BrowsePage() {
                   />
                 </Link>
                 {collections.map((collection) => (
-                  <CollectionLink key={collection.name} collection={collection} nested />
+                  <CollectionLink
+                    key={collection.name}
+                    collection={collection}
+                    space={dashboard.meta.title}
+                  />
                 ))}
               </div>
             ))}

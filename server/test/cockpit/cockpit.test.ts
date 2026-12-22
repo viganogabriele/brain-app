@@ -81,9 +81,9 @@ describe("cockpit files", () => {
     expect(files.dashboards).toHaveLength(1);
     expect(files.dashboards[0]).toMatchObject({ path: ".brain/dashboards/home.md", exists: false });
     expect(files.dashboards[0]?.source).toContain("type: hero");
-    // Built from structure: the example vault has a board view and a stale field.
-    expect(files.dashboards[0]?.source).toContain("type: breakdown");
-    expect(files.dashboards[0]?.source).toContain("type: stale");
+
+    for (const type of ["tasks", "agenda", "study", "activity"])
+      expect(files.dashboards[0]?.source).toContain(`type: ${type}\n`);
   });
 
   it("takes the first name of whoever the commits are made as, before a theme says otherwise", async () => {

@@ -61,11 +61,19 @@ export function SourceEditor({
 
   saveRef.current = save;
   const dirty = content !== draft.current?.initial;
+  // With nothing to head the row, the button sits in the corner and the text starts beside it.
+  const floating = !open && !label;
 
   return (
-    <div className="min-w-0 space-y-5" data-source-editor>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0 text-sm font-medium text-subtle-foreground">{label}</div>
+    <div className={floating ? "min-w-0" : "min-w-0 space-y-5"} data-source-editor>
+      <div
+        className={
+          floating ? "float-right pl-4" : "flex flex-wrap items-center justify-between gap-3"
+        }
+      >
+        {!floating && (
+          <div className="min-w-0 text-sm font-medium text-subtle-foreground">{label}</div>
+        )}
         {open ? (
           <div className="flex gap-2">
             <Button variant="ghost" disabled={write.isPending} onClick={close}>
@@ -88,7 +96,9 @@ export function SourceEditor({
             {" "}
             <Button
               ref={button}
-              variant="outline"
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Edit source"
               disabled={item.source === null || item.readonly}
 
               onClick={() => {
@@ -107,7 +117,6 @@ export function SourceEditor({
               }}
             >
               <FileCode2 aria-hidden="true" />
-              Edit source
             </Button>
           </Hint>
         )}

@@ -1,6 +1,6 @@
 import { SyncStatusSchema, type Meta, type SyncStatus } from "@brain/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { RefreshCw } from "lucide-react";
+import { Cloud, CloudAlert, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { usePrivateMode } from "../../lib/private-mode.tsx";
@@ -47,7 +47,7 @@ function useNow(intervalMs: number): number {
  * The vault's sync with its git remote: a quiet word in the sidebar, and on click the last pull and push,
  * the commits waiting to be pushed, the reason of a failure and Retry. Hidden when there is no remote.
  */
-export function SyncIndicator({ sync }: { sync: SyncStatus }) {
+export function SyncIndicator({ sync, compact }: { sync: SyncStatus; compact?: boolean }) {
   const api = useApiClient();
   const client = useQueryClient();
   const { isPrivate } = usePrivateMode();
@@ -66,25 +66,45 @@ export function SyncIndicator({ sync }: { sync: SyncStatus }) {
   const failing = sync.state === "error" || sync.state === "conflict";
   const pending = sync.ahead > 0 && sync.state === "idle";
 
+  const label =
+    failing || sync.state === "syncing"
+      ? words[sync.state]
+      : pending
+        ? `${sync.ahead} to push`
+        : `${words.idle} ${sinceLabel(sync.lastPullAt, now)}`;
+
+  const tone = failing ? "danger" : sync.state === "syncing" || pending ? "busy" : "ok";
+
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-sync-state={sync.state}
-          className="flex min-h-8 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-xs text-subtle-foreground transition-colors hover:text-foreground"
-        >
-          <span
-            aria-hidden="true"
-            data-sync-dot={failing ? "danger" : sync.state === "syncing" || pending ? "busy" : "ok"}
-            className="size-2 rounded-full"
-          />
-          {failing || sync.state === "syncing"
-            ? words[sync.state]
-            : pending
-              ? `${sync.ahead} to push`
-              : `${words.idle} ${sinceLabel(sync.lastPullAt, now)}`}
-        </button>
+        {compact ? (
+          <button
+            type="button"
+            data-sync-state={sync.state}
+            aria-label={label}
+            data-tip={label}
+            className="foot-button"
+          >
+            {failing ? (
+              <CloudAlert aria-hidden="true" className="text-destructive" />
+            ) : sync.state === "syncing" ? (
+              <RefreshCw aria-hidden="true" className="animate-spin" />
+            ) : (
+              <Cloud aria-hidden="true" />
+            )}
+            {tone !== "ok" && <span aria-hidden="true" className="foot-dot" data-sync-dot={tone} />}
+          </button>
+        ) : (
+          <button
+            type="button"
+            data-sync-state={sync.state}
+            className="flex min-h-8 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-xs text-subtle-foreground transition-colors hover:text-foreground"
+          >
+            <span aria-hidden="true" data-sync-dot={tone} className="size-2 rounded-full" />
+            {label}
+          </button>
+        )}
       </PopoverTrigger>
       <PopoverContent align="start">
         <div role="status" className="flex flex-col gap-3 text-sm wrap-anywhere">

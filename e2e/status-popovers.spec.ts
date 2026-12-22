@@ -58,10 +58,7 @@ test("keeps the update and sync popovers' content inside their panel", async ({
   await page.keyboard.press("Escape");
   await expect(popover).toHaveCount(0);
 
-  await page
-    .locator("button:has([data-sync-dot]):not([data-update-state]):visible")
-    .first()
-    .click();
+  await page.locator("button[data-sync-state]:visible").first().click();
   await expectContained(popover);
   await popover.screenshot({ path: testInfo.outputPath("sync.png"), animations: "disabled" });
 });

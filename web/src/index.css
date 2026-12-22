@@ -10,6 +10,7 @@
 @import "./styles/cortex.css";
 @import "./styles/cockpit.css";
 @import "./styles/items.css";
+@import "./styles/study.css";
 
 @custom-variant dark (&:is(.dark *));
 /* The desktop shell (sidebar, top bar): wide enough and tall enough. A phone held sideways is wider than

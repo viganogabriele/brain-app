@@ -15,6 +15,9 @@ export const ServerEventSchema = z.discriminatedUnion("type", [
   /** A cockpit file (`.brain/theme.md`, `.brain/dashboards/*.md`) changed. */
   z.object({ type: z.literal("cockpit") }),
 
+  /** Study subjects, sessions, goals or the timer changed. */
+  z.object({ type: z.literal("study") }),
+
   /** An internal issue file (`.brain/issues/**`) changed. */
   z.object({ type: z.literal("issues") }),
   z.object({ type: z.literal("hello"), version: z.number() }),

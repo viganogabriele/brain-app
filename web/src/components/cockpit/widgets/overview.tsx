@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 
 import { useTheme } from "../../../lib/cockpit.tsx";
 import { useCollectionItems, useProblems, useToday } from "../../../lib/queries.ts";
+import { useSessionInfo } from "../../../lib/session.ts";
 import { useTasks } from "../../../lib/tasks.ts";
 import { collectionDotClass } from "../../../lib/collections.ts";
 import { cn } from "../../../lib/utils.ts";
@@ -124,11 +125,8 @@ function useFacts(): Fact[] | "loading" | null {
   if (dueToday > 0)
     facts.push({ key: "today", text: `${dueToday} due today`, to: "/tasks", tone: "accent" });
 
-  facts.push({
-    key: "open",
-    text: open.length === 0 ? "No open tasks" : plural(open.length, "open task"),
-    to: "/tasks",
-  });
+  if (open.length > 0)
+    facts.push({ key: "open", text: plural(open.length, "open task"), to: "/tasks" });
 
   if (upcoming > 0)
     facts.push({
@@ -175,14 +173,17 @@ function HeroClock() {
 }
 
 export function HeroWidget({ options }: WidgetProps) {
-  const { theme } = useTheme();
+  const { theme, file } = useTheme();
   const now = useNow(60_000);
   const facts = useFacts();
   const compact = str(options.style) === "compact";
   const showClock = bool(options.clock, true);
-  const showProgress = bool(options.progress, !compact);
+  const showProgress = bool(options.progress, false);
   const greeting = str(options.greeting) || partOfDay(now.getHours());
-  const name = str(options.name) || theme.name;
+  const session = useSessionInfo();
+  const signedIn = session.data?.user?.name?.split(" ")[0];
+  // A theme file that names the app wins; otherwise greet whoever is signed in.
+  const name = str(options.name) || (file?.exists ? theme.name : (signedIn ?? theme.name));
   const subtitle = str(options.subtitle);
   const p = progress(now);
 

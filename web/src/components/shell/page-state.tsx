@@ -142,7 +142,7 @@ export function LoadError({
 export type PageLayout = "dashboard" | "list" | "item" | "page";
 
 export function layoutFor(pathname: string): PageLayout {
-  if (pathname === "/" || pathname.startsWith("/d/")) return "dashboard";
+  if (pathname === "/" || pathname === "/study" || pathname.startsWith("/d/")) return "dashboard";
 
   if (pathname.startsWith("/items/")) return "item";
 

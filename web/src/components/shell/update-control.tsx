@@ -117,7 +117,14 @@ function actionLabel(status: UpdateStatus, submitting: boolean): string {
  * Deployment status and opt-in "Update now" control for the signed-in owner.
  * Renders nothing when the instance has no host updater configured.
  */
-export function UpdateControl({ enabled = true }: { enabled?: boolean }) {
+export function UpdateControl({
+  enabled = true,
+  compact,
+}: {
+  enabled?: boolean;
+  /** An icon that appears only while there is something to update or to fix. */
+  compact?: boolean;
+}) {
   const api = useApiClient();
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -164,6 +171,8 @@ export function UpdateControl({ enabled = true }: { enabled?: boolean }) {
 
   const failedOutcome = status.lastOutcome === "failed" || status.lastOutcome === "rolled-back";
 
+  if (compact && !open && !active && !updateAvailable && dotTone(status) === "ok") return null;
+
   return (
     <Popover
       open={open}
@@ -174,19 +183,32 @@ export function UpdateControl({ enabled = true }: { enabled?: boolean }) {
       }}
     >
       <PopoverTrigger asChild>
-        <button
-          type="button"
-          data-update-state={status.state}
-          aria-label={`Deployment status: ${triggerLabel(status)}`}
-          className="flex min-h-8 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-xs text-subtle-foreground transition-colors hover:text-foreground"
-        >
-          <span
-            aria-hidden="true"
-            data-sync-dot={dotTone(status)}
-            className="size-2 rounded-full"
-          />
-          {triggerLabel(status)}
-        </button>
+        {compact ? (
+          <button
+            type="button"
+            data-update-state={status.state}
+            aria-label={`Deployment status: ${triggerLabel(status)}`}
+            data-tip={`Update: ${triggerLabel(status)}`}
+            className="foot-button"
+          >
+            <ArrowUpCircle aria-hidden="true" />
+            <span aria-hidden="true" className="foot-dot" data-sync-dot={dotTone(status)} />
+          </button>
+        ) : (
+          <button
+            type="button"
+            data-update-state={status.state}
+            aria-label={`Deployment status: ${triggerLabel(status)}`}
+            className="flex min-h-8 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-xs text-subtle-foreground transition-colors hover:text-foreground"
+          >
+            <span
+              aria-hidden="true"
+              data-sync-dot={dotTone(status)}
+              className="size-2 rounded-full"
+            />
+            {triggerLabel(status)}
+          </button>
+        )}
       </PopoverTrigger>
       <PopoverContent align="start">
         <div role="status" aria-live="polite" className="flex flex-col gap-3 text-sm wrap-anywhere">

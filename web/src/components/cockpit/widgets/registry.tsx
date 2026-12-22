@@ -8,8 +8,10 @@ import {
   CalendarRange,
   Clock3,
   FileText,
+  Flame,
   GitCommitHorizontal,
   GitPullRequest,
+  GraduationCap,
   Hash,
   Hourglass,
   Inbox,
@@ -36,7 +38,9 @@ import {
   ProblemsWidget,
   StatWidget,
 } from "./overview.tsx";
+import { CourseWidget } from "./course.tsx";
 import { GoalsWidget, HabitsWidget } from "./personal.tsx";
+import { StudyWidget } from "./study.tsx";
 import { CountdownWidget, FocusTimerWidget } from "./time.tsx";
 import { searchFor, str, type WidgetDefinition, type WidgetLink } from "./types.ts";
 import {
@@ -67,7 +71,7 @@ export const WIDGETS: WidgetDefinition[] = [
   {
     type: "hero",
     label: "Greeting",
-    description: "Your name, the time, and how far the day has gone",
+    description: "A greeting, the time and today in numbers",
     icon: Sparkles,
     group: "Overview",
     defaults: {},
@@ -382,6 +386,45 @@ export const WIDGETS: WidgetDefinition[] = [
     height: 2,
     component: NoteWidget,
     fields: [{ key: "note", label: "Note", kind: "item" }],
+  },
+  {
+    type: "course",
+    link: (options) => {
+      const note = str(options.note)
+        .replace(/^\[\[|\]\]$/g, "")
+        .trim();
+
+      return note ? { to: "/items/$", slug: note } : null;
+    },
+    label: "Course",
+    description: "A note of modules, lessons and steps to open and tick off",
+    icon: GraduationCap,
+    group: "Mind",
+    defaults: {},
+    size: "full",
+    height: 1,
+    component: CourseWidget,
+    fields: [
+      {
+        key: "note",
+        label: "Note",
+        kind: "item",
+        help: "Written as “## Module”, “### Lesson” and “- [ ] step”",
+      },
+    ],
+  },
+  {
+    type: "study",
+    link: () => ({ to: "/study" }),
+    label: "Study",
+    description: "Time studied today and this week, the streak, the next exam and the timer",
+    icon: Flame,
+    group: "Time",
+    defaults: {},
+    size: "full",
+    height: 1,
+    component: StudyWidget,
+    fields: [],
   },
   {
     type: "text",

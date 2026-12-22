@@ -161,11 +161,12 @@ Done. Entering edit mode moves nothing on the page.
 ## Shell (SPEC §5.1)
 
 Desktop: a 240px sidebar inset 12px: the brain orb, a search pill (⌘K) with the **+**
-that creates a task from anywhere (`C`), then Home and Tasks with the open count. Below, two groups that
-fold: **Spaces** (one entry per dashboard with its collections nested under it, `+` creates one from a
-template) and **Whole vault** (collections no space holds, Notes, Graph), in the order `sidebar:` in theme.md
-sets. A collection belongs to one space at most (`web/src/lib/spaces.ts`), so every page has one place. Sync
-status, the private switch with how many files are hidden, Settings (⌘,) and the account sit at the bottom. The active entry has an accent-tinted pill that slides between entries. There is no top
+that creates a task from anywhere (`C`), then Home, Tasks with the open count and Study, which shows the
+clock while its timer runs. Below, two groups that fold: **Spaces** (one entry per dashboard, `+` creates one
+from a template; its collections are the tabs of its page, not entries here) and **Whole vault** (collections no space holds, Notes, Graph), in the order `sidebar:` in theme.md
+sets. A collection belongs to one space at most (`web/src/lib/spaces.ts`), so every page has one place. The
+bottom is one row of icons: sync, the private switch, Settings (⌘,) and the account; a pending update adds its
+own. Words are in their tooltips and popovers. The active entry has an accent-tinted pill that slides between entries. There is no top
 bar and no breadcrumb: an item's page starts with links to its space and its collection. A space and its
 collections share one row of tabs (`shell/space-tabs.tsx`), the visible title of each of those pages.
 
@@ -176,8 +177,8 @@ Pages that belong together are tabs (`HubTabs`, `shell/hubs.tsx`), not entries o
 Issues · Delegations, Notes · Documents, Appearance · AI agents · Problems. The active tab is the page's visible
 title; `PageHeader` then keeps its `h1` for screen readers only.
 
-Phone: header with the orb, search and private control; a floating dock **Home · Tasks · Browse · +** with a
-sliding active pill. Browse lists what Home and Tasks do not already hold: spaces with their collections, the
+Phone: header with the orb, search and private control; a floating dock **Home · Tasks · Study · Browse · +** with a
+sliding active pill. Browse lists what the other tabs do not already hold: spaces with their collections, the
 rest of the vault and Settings, as one-line rows.
 
 ## Collections (`/c/<name>`; SPEC §5.3)

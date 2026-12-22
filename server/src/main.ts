@@ -5,6 +5,7 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { openPreferences } from "./preferences.ts";
+import { openStudyStore } from "./study/store.ts";
 import { openTaskStore } from "./tasks/store.ts";
 import { isLoopbackHost, loadConfig } from "./config.ts";
 import { ensureVaultClone, vaultHasRepository } from "./sync/bootstrap.ts";
@@ -82,6 +83,7 @@ await mkdir(config.dataPath, { recursive: true });
 
 const store = openPreferences(join(config.dataPath, "app.db"));
 const tasks = openTaskStore(join(config.dataPath, "app.db"));
+const study = openStudyStore(join(config.dataPath, "app.db"), { timezone: config.timezone, now });
 const mcpTokens = openMcpTokenStore(join(config.dataPath, "app.db"));
 const auth = config.auth;
 
@@ -121,6 +123,7 @@ const appServices = {
   hub,
   queue,
   tasks,
+  study,
   mcpTokens,
   isRepository,
   actor:
@@ -172,6 +175,7 @@ async function close() {
   await queue.run("shutdown", async () => {});
   await watcher.close();
   tasks.close();
+  study.close();
   mcpTokens.close();
 
   if (purgeSessions) clearInterval(purgeSessions);

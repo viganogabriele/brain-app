@@ -108,12 +108,21 @@ function setup(path: string, home = HOME, routes: Record<string, () => Response>
   return { writes, router };
 }
 
-/** Opens "Name, icon and collections" from the page's menu. */
-async function openDetails() {
+function openActions() {
   fireEvent.pointerDown(screen.getByRole("button", { name: "Dashboard actions" }), {
     button: 0,
     ctrlKey: false,
   });
+}
+
+async function editLayout() {
+  openActions();
+  fireEvent.click(await screen.findByRole("menuitem", { name: /Edit layout/ }));
+}
+
+/** Opens "Name, icon and collections" from the page's menu. */
+async function openDetails() {
+  openActions();
   fireEvent.click(await screen.findByRole("menuitem", { name: /Name, icon/ }));
 
   return within(await screen.findByRole("dialog"));
@@ -159,7 +168,7 @@ describe("dashboards", () => {
     const { writes } = setup("/");
 
     await screen.findByRole("region", { name: "Mantra" });
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await editLayout();
 
     const remove = await screen.findAllByRole("button", { name: "Remove" });
 
@@ -182,7 +191,11 @@ describe("dashboards", () => {
     const { writes } = setup("/d/home", "---\ntitle: [unclosed\n---\n\n## Kept\n");
 
     expect((await screen.findByRole("alert")).textContent).toContain("could not be read");
-    expect(screen.getByRole("button", { name: "Edit" }).hasAttribute("disabled")).toBe(true);
+    openActions();
+    expect(
+      (await screen.findByRole("menuitem", { name: /Edit layout/ })).hasAttribute("data-disabled"),
+    ).toBe(true);
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" });
     fireEvent.keyDown(window, { key: "e" });
     expect(screen.queryByRole("textbox", { name: "Section Markdown" })).toBeNull();
     expect(writes).toHaveLength(0);
@@ -236,7 +249,7 @@ links:
     const { writes } = setup("/");
 
     await screen.findByRole("region", { name: "Mantra" });
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await editLayout();
 
     const mantra = screen.getByRole("region", { name: "Mantra" });
 
@@ -250,7 +263,7 @@ links:
     const { writes } = setup("/");
 
     await screen.findByRole("region", { name: "Mantra" });
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await editLayout();
 
     const bar = await screen.findByRole("region", { name: "Editing this space" });
     const undo = within(bar).getByRole("button", { name: /Undo/ });
@@ -275,7 +288,7 @@ links:
     const { writes } = setup("/");
 
     await screen.findByRole("region", { name: "Mantra" });
-    fireEvent.click(screen.getByRole("button", { name: "Edit" }));
+    await editLayout();
 
     const remove = await screen.findAllByRole("button", { name: "Remove" });
 

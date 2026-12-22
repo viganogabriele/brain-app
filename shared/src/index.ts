@@ -30,3 +30,5 @@ export * from "./task-rank.ts";
 export * from "./update.ts";
 
 export * from "./mcp.ts";
+
+export * from "./study.ts";

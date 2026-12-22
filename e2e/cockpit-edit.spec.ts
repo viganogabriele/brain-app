@@ -49,7 +49,8 @@ test("edit mode keeps the page still, shows the save state and undoes a change",
 test("dragging a widget persists its position and undo restores it", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Pointer drag");
   await page.goto("/");
-  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  await page.getByRole("button", { name: "Dashboard actions" }).click();
+  await page.getByRole("menuitem", { name: /^Edit layout/ }).click();
   const tasks = page.getByRole("region", { name: "Tasks", exact: true });
   const agenda = page.getByRole("region", { name: "Agenda", exact: true });
   const bar = page.getByRole("region", { name: "Editing this space" });

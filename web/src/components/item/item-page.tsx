@@ -227,7 +227,12 @@ export function ItemPage({ path }: { path: string }) {
       ...(collection ? visibleFields(collection).map((field) => field.name) : []),
       ...Object.keys(item.fields).filter((name) => !hiddenFields.has(name)),
     ]),
-  ];
+  ].filter(
+    // Already on the page: the title heads it and the other names stand under it.
+    (name) =>
+      name !== "aliases" &&
+      !(name === collection?.titleField && fieldText(item.fields[name]) === item.title),
+  );
 
   const metricNames =
     (collection?.fields.filter((field) => field.type === "number").length ?? 0) >= 2
@@ -318,7 +323,7 @@ export function ItemPage({ path }: { path: string }) {
         <div data-item-page-reading>
           <header data-item-page-header>
             <div data-item-page-eyebrow>
-              {space && (
+              {space && space.dashboard.meta.title !== collection?.label && (
                 <Link
                   data-item-collection-link
                   to="/d/$name"
@@ -350,7 +355,7 @@ export function ItemPage({ path }: { path: string }) {
                 {collection && <EditItemDialog item={item} collection={collection} />}
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <Button variant="outline" size="icon" aria-label="More actions">
+                    <Button variant="ghost" size="icon" aria-label="More actions">
                       <MoreHorizontal />
                     </Button>
                   </DropdownMenuTrigger>
@@ -453,7 +458,7 @@ export function ItemPage({ path }: { path: string }) {
                 </div>
               </div>
             )}
-            <SourceEditor key={item.path} item={item} resolve={resolve} label="Notes">
+            <SourceEditor key={item.path} item={item} resolve={resolve}>
               {item.body.trim() ? (
                 <div data-item-prose>
                   <Markdown text={displayBody(item.body, item.title)} resolve={resolve} />

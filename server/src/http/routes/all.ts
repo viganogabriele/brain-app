@@ -15,12 +15,14 @@ import type { McpTokenStore } from "../../mcp/tokens.ts";
 import { createOpsService } from "../../ops/service.ts";
 import { syncTick } from "../../sync/loop.ts";
 import { visibleSyncStatus } from "../../sync/status.ts";
+import type { StudyStore } from "../../study/store.ts";
 import type { TaskStore } from "../../tasks/store.ts";
 import { createUpdateService } from "../../update/service.ts";
 import { registerCockpitRoutes } from "./cockpit.ts";
 import { registerGithubRoutes } from "./github.ts";
 import { registerIssueRoutes } from "./issues.ts";
 import { registerOpsRoutes } from "./ops.ts";
+import { registerStudyRoutes } from "./study.ts";
 import { registerTaskRoutes } from "./tasks.ts";
 import { registerUndoRoute } from "./undo.ts";
 import { registerUpdateRoutes } from "./update.ts";
@@ -31,6 +33,7 @@ export interface AppServices {
   hub: EventHub;
   queue: GitQueue;
   tasks: TaskStore;
+  study?: StudyStore;
   mcpTokens?: McpTokenStore;
   mcpLog?: (event: McpSecurityEvent) => void;
   isRepository: boolean;
@@ -87,6 +90,8 @@ export function registerAppRoutes(routes: Hono, services: AppServices): void {
     );
   });
   registerTaskRoutes(routes, tasks, hub);
+
+  if (services.study) registerStudyRoutes(routes, services.study, hub);
   registerIssueRoutes(
     routes,
     createIssuesService({

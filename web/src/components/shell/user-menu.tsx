@@ -31,13 +31,18 @@ export function UserMenu({ compact = false }: { compact?: boolean }) {
           <button
             type="button"
             aria-label={`Account: ${name}`}
-            className="nav-row flex min-h-11 w-full items-center gap-3 rounded-full px-3 text-left text-sm text-subtle-foreground transition-colors hover:text-foreground desk:min-h-10"
+            data-tip={compact ? name : undefined}
+            className={
+              compact
+                ? "flex size-9 shrink-0 items-center justify-center rounded-full"
+                : "nav-row flex min-h-11 w-full items-center gap-3 rounded-full px-3 text-left text-sm text-subtle-foreground transition-colors hover:text-foreground desk:min-h-10"
+            }
           >
             <Avatar name={name} src={user.picture} size="sm" tone="neutral" />
             {!compact && <span className="min-w-0 flex-1 truncate">{name}</span>}
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" side={compact ? "bottom" : "top"}>
+        <DropdownMenuContent align="start" side={compact ? undefined : "top"}>
           <DropdownMenuLabel>
             <span className="block truncate">{name}</span>
             {user.email && user.email !== name && (

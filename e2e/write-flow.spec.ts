@@ -86,9 +86,10 @@ test("inline properties require activation, cancel without writing and undo a sa
 
   const count = () => Number(command(["rev-list", "--count", "HEAD"]));
   const initial = count();
+  const role = (name: string) => page.getByText(name, { exact: true }).first();
 
   const created = await request.post("/api/ops/create-item", {
-    data: { collection: "tasks", fields: { title, done: false } },
+    data: { collection: "contacts", fields: { name: title, role: "Baker" } },
   });
 
   expect(created.status()).toBe(200);
@@ -99,14 +100,14 @@ test("inline properties require activation, cancel without writing and undo a sa
 
   await page.goto(`/items/${path}`);
   await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
-  await expect(page.getByRole("textbox", { name: "title", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "role", exact: true })).toHaveCount(0);
   expect(count()).toBe(initial + 1);
 
   const properties = page.getByRole("button", { name: "Properties", exact: true });
 
   if ((await properties.getAttribute("aria-expanded")) === "false") await properties.click();
-  await page.getByRole("button", { name: "Edit title", exact: true }).click();
-  const input = page.getByRole("textbox", { name: "title", exact: true });
+  await page.getByRole("button", { name: "Edit role", exact: true }).click();
+  const input = page.getByRole("textbox", { name: "role", exact: true });
   await expect(input).toBeFocused();
   await input.fill("Discard this draft");
   await input.press("Escape");
@@ -114,17 +115,18 @@ test("inline properties require activation, cancel without writing and undo a sa
   expect(readFileSync(join(vault, path), "utf8")).toBe(original);
   expect(count()).toBe(initial + 1);
 
-  await page.getByRole("button", { name: "Edit title", exact: true }).click();
-  await input.fill(`${title} renamed`);
+  await page.getByRole("button", { name: "Edit role", exact: true }).click();
+  await input.fill("Potter");
   await input.press("Enter");
-  await expect(page.getByRole("heading", { name: `${title} renamed`, exact: true })).toBeVisible();
-  expect(count()).toBe(initial + 2);
+  await expect(role("Potter")).toBeVisible();
+  // The page shows the change before its commit is made.
+  await expect.poll(count).toBe(initial + 2);
   expect(command(["log", "-1", "--format=%s"])).toBe(`app: setField ${path}`);
 
   await page.getByRole("button", { name: /^History/ }).click();
   await page.getByRole("button", { name: `Undo app: setField ${path}`, exact: true }).click();
-  await expect(page.getByRole("heading", { name: title, exact: true })).toBeVisible();
+  await expect(role("Baker")).toBeVisible();
+  await expect.poll(count).toBe(initial + 3);
   expect(readFileSync(join(vault, path), "utf8")).toBe(original);
-  expect(count()).toBe(initial + 3);
   expect(command(["status", "--porcelain=v1"])).toBe("");
 });

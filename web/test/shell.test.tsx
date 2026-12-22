@@ -72,6 +72,7 @@ describe("application shell", () => {
     expect(links.map((link) => link.textContent)).toEqual([
       "Home",
       "Tasks",
+      "Study",
       "Books, 4",
       "Recipes, 3",
       "Notes, 6",
@@ -193,7 +194,7 @@ describe("application shell", () => {
       within(tabs)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Home", "Tasks", "Browse"]);
+    ).toEqual(["Home", "Tasks", "Study", "Browse"]);
     expect(within(tabs).getByRole("link", { name: "Browse" }).getAttribute("aria-current")).toBe(
       "page",
     );

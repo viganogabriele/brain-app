@@ -20,6 +20,7 @@ import { cn } from "../../lib/utils.ts";
 import { Button } from "../ui/button.tsx";
 import { ColorPicker } from "../ui/color-picker.tsx";
 import { Input } from "../ui/input.tsx";
+import { UpdateControl } from "../shell/update-control.tsx";
 import { PageHeader } from "../ui/page-header.tsx";
 import { Slider } from "../ui/slider.tsx";
 import { Switch } from "../ui/switch.tsx";
@@ -147,7 +148,9 @@ export function ThemeStudio() {
   return (
     <div className="page-content">
       <PageHeader title="Appearance" description="Changes show here at once. Save to keep them.">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* The running version and updates live here; the sidebar only speaks up when needed. */}
+          <UpdateControl />
           <Button variant="outline" size="sm" onClick={() => setSource(true)}>
             <FileCode2 /> Edit as text
           </Button>

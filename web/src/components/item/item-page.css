@@ -98,7 +98,7 @@
   align-items: center;
   min-width: 0;
 }
-[data-item-summary-value] + [data-item-summary-value]::before {
+[data-item-summary-value]:not(:last-child)::after {
   content: "";
   width: 4px;
   height: 4px;
@@ -216,7 +216,10 @@
   font-weight: 500;
 }
 [data-item-page-inspector] [data-disclosure-content] {
-  padding-inline: 4px;
+  padding-inline: 12px;
+}
+[data-item-page-inspector] [data-disclosure-content]:not([hidden]) {
+  padding-top: 4px;
 }
 [data-item-page-properties] {
   container-type: inline-size;
@@ -226,6 +229,9 @@
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.5fr);
   gap: 16px;
   align-items: baseline;
+}
+[data-property-row]:has([role="switch"]) {
+  align-items: center;
 }
 [data-property-row] dd {
   min-width: 0;
@@ -302,7 +308,7 @@
   padding: 0 8px 8px;
   font-size: 12px;
 }
-[data-item-linked-row] [data-item-summary-value] + [data-item-summary-value]::before {
+[data-item-linked-row] [data-item-summary-value]:not(:last-child)::after {
   margin-inline: 8px;
 }
 [data-link-direction] {
@@ -370,18 +376,6 @@
   [data-item-page-layout] {
     grid-template-columns: minmax(0, 1fr) 320px;
     align-items: start;
-  }
-  /* Sticky, so it scrolls on its own when taller than the viewport (a long Linked list). */
-  [data-item-page-inspector] {
-    position: sticky;
-    top: 0;
-    max-height: calc(100dvh - 8rem);
-    /* Room for focus rings at the edges of the scroll box. */
-    margin: -4px;
-    padding: 4px;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
   }
 }
 @container (width < 60rem) {
