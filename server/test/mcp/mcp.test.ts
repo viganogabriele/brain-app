@@ -30,6 +30,7 @@ import { openMcpTokenStore, type McpTokenStore } from "../../src/mcp/tokens.ts";
 import type { JsonObject, JsonValue } from "../../src/mcp/tools.ts";
 import { createIssuesService } from "../../src/issues/service.ts";
 import { createOpsService } from "../../src/ops/service.ts";
+import { openStudyStore } from "../../src/study/store.ts";
 import { openTaskStore, type TaskStore } from "../../src/tasks/store.ts";
 import { copyExampleVault } from "../helpers/example-vault.ts";
 
@@ -101,6 +102,7 @@ async function createLocalHarness(options?: {
   const hub = new EventHub();
   const queue = new GitQueue({ root: vault.root, author: null, remote: null });
   const tasks = openTaskStore(dbPath);
+  const study = openStudyStore(dbPath, { timezone: "UTC", now: () => new Date(clock.now) });
   const tokens = openMcpTokenStore(dbPath, { now: () => clock.now });
   const events: McpSecurityEvent[] = [];
 
@@ -110,6 +112,7 @@ async function createLocalHarness(options?: {
     hub,
     queue,
     tasks,
+    study,
     mcpTokens: tokens,
     mcpLog: (event: McpSecurityEvent) => events.push(event),
     isRepository: true,
@@ -133,6 +136,7 @@ async function createLocalHarness(options?: {
           tools: {
             index,
             tasks,
+            study,
             hub,
             ops: createOpsService({ root: vault.root, index, queue, origin: "agent" }),
             issues: createIssuesService({
@@ -158,6 +162,7 @@ async function createLocalHarness(options?: {
   const close = async () => {
     tokens.close();
     tasks.close();
+    study.close();
     index.close();
     await vault.cleanup();
     await rm(dataDir, { recursive: true, force: true });
@@ -495,11 +500,13 @@ describe("MCP Streamable HTTP protocol and security", () => {
     const hub = new EventHub();
     const queue = new GitQueue({ root: vault.root, author: null, remote: null });
     const tasks = openTaskStore(dbPath);
+    const study = openStudyStore(dbPath, { timezone: "UTC" });
     const tokens = openMcpTokenStore(dbPath);
 
     cleanups.push(async () => {
       tokens.close();
       tasks.close();
+      study.close();
       sessions.close();
       index.close();
       await vault.cleanup();
@@ -512,6 +519,7 @@ describe("MCP Streamable HTTP protocol and security", () => {
       hub,
       queue,
       tasks,
+      study,
       mcpTokens: tokens,
       isRepository: true,
     };
@@ -648,17 +656,28 @@ describe("MCP Streamable HTTP protocol and security", () => {
     const hub = new EventHub();
     const queue = new GitQueue({ root: vault.root, author: null, remote: null });
     const tasks = openTaskStore(dbPath);
+    const study = openStudyStore(dbPath, { timezone: "UTC" });
     const tokens = openMcpTokenStore(dbPath);
 
     cleanups.push(async () => {
       tokens.close();
       tasks.close();
+      study.close();
       index.close();
       await vault.cleanup();
       await rm(dataDir, { recursive: true, force: true });
     });
 
-    const services = { config, index, hub, queue, tasks, mcpTokens: tokens, isRepository: true };
+    const services = {
+      config,
+      index,
+      hub,
+      queue,
+      tasks,
+      study,
+      mcpTokens: tokens,
+      isRepository: true,
+    };
 
     const app = createApp({
       config,
@@ -809,6 +828,110 @@ describe("MCP tools end-to-end", () => {
 
     expect(deleted.isError).toBe(false);
     expect(seenEvents.filter((event) => event.type === "tasks").length).toBeGreaterThanOrEqual(5);
+  });
+
+  it("tracks study subjects, sessions and goals, changing only what is passed", async () => {
+    const h = await createLocalHarness();
+    const { token } = h.tokens.create({ name: "Study agent", allowPrivate: false });
+    const seenEvents: ServerEvent[] = [];
+    const unsubscribe = h.hub.subscribe((event) => seenEvents.push(event));
+    cleanups.push(async () => unsubscribe());
+    const call = (name: string, args?: JsonObject) => callTool(h.app, token, name, args);
+
+    const created = await call("manage_study_subject", {
+      action: "create",
+      name: "Botany",
+      cfu: 6,
+      weeklyMinutes: 300,
+      exams: ["2027-02-10", "2027-01-20"],
+    });
+
+    const subject = z.object({ subject: z.object({ id: z.string() }) }).parse(created.data).subject;
+
+    const renamed = await call("manage_study_subject", {
+      action: "update",
+      id: subject.id,
+      name: "Plant biology",
+    });
+
+    expect(renamed.data).toEqual({
+      subject: {
+        id: subject.id,
+        name: "Plant biology",
+        color: "blue",
+        cfu: 6,
+        weeklyMinutes: 300,
+        exams: ["2027-01-20", "2027-02-10"],
+        archived: false,
+      },
+    });
+
+    // The day defaults to today; an update keeps the note and the subject.
+    const recorded = await call("manage_study_session", {
+      action: "create",
+      subjectId: subject.id,
+      minutes: 45,
+      note: "Chapter 2",
+    });
+
+    const session = z
+      .object({ session: z.object({ id: z.string() }) })
+      .parse(recorded.data).session;
+
+    await call("manage_study_session", { action: "create", day: "2026-12-01", minutes: 30 });
+
+    const longer = await call("manage_study_session", {
+      action: "update",
+      id: session.id,
+      minutes: 60,
+    });
+
+    expect(longer.data).toMatchObject({
+      session: { subjectId: subject.id, day: "2026-12-20", minutes: 60, note: "Chapter 2" },
+    });
+
+    const goals = await call("set_study_goals", { dailyMinutes: 90 });
+    expect(goals.data).toEqual({ goals: { dailyMinutes: 90, weeklyMinutes: 1200 } });
+
+    expect((await call("get_study", { limit: 1 })).data).toMatchObject({
+      today: "2026-12-20",
+      timer: null,
+      goals: { dailyMinutes: 90 },
+      sessions: [{ id: session.id }],
+      total: 2,
+      totalMinutes: 90,
+    });
+    expect((await call("get_study", { to: "2026-12-19" })).data).toMatchObject({
+      total: 1,
+      totalMinutes: 30,
+    });
+    expect(seenEvents.filter((event) => event.type === "study")).toHaveLength(6);
+
+    // A mistake is an error and never a silent change.
+    const failures: Array<[string, JsonObject, string]> = [
+      ["manage_study_session", { action: "create", minutes: 5, subjectId: "gone" }, "not-found"],
+      ["manage_study_session", { action: "create" }, "invalid-arguments"],
+      ["manage_study_session", { action: "delete", id: "gone" }, "not-found"],
+      ["manage_study_subject", { action: "update", name: "X" }, "invalid-arguments"],
+      ["manage_study_subject", { action: "update", id: "gone", name: "X" }, "not-found"],
+    ];
+
+    for (const [name, args, code] of failures) {
+      const failed = await call(name, args);
+      expect(failed.isError).toBe(true);
+      expect(failed.text).toContain(code);
+    }
+
+    expect(seenEvents.filter((event) => event.type === "study")).toHaveLength(6);
+
+    // Deleting a subject keeps its time.
+    await call("manage_study_subject", { action: "delete", id: subject.id });
+    expect((await call("get_study", { subjectId: null })).data).toMatchObject({
+      subjects: [],
+      total: 2,
+    });
+    await call("manage_study_session", { action: "delete", id: session.id });
+    expect((await call("get_study")).data).toMatchObject({ total: 1 });
   });
 
   it("creates, reads, updates, attaches documents with agent: commits and respects read-only paths", async () => {

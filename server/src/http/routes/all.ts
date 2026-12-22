@@ -43,9 +43,9 @@ export interface AppServices {
 /** Registers the `/mcp` Streamable HTTP endpoint backed by the shared server services (`agent:` commits). */
 export function registerMcpAppEndpoint(
   routes: Hono,
-  services: AppServices & { mcpTokens: McpTokenStore },
+  services: AppServices & { mcpTokens: McpTokenStore; study: StudyStore },
 ): void {
-  const { config, index, hub, queue, tasks, mcpTokens } = services;
+  const { config, index, hub, queue, tasks, study, mcpTokens } = services;
   const fixedNow = config.fixedNow;
 
   registerMcpEndpoint(routes, {
@@ -56,6 +56,7 @@ export function registerMcpAppEndpoint(
     tools: {
       index,
       tasks,
+      study,
       hub,
       ops: createOpsService({ root: config.vaultPath, index, queue, origin: "agent" }),
       issues: createIssuesService({

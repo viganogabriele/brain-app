@@ -74,7 +74,7 @@ export interface McpDispatchResult {
 }
 
 const MCP_INSTRUCTIONS =
-  "Tools for tasks, task lists, vault documents, vault search, and internal issues. " +
+  "Tools for tasks, task lists, vault documents, vault search, internal issues, and study tracking. " +
   "Respect optimistic locking (version on tasks, baseHash on vault files and issues). " +
   "Check existing documents with list_documents before creating duplicates. " +
   "Vault writes commit with the agent: prefix and respect read-only and privacy rules.";

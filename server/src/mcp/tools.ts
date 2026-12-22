@@ -3,6 +3,10 @@ import {
   IssueCreateInputSchema,
   IssueStatusSchema,
   IssueUpdateInputSchema,
+  STUDY_COLORS,
+  StudyGoalsSchema,
+  StudySessionInputSchema,
+  StudySubjectInputSchema,
   TaskInputSchema,
   TaskPrioritySchema,
   TaskUpdateSchema,
@@ -14,6 +18,7 @@ import type { EventHub } from "../events/hub.ts";
 import type { VaultIndex, Visibility } from "../index/vault-index.ts";
 import type { IssuesService } from "../issues/service.ts";
 import type { OpsService } from "../ops/service.ts";
+import type { StudyStore } from "../study/store.ts";
 import type { TaskStore } from "../tasks/store.ts";
 import { hasPrivateLines } from "../vault/privacy.ts";
 
@@ -62,6 +67,7 @@ export interface McpToolContext {
 export interface McpToolsDeps {
   index: VaultIndex;
   tasks: TaskStore;
+  study: StudyStore;
   ops: OpsService;
   issues: IssuesService;
   hub: EventHub;
@@ -159,6 +165,40 @@ const ListIssuesInputSchema = z.object({
 const UpdateIssueToolInputSchema = IssueUpdateInputSchema.extend({
   id: z.string().min(1),
 });
+
+const GetStudyInputSchema = z.object({
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  subjectId: z.string().min(1).nullable().optional(),
+  limit: z.number().int().min(1).max(500).default(50),
+});
+
+// The input schemas fill in what is missing; a change must leave it as it was, so the defaults come off.
+const subjectFields = StudySubjectInputSchema.shape;
+
+const ManageStudySubjectInputSchema = z.object({
+  action: z.enum(["create", "update", "delete"]),
+  id: z.string().min(1).optional(),
+  name: subjectFields.name.optional(),
+  color: subjectFields.color.optional(),
+  cfu: subjectFields.cfu.unwrap().optional(),
+  weeklyMinutes: subjectFields.weeklyMinutes.unwrap().optional(),
+  exams: subjectFields.exams.unwrap().optional(),
+  archived: subjectFields.archived.unwrap().optional(),
+});
+
+const sessionFields = StudySessionInputSchema.shape;
+
+const ManageStudySessionInputSchema = z.object({
+  action: z.enum(["create", "update", "delete"]),
+  id: z.string().min(1).optional(),
+  subjectId: sessionFields.subjectId.optional(),
+  day: sessionFields.day.optional(),
+  minutes: sessionFields.minutes.optional(),
+  note: sessionFields.note.unwrap().optional(),
+});
+
+const SetStudyGoalsInputSchema = StudyGoalsSchema.partial();
 
 const ISSUE_ERROR_CODES = {
   400: "bad-request",
@@ -271,7 +311,7 @@ function fail(code: string, message: string): McpToolCallOutcome {
 }
 
 export function createMcpToolRegistry(deps: McpToolsDeps) {
-  const { index, tasks, ops, issues, hub } = deps;
+  const { index, tasks, study, ops, issues, hub } = deps;
 
   const tools: RegisteredTool[] = [
     defineTool({
@@ -987,6 +1027,164 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
         if (!outcome.ok) return fail(ISSUE_ERROR_CODES[outcome.status], outcome.message);
 
         return okJson(JSON.stringify({ issue: outcome.data }));
+      },
+    }),
+
+    defineTool({
+      name: "get_study",
+      title: "Read study tracking",
+      description:
+        "Read study tracking: today's date, subjects (with exam dates and weekly goals), overall goals, the running timer, and the recorded sessions, newest day first. Filter sessions by day range (from/to, inclusive) and subjectId (null for sessions without a subject). total and totalMinutes cover every matching session, also those beyond limit.",
+      schema: GetStudyInputSchema,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      async run(input) {
+        const { sessions, clock, ...state } = study.state();
+
+        const matching = sessions.filter(
+          (session) =>
+            (input.from === undefined || session.day >= input.from) &&
+            (input.to === undefined || session.day <= input.to) &&
+            (input.subjectId === undefined || session.subjectId === input.subjectId),
+        );
+
+        return okJson(
+          JSON.stringify({
+            ...state,
+            timer: clock.timer,
+            sessions: matching.slice(0, input.limit),
+            total: matching.length,
+            totalMinutes: matching.reduce((sum, session) => sum + session.minutes, 0),
+          }),
+        );
+      },
+    }),
+
+    defineTool({
+      name: "manage_study_subject",
+      title: "Manage study subject",
+      description:
+        "Create, update, or delete a study subject. An update changes only the fields passed; exams replaces the whole list of exam dates. Deleting keeps the recorded sessions without a subject: to put a finished subject away, set archived instead.",
+      schema: ManageStudySubjectInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      async run(input) {
+        const { action, id, ...patch } = input;
+        const { subjects } = study.state();
+
+        if (action === "create") {
+          if (!patch.name) return fail("invalid-arguments", "name is required to create a subject");
+
+          const color =
+            STUDY_COLORS.find((entry) => !subjects.some((subject) => subject.color === entry)) ??
+            STUDY_COLORS[0];
+
+          const created = study.saveSubject({ color, ...patch, name: patch.name });
+          hub.publish({ type: "study" });
+
+          return okJson(JSON.stringify({ subject: created }));
+        }
+
+        if (!id) return fail("invalid-arguments", `id is required to ${action} a subject`);
+        const current = subjects.find((subject) => subject.id === id);
+
+        if (!current) return fail("not-found", "Subject not found");
+
+        if (action === "delete") {
+          study.removeSubject(id);
+          hub.publish({ type: "study" });
+
+          return okJson(JSON.stringify({ removed: true, id }));
+        }
+
+        const updated = study.saveSubject({ ...current, ...patch }, id);
+        hub.publish({ type: "study" });
+
+        return okJson(JSON.stringify({ subject: updated }));
+      },
+    }),
+
+    defineTool({
+      name: "manage_study_session",
+      title: "Manage study session",
+      description:
+        "Record, update, or delete time spent studying. Creating needs minutes; day (YYYY-MM-DD) defaults to today and subjectId to no subject. An update changes only the fields passed. Get subject and session IDs from get_study.",
+      schema: ManageStudySessionInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: false,
+        openWorldHint: false,
+      },
+      async run(input) {
+        const { action, id, ...patch } = input;
+        const { subjects, sessions, today } = study.state();
+
+        if (patch.subjectId && !subjects.some((subject) => subject.id === patch.subjectId)) {
+          return fail("not-found", "Subject not found");
+        }
+
+        if (action === "create") {
+          if (patch.minutes === undefined)
+            return fail("invalid-arguments", "minutes is required to record a session");
+
+          const created = study.saveSession({
+            subjectId: null,
+            day: today,
+            ...patch,
+            minutes: patch.minutes,
+            mode: "manual",
+          });
+
+          hub.publish({ type: "study" });
+
+          return okJson(JSON.stringify({ session: created }));
+        }
+
+        if (!id) return fail("invalid-arguments", `id is required to ${action} a session`);
+        const current = sessions.find((session) => session.id === id);
+
+        if (!current) return fail("not-found", "Session not found");
+
+        if (action === "delete") {
+          study.removeSession(id);
+          hub.publish({ type: "study" });
+
+          return okJson(JSON.stringify({ removed: true, id }));
+        }
+
+        const updated = study.saveSession({ ...current, ...patch }, id);
+        hub.publish({ type: "study" });
+
+        return okJson(JSON.stringify({ session: updated }));
+      },
+    }),
+
+    defineTool({
+      name: "set_study_goals",
+      title: "Set study goals",
+      description:
+        "Set the overall daily and weekly study goals in minutes. A goal that is not passed stays as it was. A single subject's weekly goal is set with manage_study_subject.",
+      schema: SetStudyGoalsInputSchema,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      async run(input) {
+        const goals = study.setGoals({ ...study.state().goals, ...input });
+        hub.publish({ type: "study" });
+
+        return okJson(JSON.stringify({ goals }));
       },
     }),
   ];
