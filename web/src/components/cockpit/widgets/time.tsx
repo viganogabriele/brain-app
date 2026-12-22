@@ -10,6 +10,7 @@ import { fieldText } from "../../fields/field-value-view.tsx";
 import { useCollectionItems } from "../../../lib/queries.ts";
 import { Ring, WidgetEmpty, WidgetLoading, queryState } from "./parts.tsx";
 import { num, str, type WidgetProps } from "./types.ts";
+import { chime } from "../../../lib/chime.ts";
 
 /* ---- countdown ----------------------------------------------------------------------------------- */
 
@@ -130,28 +131,6 @@ const TimerStateSchema = z.object({
 });
 
 type TimerState = z.infer<typeof TimerStateSchema>;
-
-function chime() {
-  try {
-    const AudioContextClass = window.AudioContext;
-    const context = new AudioContextClass();
-
-    for (const [index, frequency] of [660, 880, 1320].entries()) {
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      oscillator.frequency.value = frequency;
-      oscillator.type = "sine";
-      gain.gain.setValueAtTime(0.0001, context.currentTime + index * 0.18);
-      gain.gain.exponentialRampToValueAtTime(0.12, context.currentTime + index * 0.18 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + index * 0.18 + 0.6);
-      oscillator.connect(gain).connect(context.destination);
-      oscillator.start(context.currentTime + index * 0.18);
-      oscillator.stop(context.currentTime + index * 0.18 + 0.7);
-    }
-  } catch {
-    // Audio can be blocked; the toast still tells.
-  }
-}
 
 function storedTimer(key: string, focus: number): TimerState {
   try {

@@ -17,6 +17,7 @@ import { Shortcuts } from "./shortcuts.tsx";
 import { HubTabs } from "./hubs.tsx";
 import { NewTaskProvider } from "./new-task.tsx";
 import { TopBar } from "./top-bar.tsx";
+import { StudyWatcher } from "./study-watcher.tsx";
 
 export function MetaState({ children }: { children: ReactNode }) {
   const meta = useMeta();
@@ -109,6 +110,7 @@ export function AppShell({ eventSourceFactory }: { eventSourceFactory?: EventSou
         </div>
         <SearchDialog />
         <Shortcuts />
+        <StudyWatcher />
       </div>
     </NewTaskProvider>
   );

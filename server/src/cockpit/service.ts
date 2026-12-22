@@ -112,7 +112,7 @@ export function createCockpitService(deps: CockpitDeps) {
           : [
               {
                 path: dashboardPath("home"),
-                source: defaultHomeSource(index.collections({ includePrivate: false })),
+                source: defaultHomeSource(),
                 hash: null,
                 exists: false,
               },

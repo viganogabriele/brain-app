@@ -64,6 +64,9 @@ export function useSSE(
         void client.invalidateQueries({ queryKey: ["cockpit"] });
       }
 
+      if (data.type === "study" && client.isMutating({ mutationKey: ["study"] }) === 0)
+        void client.invalidateQueries({ queryKey: ["study"] });
+
       if (data.type === "issues" && client.isMutating({ mutationKey: ["issues-write"] }) === 0) {
         void client.invalidateQueries({ queryKey: ["issues"] });
       }
@@ -86,6 +89,7 @@ export function useSSE(
         if (client.isMutating({ mutationKey: ["issues-write"] }) === 0)
           void client.invalidateQueries({ queryKey: ["issues"], predicate: stale });
         void client.invalidateQueries({ queryKey: ["tasks"], predicate: stale });
+        void client.invalidateQueries({ queryKey: ["study"], predicate: stale });
 
         const previous =
           lastVersion.current ?? client.getQueryData<Meta>(queryKeys.meta(isPrivate))?.version;
@@ -110,7 +114,7 @@ export function useSSE(
       }
     };
 
-    for (const type of ["hello", "index", "sync", "tasks", "cockpit", "issues"]) {
+    for (const type of ["hello", "index", "sync", "tasks", "cockpit", "issues", "study"]) {
       stream.addEventListener(type, receive);
     }
 

@@ -1,0 +1,485 @@
+/* The study page and its widget: panels on a 12-column grid that leaves no holes. */
+[data-study] {
+  container-type: inline-size;
+}
+
+[data-study-grid] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1rem;
+}
+
+@container (width >= 58rem) {
+  [data-study-grid] {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+  [data-area="timer"],
+  [data-area="subjects"] {
+    grid-column: span 7;
+  }
+  [data-area="today"],
+  [data-area="log"] {
+    grid-column: span 5;
+  }
+  [data-area="activity"],
+  [data-area="history"] {
+    grid-column: 1 / -1;
+  }
+}
+
+[data-study-panel] {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+}
+
+/* A subject's colour, shared by its dot, chip and bar. */
+[data-tone] {
+  --tone: var(--muted-foreground);
+}
+[data-tone="blue"] {
+  --tone: var(--collection-blue);
+}
+[data-tone="violet"] {
+  --tone: var(--collection-violet);
+}
+[data-tone="teal"] {
+  --tone: var(--collection-teal);
+}
+[data-tone="pink"] {
+  --tone: var(--collection-pink);
+}
+[data-tone="amber"] {
+  --tone: var(--collection-amber);
+}
+[data-tone="lime"] {
+  --tone: var(--collection-lime);
+}
+
+@utility study-dot {
+  width: 0.625rem;
+  height: 0.625rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: var(--tone);
+}
+
+/* ---- choices: modes, presets, subjects ----------------------------------------------------------- */
+@utility study-segment {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 9999px;
+  background: var(--raised);
+
+  & > button {
+    height: 2.25rem;
+    padding-inline: 0.875rem;
+    border-radius: 9999px;
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: var(--muted-foreground);
+    transition:
+      color 150ms ease-out,
+      background 150ms ease-out;
+
+    @media (width >= 48rem) {
+      height: 2rem;
+    }
+  }
+  & > button:hover:not(:disabled) {
+    color: var(--foreground);
+  }
+  & > button[aria-pressed="true"] {
+    background: var(--raised-strong);
+    color: var(--foreground);
+  }
+  & > button:disabled:not([aria-pressed="true"]) {
+    opacity: 0.45;
+  }
+}
+
+@utility study-chip {
+  display: inline-flex;
+  max-width: 100%;
+  height: 2.75rem;
+  align-items: center;
+  gap: 0.5rem;
+  padding-inline: 0.875rem;
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background: var(--raised);
+  font-size: 0.875rem;
+  color: var(--subtle-foreground);
+  transition:
+    color 150ms ease-out,
+    background 150ms ease-out,
+    border-color 150ms ease-out;
+
+  @media (width >= 48rem) {
+    height: 2.25rem;
+  }
+  &:hover:not(:disabled) {
+    background: var(--raised-strong);
+    color: var(--foreground);
+  }
+  &[aria-pressed="true"] {
+    border-color: color-mix(in oklab, var(--tone, var(--accent-color)) 70%, transparent);
+    background: color-mix(in oklab, var(--tone, var(--accent-color)) 14%, transparent);
+    color: var(--foreground);
+  }
+  & > span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* ---- the clock ----------------------------------------------------------------------------------- */
+@utility study-clock-face {
+  font-family: var(--font-display-face);
+  font-size: 3.25rem;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  line-height: 1;
+
+  &[data-long] {
+    font-size: 2.5rem;
+  }
+}
+
+@utility study-ring {
+  & circle:last-child {
+    transition: stroke-dashoffset 300ms linear;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & circle:last-child {
+      transition: none;
+    }
+  }
+}
+
+/* ---- bars ---------------------------------------------------------------------------------------- */
+@utility study-meter {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: var(--raised-strong);
+
+  & > span {
+    display: block;
+    width: calc(100% * var(--ratio, 0));
+    height: 100%;
+    border-radius: inherit;
+    background: var(--tone, var(--accent-color));
+    transition: width 400ms var(--ease-out);
+  }
+  &:not([data-tone]) > span {
+    background: linear-gradient(90deg, var(--accent-color), var(--accent-color-2));
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & > span {
+      transition: none;
+    }
+  }
+}
+
+@utility study-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.5rem;
+  text-align: center;
+
+  & > li {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 0.375rem;
+  }
+  & [data-bar] {
+    position: relative;
+    display: flex;
+    flex: 1;
+    min-height: 4.5rem;
+    align-items: flex-end;
+    overflow: hidden;
+    border-radius: 8px;
+    background: var(--raised);
+  }
+  & [data-bar] > span {
+    width: 100%;
+    height: calc(100% * var(--ratio, 0));
+    background: color-mix(in oklab, var(--accent-color) 55%, transparent);
+    transition: height 400ms var(--ease-out);
+  }
+  & [data-met] [data-bar] > span {
+    background: linear-gradient(180deg, var(--accent-color), var(--accent-color-2));
+  }
+  & [data-today] > :last-child {
+    color: var(--foreground);
+    font-weight: 600;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & [data-bar] > span {
+      transition: none;
+    }
+  }
+}
+
+/* ---- rows ---------------------------------------------------------------------------------------- */
+@utility study-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: var(--radius-inner);
+  padding: 0.625rem 0.75rem;
+  margin-inline: -0.75rem;
+  transition: background 150ms ease-out;
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--raised);
+    }
+  }
+}
+
+[data-study-history] li + li {
+  border-top: 1px solid var(--border);
+}
+
+/* One session: the whole line opens it. */
+@utility study-entry {
+  display: flex;
+  min-width: 0;
+  min-height: 2.75rem;
+  flex: 1;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: var(--radius-inner);
+  padding: 0.5rem 0.5rem;
+  margin-inline-start: -0.5rem;
+  text-align: left;
+  transition: background 150ms ease-out;
+
+  @media (hover: hover) {
+    &:hover {
+      background: var(--raised);
+    }
+  }
+}
+
+/* ---- the running timer beside "Study" in the sidebar --------------------------------------------- */
+@utility study-nav-clock {
+  margin-left: auto;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent-color);
+
+  &[data-paused] {
+    color: var(--muted-foreground);
+  }
+}
+
+/* ---- the sidebar's foot: round icon buttons, each explained by its tooltip ------------------------ */
+@utility foot-button {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  transition:
+    background-color 160ms var(--ease-out),
+    color 160ms var(--ease-out),
+    scale 160ms var(--ease-out);
+
+  & svg {
+    width: 17px;
+    height: 17px;
+  }
+  @media (hover: hover) {
+    &:hover {
+      background: var(--raised-strong);
+      color: var(--foreground);
+    }
+  }
+  &:active {
+    scale: 0.94;
+  }
+  &[aria-current="page"],
+  &[aria-checked="true"] {
+    background: color-mix(in oklab, var(--accent-color) 14%, transparent);
+    color: var(--accent-color);
+  }
+}
+@utility foot-dot {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+}
+
+/* ---- course: modules, lessons and steps ------------------------------------------------------------ */
+@utility course-list {
+  display: flex;
+  flex-direction: column;
+
+  & > * + * {
+    border-top: 1px solid var(--border);
+  }
+  [data-disclosure] > button {
+    height: auto;
+    min-height: 2.75rem;
+    padding-inline: 0.5rem;
+    border-radius: var(--radius-inner);
+    font-weight: 500;
+    white-space: normal;
+  }
+  [data-disclosure] > button > span:first-child {
+    flex: 1;
+  }
+  [data-disclosure-content]:not([hidden]) {
+    padding-top: 0.25rem;
+  }
+}
+
+@utility course-module {
+  padding-block: 0.25rem;
+}
+
+@utility course-lesson {
+  [data-disclosure-content] {
+    padding-left: 0.5rem;
+
+    @media (width >= 40rem) {
+      padding-left: 2.25rem;
+    }
+  }
+}
+
+@utility course-mark {
+  display: inline-flex;
+  width: 1.125rem;
+  height: 1.125rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+
+  &:not([data-done]) {
+    background: conic-gradient(
+      var(--accent-color) calc(360deg * var(--ratio, 0)),
+      var(--raised-strong) 0
+    );
+    mask: radial-gradient(closest-side, transparent 66%, black 70%);
+  }
+  &[data-done] {
+    background: color-mix(in oklab, var(--success) 22%, transparent);
+    color: var(--success);
+  }
+  & svg {
+    width: 0.75rem;
+    height: 0.75rem;
+  }
+}
+
+@utility course-next {
+  flex-shrink: 0;
+  padding: 1px 0.5rem;
+  border-radius: 9999px;
+  background: var(--primary-soft);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--accent-color);
+}
+
+@utility course-step {
+  display: flex;
+  min-width: 0;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding-block: 0.25rem;
+
+  & > [data-slot="checkbox"] {
+    margin-top: 0.625rem;
+  }
+  &[data-done] {
+    color: var(--muted-foreground);
+  }
+}
+
+@utility course-resource {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.375rem 0.75rem 0.375rem 0.375rem;
+  border-radius: var(--radius-inner);
+  background: var(--raised);
+  font-size: 0.875rem;
+  transition: background 150ms ease-out;
+
+  & [data-title] {
+    overflow-wrap: anywhere;
+  }
+  @media (hover: hover) {
+    &:hover {
+      background: var(--raised-strong);
+    }
+    &:hover [data-title] {
+      color: var(--accent-color);
+    }
+  }
+}
+
+@utility course-resource-icon {
+  display: inline-flex;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  background: var(--primary-soft);
+  color: var(--accent-color);
+
+  & svg {
+    width: 0.875rem;
+    height: 0.875rem;
+  }
+}
+
+@utility course-text {
+  min-width: 0;
+  flex: 1;
+  padding-block: 0.375rem;
+  font-size: 0.875rem;
+  line-height: 1.55;
+
+  & .markdown-body p {
+    margin: 0;
+  }
+  & a {
+    color: var(--accent-color);
+  }
+}
+
+@utility course-notes {
+  font-size: 0.875rem;
+  color: var(--subtle-foreground);
+
+  & .markdown-body p {
+    margin-block: 0.375rem;
+  }
+  & a {
+    color: var(--accent-color);
+  }
+}

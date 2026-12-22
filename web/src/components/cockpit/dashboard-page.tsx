@@ -67,6 +67,7 @@ import {
 import { useLinkTargets, useMeta } from "../../lib/queries.ts";
 import { ConfirmDialog } from "./confirm-dialog.tsx";
 import { useSpaces } from "../../lib/spaces.ts";
+import { fillRows, type Fill } from "./grid-fill.ts";
 import { styleVars } from "../../lib/style-vars.ts";
 import { cn } from "../../lib/utils.ts";
 import { Markdown } from "../markdown/markdown.tsx";
@@ -76,6 +77,7 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "../ui/dropdown-menu.tsx";
 import { Textarea } from "../ui/textarea.tsx";
@@ -456,12 +458,14 @@ function SortableBlock({
   className,
   size,
   height,
+  fill,
   children,
 }: {
   id: string;
   className: string;
   size: WidgetSize | "section";
   height?: number;
+  fill?: Fill;
   children: (handle: ReactNode) => ReactNode;
 }) {
   const sortable = useSortable({ id });
@@ -491,6 +495,9 @@ function SortableBlock({
         styleVars({
           "--drag": CSS.Translate.toString(sortable.transform) ?? "none",
           "--drag-transition": sortable.transition ?? "none",
+          "--fill-wide": fill?.wide ?? "",
+          "--fill-mid": fill?.mid ?? "",
+          "--fill-narrow": fill?.narrow ?? "",
         })(element);
       }}
       className={cn(className, "draggable")}
@@ -498,6 +505,7 @@ function SortableBlock({
       data-drop-target={(sortable.isOver && !sortable.isDragging) || undefined}
       data-size={size}
       data-height={height}
+      data-fill={fill ? true : undefined}
     >
       {content}
     </div>
@@ -589,6 +597,17 @@ function DashboardView({
   const visible = keyed.flatMap(({ key, block }, index) =>
     block.kind === "widget" && block.type === "ask" ? [] : [{ key, block, index }],
   );
+
+  // Read view only: while editing, every widget shows the width it is set to.
+  const fills = editing
+    ? null
+    : fillRows(
+        visible.map(({ block }) =>
+          block.kind === "widget"
+            ? { size: block.size, rows: block.height }
+            : { size: "section", rows: 1 },
+        ),
+      );
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -765,31 +784,6 @@ function DashboardView({
 
   const actions = (
     <div className="flex items-center gap-2">
-      <AnimatePresence mode="popLayout">
-        {editing && (
-          <motion.div
-            initial={{ opacity: 0, x: 10 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={{ opacity: 0, x: 10 }}
-          >
-            <Button variant="outline" size="sm" onClick={() => setGallery(true)}>
-              <Plus /> Widget
-            </Button>
-          </motion.div>
-        )}
-      </AnimatePresence>
-      <Button
-        variant={editing ? "default" : "ghost"}
-        size={editing ? "sm" : "icon-sm"}
-        disabled={unreadable}
-        onClick={() => setEditing((value) => !value)}
-        aria-pressed={editing}
-        aria-label={editing ? "Done" : "Edit"}
-        data-tip={editing ? "Done (E or Esc)" : "Edit this space (E)"}
-      >
-        {editing ? <Check /> : <Pencil />}
-        {editing && <span>Done</span>}
-      </Button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button variant="ghost" size="icon-sm" aria-label="Dashboard actions">
@@ -797,6 +791,11 @@ function DashboardView({
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
+          <DropdownMenuItem onSelect={() => setEditing((value) => !value)} disabled={unreadable}>
+            {editing ? <Check /> : <LayoutDashboard />}
+            {editing ? "Done editing" : "Edit layout"}
+            <DropdownMenuShortcut>E</DropdownMenuShortcut>
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setDetails(true)} disabled={unreadable}>
             <Pencil /> Name, icon and collections
           </DropdownMenuItem>
@@ -940,7 +939,7 @@ function DashboardView({
         >
           <SortableContext items={visible.map((entry) => entry.key)} strategy={stableGrid}>
             <div className="dash-grid" data-editing={editing || undefined}>
-              {visible.map(({ key, block, index }) =>
+              {visible.map(({ key, block, index }, position) =>
                 block.kind === "markdown" ? (
                   <SortableBlock key={key} id={key} className="dash-cell" size="section">
                     {(handle) => (
@@ -960,6 +959,7 @@ function DashboardView({
                     className="dash-cell"
                     size={block.size}
                     height={block.height}
+                    fill={fills?.[position]}
                   >
                     {(handle) => (
                       <WidgetFrame

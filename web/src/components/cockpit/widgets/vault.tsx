@@ -658,6 +658,10 @@ export function GraphWidget({ options, meta }: WidgetProps) {
 
 const monthName = new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" });
 
+function startAtEnd(element: HTMLElement | null) {
+  if (element) element.scrollLeft = element.scrollWidth;
+}
+
 export function ActivityWidget({ options }: WidgetProps) {
   const days = num(options.days, 182);
   const activity = useActivity(days);
@@ -736,6 +740,8 @@ export function ActivityWidget({ options }: WidgetProps) {
         role="region"
         aria-label="Activity heatmap"
         tabIndex={0}
+        // The newest days are on the right: a narrow screen starts there.
+        ref={startAtEnd}
       >
         <div
           role="img"

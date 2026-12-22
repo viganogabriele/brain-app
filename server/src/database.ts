@@ -91,6 +91,29 @@ const MIGRATIONS: Array<(db: Database.Database) => void> = [
   );`);
     importAssignments(db);
   },
+  (db) => {
+    // Study time: subjects, the sessions recorded for them, and the goals and running timer as settings.
+    db.exec(`CREATE TABLE IF NOT EXISTS study_subjects (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL,
+    cfu INTEGER,
+    weeklyMinutes INTEGER,
+    exams TEXT NOT NULL DEFAULT '[]',
+    archived INTEGER NOT NULL DEFAULT 0,
+    createdAt TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS study_sessions (
+    id TEXT PRIMARY KEY,
+    subjectId TEXT REFERENCES study_subjects(id) ON DELETE SET NULL,
+    day TEXT NOT NULL,
+    minutes INTEGER NOT NULL,
+    mode TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    createdAt TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS study_sessions_day ON study_sessions(day);`);
+  },
 ];
 
 const assignmentRow = z.object({

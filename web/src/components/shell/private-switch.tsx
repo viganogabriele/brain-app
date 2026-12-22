@@ -32,10 +32,16 @@ export function PrivateSwitch() {
   );
 }
 
-/** The sidebar's switch: a row that says what is hidden, and how much. */
-export function PrivateRow({ className }: { className: string }) {
+/** The sidebar's switch: an icon whose tooltip says what is hidden, and how much. */
+export function PrivateIconSwitch() {
   const { isPrivate, setPrivate, pending } = usePrivateMode();
   const hidden = useMeta().data?.hiddenCount ?? 0;
+
+  const tip = isPrivate
+    ? "Private files are shown. Hide them"
+    : hidden > 0
+      ? `${formatCount(hidden)} private files hidden. Show them`
+      : "Show private files";
 
   return (
     <button
@@ -45,22 +51,11 @@ export function PrivateRow({ className }: { className: string }) {
       aria-label="Show private files"
       aria-busy={pending}
       disabled={pending}
-      data-private-row
-      data-tip={isPrivate ? "Hide private files again" : "Show private files on this device"}
+      data-tip={tip}
       onClick={() => setPrivate(!isPrivate)}
-      className={className}
+      className="foot-button"
     >
-      {isPrivate ? (
-        <Eye aria-hidden="true" className="size-4 shrink-0 text-primary" />
-      ) : (
-        <EyeOff aria-hidden="true" className="size-4 shrink-0" />
-      )}
-      <span className="min-w-0 flex-1 truncate text-left">
-        {isPrivate ? "Private shown" : "Private hidden"}
-      </span>
-      {!isPrivate && hidden > 0 && (
-        <span className="text-xs tabular-nums text-muted-foreground">{formatCount(hidden)}</span>
-      )}
+      {isPrivate ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
     </button>
   );
 }

@@ -8,6 +8,7 @@ const pages = [
   "/today",
   "/tasks",
   "/issues",
+  "/study",
   "/delegations",
   "/c/contacts",
   "/c/books",

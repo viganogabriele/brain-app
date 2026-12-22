@@ -5,6 +5,7 @@ import {
   ChevronDown,
   FileText,
   GitFork,
+  GraduationCap,
   LayoutGrid,
   ListChecks,
   Lock,
@@ -17,7 +18,6 @@ import { motion } from "motion/react";
 import { z } from "zod";
 import type { ReactNode } from "react";
 
-import { collectionDotClass } from "../../lib/collections.ts";
 import { useSpaces, type Space } from "../../lib/spaces.ts";
 import { CollectionIdentity } from "../collection/collection-identity.tsx";
 import { useDashboards, useTheme } from "../../lib/cockpit.tsx";
@@ -32,7 +32,8 @@ import { ScrollArea } from "../ui/scroll-area.tsx";
 import { Brand } from "./brand.tsx";
 import { hubFor } from "./hubs.tsx";
 import { useNewTask } from "./new-task.tsx";
-import { PrivateRow } from "./private-switch.tsx";
+import { PrivateIconSwitch } from "./private-switch.tsx";
+import { StudyClock } from "./study-clock.tsx";
 import { SyncIndicator } from "./sync-status.tsx";
 import { UpdateControl } from "./update-control.tsx";
 
@@ -52,7 +53,7 @@ function ActivePill() {
 }
 
 type NavTarget =
-  | { to: "/" | "/tasks" | "/graph" | "/notes" | "/customize" }
+  | { to: "/" | "/tasks" | "/study" | "/graph" | "/notes" }
   | { to: "/c/$name" | "/d/$name"; params: { name: string } };
 
 function NavLink({
@@ -61,10 +62,7 @@ function NavLink({
   icon,
   label,
   trailing,
-  nested = false,
 }: {
-  /** A page inside the entry above it. */
-  nested?: boolean;
   target: NavTarget;
   active: boolean;
   icon: ReactNode;
@@ -88,7 +86,6 @@ function NavLink({
       onFocus={prefetch}
       onTouchStart={prefetch}
       className={rowClass}
-      data-nested={nested || undefined}
       aria-current={active ? "page" : undefined}
     >
       {active && <ActivePill />}
@@ -145,6 +142,13 @@ function MainSection() {
         label={home?.meta.title ?? "Home"}
       />
       <TasksLink active={hubFor(pathname) === "tasks"} />
+      <NavLink
+        target={{ to: "/study" }}
+        active={pathname === "/study"}
+        icon={<GraduationCap aria-hidden="true" className="size-4 shrink-0" />}
+        label="Study"
+        trailing={<StudyClock />}
+      />
     </>
   );
 }
@@ -167,7 +171,7 @@ function Section({
   const [open, setOpen] = useStoredFlag(`brain:nav:${id}`, true);
 
   return (
-    <section aria-label={title} className="pt-4">
+    <section aria-label={title} className="group pt-4">
       <div className="flex min-h-7 items-center justify-between gap-2 pr-2 pl-3.5">
         <button
           type="button"
@@ -216,36 +220,28 @@ function collectionCount({ count: visible, hiddenCount = 0 }: Collection) {
   );
 }
 
-/** A space, then the collections in it: one subject, one place. */
+/**
+ * One row per space. Its collections are the tabs at the top of its pages, so the row stays lit on all
+ * of them, items included.
+ */
 function SpaceEntry({ space }: { space: Space }) {
   const pathname = decodeURIComponent(usePathname());
   const { dashboard, collections } = space;
 
+  const active =
+    pathname === `/d/${dashboard.name}` ||
+    collections.some(
+      (collection) =>
+        pathname === `/c/${collection.name}` || pathname.startsWith(`/items/${collection.folder}/`),
+    );
+
   return (
-    <>
-      <NavLink
-        target={{ to: "/d/$name", params: { name: dashboard.name } }}
-        active={pathname === `/d/${dashboard.name}`}
-        icon={<VaultIcon name={dashboard.meta.icon} className="size-4 shrink-0" />}
-        label={dashboard.meta.title}
-      />
-      {collections.map((collection) => (
-        <NavLink
-          key={collection.name}
-          nested
-          target={{ to: "/c/$name", params: { name: collection.name } }}
-          active={pathname === `/c/${collection.name}`}
-          icon={
-            <span
-              aria-hidden="true"
-              className={`size-1.5 shrink-0 rounded-full ${collectionDotClass[collection.color]}`}
-            />
-          }
-          label={collection.label}
-          trailing={collectionCount(collection)}
-        />
-      ))}
-    </>
+    <NavLink
+      target={{ to: "/d/$name", params: { name: dashboard.name } }}
+      active={active}
+      icon={<VaultIcon name={dashboard.meta.icon} className="size-4 shrink-0" />}
+      label={dashboard.meta.title}
+    />
   );
 }
 
@@ -263,7 +259,7 @@ function SpacesSection() {
             <button
               type="button"
               aria-label="New space"
-              className="flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-raised-strong hover:text-foreground"
+              className="hover-reveal flex size-6 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-raised-strong hover:text-foreground"
             >
               <Plus className="size-3.5" />
             </button>
@@ -329,7 +325,6 @@ export function LeftNav({ meta, loading = false }: { meta?: Meta; loading?: bool
   const search = useSearchDialog();
   const newTask = useNewTask();
   const { theme } = useTheme();
-  const pathname = usePathname();
 
   const order = [
     ...(theme.sidebar ?? []).flatMap((name) => {
@@ -369,7 +364,7 @@ export function LeftNav({ meta, loading = false }: { meta?: Meta; loading?: bool
       </div>
       <div className="min-h-0 flex-1">
         <ScrollArea>
-          <nav aria-label="Main navigation" className="isolate pb-6">
+          <nav aria-label="Main navigation" className="isolate pr-2 pb-6">
             <MainSection />
             {order.map((section) =>
               section === "dashboards" ? (
@@ -381,37 +376,45 @@ export function LeftNav({ meta, loading = false }: { meta?: Meta; loading?: bool
           </nav>
         </ScrollArea>
       </div>
-      <div className="mt-1 flex flex-col border-t pt-2">
-        {meta && (
-          <div data-sidebar-status>
-            <SyncIndicator sync={meta.sync} />
-            <UpdateControl />
-          </div>
-        )}
-        <PrivateRow className={`${rowClass} w-full`} />
-        <NavLink
-          target={{ to: "/customize" }}
-          active={hubFor(pathname) === "settings"}
-          icon={<Settings aria-hidden="true" className="size-4 shrink-0" />}
-          label="Settings"
-          trailing={
-            meta && meta.problemCount > 0 ? (
-              <span className="text-xs tabular-nums text-warning">
-                {formatCount(meta.problemCount)}
-                <span className="sr-only"> problems</span>
-              </span>
-            ) : null
-          }
-        />
-        <UserMenu />
-      </div>
+      <SidebarFooter meta={meta} />
     </aside>
+  );
+}
+
+/** Who you are on one side; sync, privacy and settings on the other. Each says itself on hover. */
+function SidebarFooter({ meta }: { meta?: Meta }) {
+  const pathname = usePathname();
+  const problems = meta?.problemCount ?? 0;
+
+  return (
+    <div data-sidebar-footer className="mt-1 flex items-center gap-1 border-t pt-2">
+      <UserMenu compact />
+      <span className="flex-1" />
+      {meta && (
+        <>
+          <UpdateControl compact />
+          <SyncIndicator sync={meta.sync} compact />
+        </>
+      )}
+      <PrivateIconSwitch />
+      <Link
+        to="/customize"
+        aria-current={hubFor(pathname) === "settings" ? "page" : undefined}
+        aria-label={problems > 0 ? `Settings, ${formatCount(problems)} problems` : "Settings"}
+        data-tip={problems > 0 ? `Settings · ${formatCount(problems)} problems` : "Settings (⌘,)"}
+        className="foot-button"
+      >
+        <Settings aria-hidden="true" />
+        {problems > 0 && <span aria-hidden="true" className="foot-dot" data-sync-dot="busy" />}
+      </Link>
+    </div>
   );
 }
 
 const TABS = [
   { to: "/", label: "Home", Icon: Sparkles },
   { to: "/tasks", label: "Tasks", Icon: ListChecks },
+  { to: "/study", label: "Study", Icon: GraduationCap },
   { to: "/browse", label: "Browse", Icon: LayoutGrid },
 ] as const;
 
@@ -419,7 +422,9 @@ export function BottomTabs() {
   const pathname = usePathname();
   const newTask = useNewTask();
   const hub = hubFor(pathname);
-  const current = pathname === "/" ? "/" : hub === "tasks" ? "/tasks" : "/browse";
+
+  const current =
+    pathname === "/" || pathname === "/study" ? pathname : hub === "tasks" ? "/tasks" : "/browse";
 
   const tab = ({ to, label, Icon }: (typeof TABS)[number]) => (
     <Link

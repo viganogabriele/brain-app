@@ -73,7 +73,7 @@ export interface WidgetDefinition {
 
 /** Pages a widget's title row can open. */
 export type WidgetLink =
-  | { to: "/documents" | "/tasks" | "/today" | "/graph" | "/issues" | "/problems" }
+  | { to: "/documents" | "/study" | "/tasks" | "/today" | "/graph" | "/issues" | "/problems" }
   | { to: "/c/$name"; name: string; search?: CollectionSearch }
   | { to: "/items/$"; slug: string };
 

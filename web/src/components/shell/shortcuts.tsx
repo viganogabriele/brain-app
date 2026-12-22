@@ -26,6 +26,7 @@ const GROUPS: Array<{ title: string; keys: Array<[string, string]> }> = [
     keys: [
       ["g h", "Home"],
       ["g t", "Tasks"],
+      ["g s", "Study"],
       ["g i", "Issues"],
       ["g l", "Delegations"],
       ["g d", "Today"],
@@ -34,6 +35,10 @@ const GROUPS: Array<{ title: string; keys: Array<[string, string]> }> = [
       ["g c", "Settings"],
       ["1 – 9", "Home and spaces, in sidebar order"],
     ],
+  },
+  {
+    title: "Studying",
+    keys: [["Space", "Start or pause the timer"]],
   },
   {
     title: "On a dashboard",
@@ -46,10 +51,19 @@ const GROUPS: Array<{ title: string; keys: Array<[string, string]> }> = [
 
 const GO_TO = new Map<
   string,
-  "/" | "/tasks" | "/issues" | "/delegations" | "/today" | "/graph" | "/notes" | "/customize"
+  | "/"
+  | "/tasks"
+  | "/study"
+  | "/issues"
+  | "/delegations"
+  | "/today"
+  | "/graph"
+  | "/notes"
+  | "/customize"
 >([
   ["h", "/"],
   ["t", "/tasks"],
+  ["s", "/study"],
   ["i", "/issues"],
   ["l", "/delegations"],
   ["d", "/today"],

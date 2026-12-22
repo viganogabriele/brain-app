@@ -12,6 +12,10 @@
 .app-main {
   background: transparent;
 }
+/* The pane takes focus for the skip link and the scroll keys; it is not a control to outline. */
+.app-main:focus-visible {
+  outline: none;
+}
 .app-sidebar {
   background: var(--chrome);
   border: 1px solid var(--border);
@@ -144,13 +148,6 @@
 [data-hub-tabs] ~ .shell-content .page-content {
   padding-top: 20px;
 }
-[data-sidebar-status] {
-  display: flex;
-  flex-wrap: wrap;
-}
-[data-sidebar-status]:empty {
-  display: none;
-}
 @media (width < 768px), (height < 512px) {
   [data-hub-tabs] {
     gap: 22px;
@@ -159,30 +156,6 @@
   [data-hub-tabs] a {
     padding-block: 8px 12px;
     font-size: 20px;
-  }
-}
-
-/* A collection inside its space: under it, lighter, hung from a thin line. */
-.nav-row[data-nested] {
-  min-height: 30px;
-  gap: 10px;
-  margin-left: 21px;
-  padding-left: 14px;
-  font-size: 13px;
-}
-.nav-row[data-nested]::before {
-  content: "";
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 1px;
-  background: var(--border-strong);
-}
-.nav-row[data-nested][aria-current="page"]::before {
-  background: transparent;
-}
-@media (pointer: coarse) {
-  .nav-row[data-nested] {
-    min-height: 40px;
   }
 }
 

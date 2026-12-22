@@ -72,13 +72,14 @@ describe("SSE", () => {
     );
     expect(invalidate).toHaveBeenCalledTimes(1);
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 5 })));
-    // A reconnect refreshes tasks, issues and the cockpit files, which the index version does not cover.
-    expect(invalidate).toHaveBeenCalledTimes(4);
+    // A reconnect refreshes tasks, issues, study and the cockpit files, which the index version does not cover.
+    expect(invalidate).toHaveBeenCalledTimes(5);
+    expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["study"] }));
     expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["cockpit"] }));
     expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["issues"] }));
-    expect(invalidate).toHaveBeenLastCalledWith(expect.objectContaining({ queryKey: ["tasks"] }));
+    expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["tasks"] }));
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 6 })));
-    expect(invalidate).toHaveBeenCalledTimes(8);
+    expect(invalidate).toHaveBeenCalledTimes(10);
   });
 
   it("compares the initial hello with the meta version", () => {
@@ -87,7 +88,7 @@ describe("SSE", () => {
     expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["tasks"] }));
     expect(invalidate).toHaveBeenCalledWith(expect.objectContaining({ queryKey: ["issues"] }));
     act(() => source.emit("hello", JSON.stringify({ type: "hello", version: 7 })));
-    expect(invalidate).toHaveBeenCalledTimes(7);
+    expect(invalidate).toHaveBeenCalledTimes(9);
   });
 
   it("invalidates issues on an issues event", () => {

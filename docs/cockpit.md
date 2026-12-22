@@ -13,8 +13,7 @@ and the app follows every change within a second.
 ```
 
 Nothing here is required. Until a file exists the app generates it from the vault's structure (the git
-author's first name, from `GIT_AUTHOR_NAME` or the git configuration, for the app's name; widgets chosen from collections, views and field types, never from
-collection names) and writes it on the first change made in the app. Every change made in the app is one
+author's first name, from `GIT_AUTHOR_NAME` or the git configuration, for the app's name; a home page with the greeting, open tasks, the agenda, study time and activity) and writes it on the first change made in the app. Every change made in the app is one
 commit, `app: customize .brain/dashboards/home.md`, that Undo and git can revert like any other.
 
 ## theme.md
@@ -87,8 +86,12 @@ the space whose widgets show it most; the home page never owns one, and what no 
 means none.
 
 A block that cannot be read (bad YAML, no `type:`) shows its error in place and is written back exactly as
-it was, so hand edits are never lost. In the app, **Edit** (or the `E` key) turns on drag to reorder, size
-buttons, settings for every option, duplicate and remove; **Edit Markdown source** opens the file itself.
+it was, so hand edits are never lost. In the app, **Edit layout** in the page's **…** menu (or the `E` key) turns
+on drag to reorder, size buttons, settings for every option, duplicate and remove; **Edit Markdown source**
+opens the file itself.
+
+Rows never end in a hole: outside edit mode the last widget of a row takes the columns the next one did not
+fit into. The file keeps the size that was chosen.
 
 ### Widgets
 
@@ -111,6 +114,8 @@ buttons, settings for every option, duplicate and remove; **Edit Markdown source
 | `links`       | tiles for sites and notes                                   | `links` (`Label \| https://…` or `Label \| [[slug]]`)                       |
 | `countdown`   | days to (or since) a date, or to the next dated item        | `date`, `label`, `from` (fills the ring), or `collection` + `field`         |
 | `focus-timer` | pomodoro rounds with a chime                                | `minutes`, `break`                                                          |
+| `study`       | time studied today and this week, streak, next exam, timer  | —                                                                           |
+| `course`      | a note of lessons as steps to open and tick off             | `note` (a slug)                                                             |
 | `clock`       | world clocks (none listed: this device's zone)              | `zones` (IANA names), `hour24`                                              |
 | `habits`      | daily ticks with streaks, kept in the file under `log:`     | `habits`, `days`                                                            |
 | `goals`       | progress bars nudged with + and −, written back to the file | `goals` (`Label \| now \| target \| unit`), `step`                          |
@@ -120,6 +125,32 @@ buttons, settings for every option, duplicate and remove; **Edit Markdown source
 `where:` matches every listed field: a value, a list of accepted values, `true`/`false`, or an empty value
 for "not set". `sort:` is a field name, `-field` for descending, or `title`.
 
+### Courses
+
+The `course` widget turns a note into a course: `##` is a module, `###` a lesson, `- [ ]` a step. Ticking a step
+rewrites its line in the note, as one commit.
+
+```markdown
+## Soil
+
+### Compost
+
+- [ ] Watch [Compost basics](https://example.com/video), Ada, 4:20
+- [ ] Practice: build a heap in the shade
+- [ ] Answer: why turn it?
+- [ ] Read [a longer guide](https://example.com/guide), optional
+```
+
+A step that starts with a link becomes a card that opens it. A step that ends in "optional" does not count
+towards the progress, and a section without steps is shown as reference text below the modules.
+
+## Study
+
+`/study` keeps the time spent studying: a pomodoro timer or a stopwatch, time added by hand, subjects with
+their weekly goal and exam dates, daily and weekly goals, the streak and the history. It is app data (`app.db`),
+like tasks, not vault Markdown. The running timer is shared by every device: a round finished while the app was
+closed is recorded once, and never for longer than its length.
+
 ## API
 
 | Route                      | Body / result                                                      |
@@ -128,6 +159,7 @@ for "not set". `sort:` is a field name, `-field` for descending, or `title`.
 | `POST /api/cockpit/write`  | `{ path, content, baseHash }` → commit; 409 when the file moved on |
 | `POST /api/cockpit/remove` | `{ path, baseHash }` → removes a dashboard (never the theme)       |
 | `GET /api/activity?days=`  | commits per day, privacy-filtered                                  |
+| `/api/study…`              | subjects, sessions, goals and timer: see `shared/src/study.ts`     |
 
 Writes accept only `.brain/theme.md` and `.brain/dashboards/<name>.md` (lowercase, digits, dashes). The
 watcher sends a `cockpit` server-sent event whenever one of them changes on disk.

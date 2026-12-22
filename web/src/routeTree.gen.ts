@@ -19,6 +19,7 @@ import { Route as GraphRouteImport } from './routes/graph'
 import { Route as IssuesRouteImport } from './routes/issues'
 import { Route as NotesRouteImport } from './routes/notes'
 import { Route as ProblemsRouteImport } from './routes/problems'
+import { Route as StudyRouteImport } from './routes/study'
 import { Route as TasksRouteImport } from './routes/tasks'
 import { Route as TodayRouteImport } from './routes/today'
 import { Route as CNameRouteImport } from './routes/c.$name'
@@ -75,6 +76,11 @@ const ProblemsRoute = ProblemsRouteImport.update({
   path: '/problems',
   getParentRoute: () => rootRouteImport,
 } as any)
+const StudyRoute = StudyRouteImport.update({
+  id: '/study',
+  path: '/study',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TasksRoute = TasksRouteImport.update({
   id: '/tasks',
   path: '/tasks',
@@ -112,6 +118,7 @@ export interface FileRoutesByFullPath {
   '/issues': typeof IssuesRoute
   '/notes': typeof NotesRoute
   '/problems': typeof ProblemsRoute
+  '/study': typeof StudyRoute
   '/tasks': typeof TasksRoute
   '/today': typeof TodayRoute
   '/c/$name': typeof CNameRoute
@@ -129,6 +136,7 @@ export interface FileRoutesByTo {
   '/issues': typeof IssuesRoute
   '/notes': typeof NotesRoute
   '/problems': typeof ProblemsRoute
+  '/study': typeof StudyRoute
   '/tasks': typeof TasksRoute
   '/today': typeof TodayRoute
   '/c/$name': typeof CNameRoute
@@ -147,6 +155,7 @@ export interface FileRoutesById {
   '/issues': typeof IssuesRoute
   '/notes': typeof NotesRoute
   '/problems': typeof ProblemsRoute
+  '/study': typeof StudyRoute
   '/tasks': typeof TasksRoute
   '/today': typeof TodayRoute
   '/c/$name': typeof CNameRoute
@@ -166,6 +175,7 @@ export interface FileRouteTypes {
     | '/issues'
     | '/notes'
     | '/problems'
+    | '/study'
     | '/tasks'
     | '/today'
     | '/c/$name'
@@ -183,6 +193,7 @@ export interface FileRouteTypes {
     | '/issues'
     | '/notes'
     | '/problems'
+    | '/study'
     | '/tasks'
     | '/today'
     | '/c/$name'
@@ -200,6 +211,7 @@ export interface FileRouteTypes {
     | '/issues'
     | '/notes'
     | '/problems'
+    | '/study'
     | '/tasks'
     | '/today'
     | '/c/$name'
@@ -218,6 +230,7 @@ export interface RootRouteChildren {
   IssuesRoute: typeof IssuesRoute
   NotesRoute: typeof NotesRoute
   ProblemsRoute: typeof ProblemsRoute
+  StudyRoute: typeof StudyRoute
   TasksRoute: typeof TasksRoute
   TodayRoute: typeof TodayRoute
   CNameRoute: typeof CNameRoute
@@ -297,6 +310,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProblemsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/study': {
+      id: '/study'
+      path: '/study'
+      fullPath: '/study'
+      preLoaderRoute: typeof StudyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tasks': {
       id: '/tasks'
       path: '/tasks'
@@ -346,6 +366,7 @@ const rootRouteChildren: RootRouteChildren = {
   IssuesRoute: IssuesRoute,
   NotesRoute: NotesRoute,
   ProblemsRoute: ProblemsRoute,
+  StudyRoute: StudyRoute,
   TasksRoute: TasksRoute,
   TodayRoute: TodayRoute,
   CNameRoute: CNameRoute,

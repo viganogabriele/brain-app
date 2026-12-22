@@ -34,6 +34,10 @@
   &[data-size="section"] {
     grid-column: 1 / -1;
   }
+  /* Outside edit mode a widget also takes the columns its row would leave empty (grid-fill.ts). */
+  &[data-fill] {
+    grid-column: span var(--fill-wide);
+  }
   &:not([data-size="section"]) {
     min-height: var(--row);
   }
@@ -71,6 +75,9 @@
     &[data-size="xl"] {
       grid-column: span 12;
     }
+    &[data-fill] {
+      grid-column: span var(--fill-mid);
+    }
   }
   @media (width < 900px) {
     &[data-size="s"] {
@@ -81,9 +88,13 @@
     &[data-size="add"] {
       grid-column: span 12;
     }
+    &[data-fill] {
+      grid-column: span var(--fill-narrow);
+    }
   }
   @media (width < 560px) {
-    &[data-size] {
+    &[data-size],
+    &[data-fill] {
       grid-column: 1 / -1;
     }
     &[data-height] {
@@ -349,6 +360,8 @@
   gap: 0.25rem;
   height: 1.75rem;
   padding-inline: 0.625rem 0.5rem;
+  /* The words, not the hover shape, line up with the content below. */
+  margin-right: -0.5rem;
   border-radius: 999px;
   font-size: 12px;
   color: var(--muted-foreground);
