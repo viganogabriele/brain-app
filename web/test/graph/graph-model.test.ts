@@ -88,3 +88,19 @@ it("keeps every page in space and picks the front surface when projections overl
   expect(pick(stars, 0, 0, 10)).toBe(stars.at(-1));
   expect(pick(stars, 100, 0, 10)).toBeUndefined();
 });
+
+it("places a thousand isolated pages on distinct finite surface points across an odd number of collections", () => {
+  const nodes = Array.from({ length: 1000 }, (_, i) => ({
+    id: String(i),
+    title: String(i),
+    slug: String(i),
+    collection: i % 9 === 0 ? null : String(i % 9),
+    tags: [],
+    linkCount: 0,
+  }));
+
+  const stars = constellation(layoutGraph({ nodes, edges: [] }, "3d").nodes);
+
+  expect(stars.every(({ x, y, z }) => Number.isFinite(x + y + z))).toBe(true);
+  expect(new Set(stars.map(({ x, y, z }) => JSON.stringify([x, y, z]))).size).toBe(1000);
+});

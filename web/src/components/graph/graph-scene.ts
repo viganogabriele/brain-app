@@ -1,13 +1,18 @@
+import { Cortex } from "./cortex.ts";
 import { constellation, pick, type Star } from "./constellation.ts";
 import { orbit } from "./orbit.ts";
 import { adjacency, reducedMotion, type GraphViewProps } from "./graph-view.ts";
 
 interface Events {
+  onFail: () => void;
   onNodeClick: (id: string) => void;
   onBackgroundClick: () => void;
 }
 
-const home = { yaw: 0, pitch: 0, zoom: 1, x: 0, y: 0, z: 0 };
+const home = { yaw: -0.2, pitch: 0.13, zoom: 1, x: 0, y: 0, z: 0 };
+
+const nearest = (from: number, to: number) =>
+  from + Math.atan2(Math.sin(to - from), Math.cos(to - from));
 
 export class GraphScene {
   private canvas = document.createElement("canvas");
@@ -31,33 +36,12 @@ export class GraphScene {
   private accent = "";
   private ink = "";
   private ground = "";
-  private sprites = new Map<string, HTMLCanvasElement>();
+  private cortex = new Cortex();
   private hubs: Star[] = [];
-  private sprite(tone: string) {
-    const cached = this.sprites.get(tone);
-
-    if (cached) return cached;
-    const tile = document.createElement("canvas");
-    tile.width = tile.height = 32;
-    const c = tile.getContext("2d");
-
-    if (!c) throw new Error("Cannot paint node");
-    c.scale(1 / 3, 1 / 3);
-    const gradient = c.createRadialGradient(33, 28, 1, 48, 48, 47);
-    gradient.addColorStop(0, this.ink);
-    gradient.addColorStop(0.46, tone);
-    gradient.addColorStop(1, this.ground);
-    c.fillStyle = gradient;
-    c.strokeStyle = tone;
-    c.lineWidth = 4;
-    c.beginPath();
-    c.arc(48, 48, 46, 0, Math.PI * 2);
-    c.fill();
-    c.stroke();
-    this.sprites.set(tone, tile);
-
-    return tile;
-  }
+  private moving = true;
+  private lastMove = -Infinity;
+  private settle?: number;
+  private names = new Map<string | null, string>();
   constructor(host: HTMLElement, events: Events) {
     const canvas = this.canvas;
     const ctx = canvas.getContext("2d");
@@ -69,13 +53,17 @@ export class GraphScene {
       "aria-label",
       "3D graph. Arrow keys rotate, plus and minus zoom, Home resets. Find a page with search.",
     );
+    host.before(this.cortex.canvas);
     host.append(canvas);
+    canvas.style.position = "relative";
     const { signal } = this.abort;
+    this.cortex.canvas.addEventListener("webglcontextlost", events.onFail, { signal });
     orbit(
       canvas,
       {
         rotate: (x, y) => {
           this.flight = undefined;
+          this.moving = true;
           this.pose.yaw += x;
           this.pose.pitch += y;
           this.invalidate();
@@ -103,12 +91,15 @@ export class GraphScene {
     this.observer.observe(canvas);
   }
   dispose() {
+    clearTimeout(this.settle);
     this.abort.abort();
     this.observer.disconnect();
     cancelAnimationFrame(this.frame);
+    this.cortex.dispose();
     this.canvas.remove();
   }
   resize(w: number, h: number) {
+    this.moving = true;
     this.width = w;
     this.height = h;
     const ratio = Math.min(devicePixelRatio, 2);
@@ -120,7 +111,6 @@ export class GraphScene {
     this.invalidate();
   }
   setPalette(palette: Map<string, string>, accent: string) {
-    this.sprites.clear();
     this.palette = palette;
     this.accent = accent;
     const style = getComputedStyle(this.canvas);
@@ -128,7 +118,12 @@ export class GraphScene {
     this.ground = style.getPropertyValue("--background").trim();
     this.invalidate();
   }
-  setGraph(nodes: GraphViewProps["nodes"], edges: GraphViewProps["edges"]) {
+  setGraph(
+    nodes: GraphViewProps["nodes"],
+    edges: GraphViewProps["edges"],
+    names: Map<string | null, string>,
+  ) {
+    this.names = names;
     this.byId = new Map(constellation(nodes).map((n) => [n.id, n]));
     this.links = [];
 
@@ -145,7 +140,13 @@ export class GraphScene {
   setVisible(ids: ReadonlySet<string>) {
     this.visible = ids;
     this.stars = [...this.byId.values()].filter((n) => ids.has(n.id));
-    this.hubs = this.stars.toSorted((a, b) => b.linkCount - a.linkCount).slice(0, 32);
+    this.hubs = [
+      ...new Map(
+        this.stars.toSorted((a, b) => a.linkCount - b.linkCount).map((n) => [n.collection, n]),
+      ).values(),
+    ];
+    this.cortex.paint(this.hubs, (n) => this.tone(n), this.ink, this.ground);
+    this.moving = true;
     this.invalidate();
   }
   setSelected(id?: string) {
@@ -161,23 +162,22 @@ export class GraphScene {
     const n = this.byId.get(id);
 
     if (!n) return;
-    let extent = 0;
 
-    for (const neighborId of this.neighbours.get(n.id) ?? []) {
-      const other = this.byId.get(neighborId);
-
-      if (other && this.visible.has(neighborId))
-        extent = Math.max(extent, Math.hypot(n.x - other.x, n.y - other.y, n.z - other.z));
-    }
-
-    const zoom = extent ? Math.max(0.7, Math.min(1.85, 1 / extent)) : 1.35;
-    this.move({ ...this.pose, x: n.x, y: n.y, z: n.z, zoom });
+    // Turn the chosen region towards the viewer along the shortest arc.
+    const yaw = nearest(this.pose.yaw, Math.atan2(-n.x, n.z));
+    const pitch = nearest(this.pose.pitch, Math.atan2(n.y, Math.hypot(n.x, n.z)));
+    this.move({ yaw, pitch, x: n.x, y: n.y, z: n.z, zoom: 1.55 });
   }
   fit() {
-    this.move(home);
+    this.move({
+      ...home,
+      yaw: nearest(this.pose.yaw, home.yaw),
+      pitch: nearest(this.pose.pitch, home.pitch),
+    });
   }
   zoomBy(f: number) {
     this.flight = undefined;
+    this.moving = true;
     this.pose.zoom = Math.max(0.45, Math.min(6, this.pose.zoom * f));
     this.invalidate();
   }
@@ -199,6 +199,7 @@ export class GraphScene {
     this.frame = 0;
 
     if (this.flight) {
+      this.moving = true;
       const { from, to, start } = this.flight;
       const t = reducedMotion() ? 1 : Math.max(0, Math.min(1, (now - start) / 650));
       const u = t * t * (3 - 2 * t);
@@ -212,7 +213,24 @@ export class GraphScene {
 
     const { width: w, height: h, ctx: c, pose: p } = this;
     c.clearRect(0, 0, w, h);
-    const scale = Math.min(w * 0.46, h * 0.41) * p.zoom;
+    const scale = Math.min(w * 0.42, h * 0.385) * p.zoom;
+
+    if (this.moving) {
+      const elapsed = now - this.lastMove;
+      this.lastMove = now;
+      const preview = elapsed > 24 && elapsed < 350;
+      clearTimeout(this.settle);
+      this.cortex.draw(p, w, h, scale, preview);
+
+      if (preview)
+        this.settle = window.setTimeout(() => {
+          this.lastMove = -Infinity;
+          this.moving = true;
+          this.invalidate();
+        }, 180);
+
+      this.moving = false;
+    }
 
     const cy = Math.cos(p.yaw),
       sy = Math.sin(p.yaw),
@@ -231,7 +249,10 @@ export class GraphScene {
       n.sy = h / 2 + (y * cp - d * sp) * scale * perspective;
       n.size = Math.max(
         2.4,
-        (3 + Math.sqrt(n.linkCount) * 2.3) * perspective * Math.sqrt(p.zoom) * Math.min(1, w / 480),
+        (2.3 + Math.sqrt(n.linkCount) * 1.65) *
+          perspective *
+          Math.sqrt(p.zoom) *
+          Math.min(1, w / 480),
       );
     }
 
@@ -239,18 +260,23 @@ export class GraphScene {
     const hover = this.mouse && pick(this.stars, this.mouse.x, this.mouse.y, 11);
     this.canvas.classList.toggle("clickable", !!hover);
     const active = hover?.id ?? this.selected;
+    this.cortex.canvas.style.opacity = active ? ".32" : "1";
     const near = active ? this.neighbours.get(active) : undefined;
 
     for (const [a, b] of this.links) {
       if (!this.visible.has(a.id) || !this.visible.has(b.id)) continue;
       const lit = active === a.id || active === b.id;
       const local = a.collection === b.collection;
-      c.globalAlpha = lit ? 0.87 : active ? 0.055 : local ? 0.37 : 0.14;
+      c.globalAlpha = lit ? 0.87 : active ? 0.055 : local ? 0.51 : 0.29;
       c.lineWidth = lit ? 1.65 : 1;
       c.strokeStyle = lit ? this.accent : local ? this.tone(a) : this.ink;
       c.beginPath();
       c.moveTo(a.sx, a.sy);
-      c.lineTo(b.sx, b.sy);
+
+      const dx = b.sx - a.sx,
+        dy = b.sy - a.sy;
+
+      c.quadraticCurveTo((a.sx + b.sx) / 2 + dy * 0.22, (a.sy + b.sy) / 2 - dx * 0.22, b.sx, b.sy);
       c.stroke();
     }
 
@@ -266,7 +292,19 @@ export class GraphScene {
             ? 0.23
             : Math.min(1, Math.max(0.4, 0.83 + n.depth * 0.42));
       const tone = this.tone(n);
-      c.drawImage(this.sprite(tone), x - r, y - r, 2 * r, 2 * r);
+      c.beginPath();
+      c.moveTo(x, y - r);
+      c.lineTo(x + r * 0.75, y);
+      c.lineTo(x, y + r);
+      c.lineTo(x - r * 0.75, y);
+      c.closePath();
+      c.fillStyle = n.linkCount > 4 ? tone : this.ground;
+      c.fill();
+      c.strokeStyle = tone;
+      c.lineWidth = 1.1;
+      c.stroke();
+      c.fillStyle = this.ink;
+      c.fillRect(x - 1, y - 1, 2, 2);
       c.lineWidth = 1;
 
       if (lit || n.linkCount >= 7) {
@@ -292,6 +330,7 @@ export class GraphScene {
       { x: w - 70, y: h - 165, width: 70, height: 165 },
     ];
 
+    if (!active && w < 560) return;
     const targets = active ? [this.byId.get(active)] : this.hubs;
 
     const seen = new Set<string | null>();
@@ -306,8 +345,8 @@ export class GraphScene {
       if (n.sx < 0 || n.sy < 0 || n.sx > w || n.sy > h) continue;
       const count = this.neighbours.get(n.id)?.size ?? 0;
       const suffix = active ? `  ·  ${count} ${count === 1 ? "link" : "links"}` : "";
-      let title = n.title;
-      const max = Math.min(w - 32, active ? 340 : 154);
+      let title = active ? n.title : (this.names.get(n.collection) ?? n.title);
+      const max = Math.min(w - 32, active ? 340 : Math.min(140, w * 0.17));
 
       while (title.length > 1 && c.measureText(title + suffix).width > max)
         title = title.slice(0, -2) + "…";
@@ -316,7 +355,17 @@ export class GraphScene {
         width = c.measureText(label).width + 16,
         height = 26;
 
-      const x = Math.max(6, Math.min(w - width - 6, n.sx - width / 2));
+      const left = n.sx < w / 2;
+
+      const x = active
+        ? Math.max(6, Math.min(w - width - 6, n.sx - width / 2))
+        : left
+          ? 12
+          : w - width - 12;
+
+      const anchor = left ? x + width : x;
+
+      if (!active && Math.abs(anchor - n.sx) < 12) continue;
 
       for (const y of [
         n.sy + n.size + 7,
@@ -348,17 +397,19 @@ export class GraphScene {
         )
           continue;
 
-        if (Math.abs(y + height / 2 - n.sy) > n.size + 25) {
+        if (!active || Math.abs(y + height / 2 - n.sy) > n.size + 25) {
           c.strokeStyle = this.tone(n);
           c.globalAlpha = 0.6;
           c.beginPath();
-          c.moveTo(n.sx, n.sy + Math.sign(y - n.sy) * (n.size + 2));
-          c.lineTo(n.sx, y + height / 2);
+          c.moveTo(n.sx, n.sy);
+
+          if (!active) c.lineTo(anchor + (left ? 16 : -16), y + height / 2);
+          c.lineTo(active ? n.sx : anchor, y + height / 2);
           c.stroke();
         }
 
         c.fillStyle = this.ground;
-        c.globalAlpha = active ? 0.98 : 0.78;
+        c.globalAlpha = active ? 0.98 : 0.6;
         c.beginPath();
         c.roundRect(x, y, width, height, 7);
         c.fill();

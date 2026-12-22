@@ -27,6 +27,7 @@ function readPalette(
 }
 
 export default function Graph3D({
+  groups,
   nodes,
   edges,
   visible,
@@ -38,7 +39,11 @@ export default function Graph3D({
   onOpen,
   onFail,
   ref,
-}: GraphViewProps & { onFail: () => void; ref?: Ref<GraphViewHandle> }) {
+}: GraphViewProps & {
+  groups: { name: string | null; label: string; count: number }[];
+  onFail: () => void;
+  ref?: Ref<GraphViewHandle>;
+}) {
   const host = useRef<HTMLDivElement>(null);
   const scene = useRef<GraphScene | null>(null);
   const latest = useRef({ selected, onSelect, onOpen, onFail });
@@ -65,6 +70,7 @@ export default function Graph3D({
           }
         },
         onBackgroundClick: () => latest.current.onSelect(undefined),
+        onFail: () => latest.current.onFail(),
       });
     } catch {
       latest.current.onFail();
@@ -93,8 +99,12 @@ export default function Graph3D({
     if (!instance || !host.current) return;
     const { palette, accent } = readPalette(host.current, nodes, colourOf);
     instance.setPalette(palette, accent);
-    instance.setGraph(nodes, edges);
-  }, [nodes, edges, colourOf]);
+    instance.setGraph(
+      nodes,
+      edges,
+      new Map(groups.map((g) => [g.name, g.label + "  ·  " + g.count])),
+    );
+  }, [nodes, edges, colourOf, groups]);
 
   useEffect(() => {
     scene.current?.setVisible(visible);

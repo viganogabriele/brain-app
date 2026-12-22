@@ -383,7 +383,7 @@ export function GraphPage({ focus }: { focus?: string }) {
               {mode === "3d" ? (
                 <RendererBoundary onFail={fallBack}>
                   <Suspense fallback={<p data-graph-loading>Waking the graph…</p>}>
-                    <Graph3D {...view} ref={renderer} onFail={fallBack} />
+                    <Graph3D groups={groups} {...view} ref={renderer} onFail={fallBack} />
                   </Suspense>
                 </RendererBoundary>
               ) : (
