@@ -1,4 +1,11 @@
-import { arc, constellation, pick, project } from "../../src/components/graph/constellation.ts";
+import {
+  arc,
+  constellation,
+  pick,
+  project,
+  shifted,
+  turned,
+} from "../../src/components/graph/constellation.ts";
 import { cortexMesh, stride } from "../../src/components/graph/cortex.ts";
 import { GraphSchema } from "@brain/shared";
 import { describe, expect, it } from "vite-plus/test";
@@ -164,4 +171,43 @@ it("builds a finite cortex mesh with unit normals whose indices fit in 16 bits",
     // The poles collapse to a point and have no direction of their own.
     expect(length < 1e-6 || Math.abs(length - 1) < 1e-4).toBe(true);
   }
+});
+
+it("turns what faces the viewer the same way the pointer moves", () => {
+  const [page] = constellation(layoutGraph(graph, "3d").nodes);
+
+  if (!page) throw new Error("No stars");
+  const home = { yaw: 0, pitch: 0, zoom: 1, x: 0, y: 0, z: 0 };
+
+  const drag = (x: number, y: number) => {
+    const star = { ...page, x: 0, y: 0, z: 1 };
+    project([star], {
+      pose: { ...home, ...turned(home, x, y) },
+      width: 800,
+      height: 600,
+      scale: 100,
+    });
+
+    return star;
+  };
+
+  expect(drag(0.2, 0).sx).toBeGreaterThan(400);
+  expect(drag(0, 0.2).sy).toBeGreaterThan(300);
+});
+
+it("moves the camera across the screen, so what was under the pointer can be kept there", () => {
+  const [page] = constellation(layoutGraph(graph, "3d").nodes);
+
+  if (!page) throw new Error("No stars");
+  const pose = { yaw: 0.7, pitch: -0.4, zoom: 1, x: 0, y: 0, z: 0 };
+  const star = { ...page, x: 0, y: 0, z: 0 };
+  project([star], {
+    pose: { ...pose, ...shifted(pose, 0.2, -0.1) },
+    width: 800,
+    height: 600,
+    scale: 100,
+  });
+  // A camera moved right and up sees the target's old place left and below the middle.
+  expect(star.sx).toBeCloseTo(400 - 20);
+  expect(star.sy).toBeCloseTo(300 + 10);
 });

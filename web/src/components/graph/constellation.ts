@@ -87,6 +87,34 @@ export function arc(a: Point, b: Point) {
   };
 }
 
+/**
+ * The angles after a drag of `x`, `y` radians in screen directions: what faces the viewer follows the
+ * pointer. Positive pitch lifts the front, so it runs against the screen's downward `y`.
+ */
+export function turned(pose: Pose, x: number, y: number) {
+  return { yaw: pose.yaw + x, pitch: pose.pitch - y };
+}
+
+/** How far the view may be moved from the centre of the cortex, so the graph cannot get lost. */
+const roam = 1.2;
+
+const keep = (value: number) => Math.min(roam, Math.max(-roam, value));
+
+/**
+ * The camera's target after moving it `x`, `y` across the screen, in graph units at the target's
+ * depth: the inverse of the rotation in `project`.
+ */
+export function shifted(pose: Pose, x: number, y: number) {
+  const [cy, sy] = [Math.cos(pose.yaw), Math.sin(pose.yaw)];
+  const [cp, sp] = [Math.cos(pose.pitch), Math.sin(pose.pitch)];
+
+  return {
+    x: keep(pose.x + x * cy + y * sp * sy),
+    y: keep(pose.y + y * cp),
+    z: keep(pose.z + x * sy - y * sp * cy),
+  };
+}
+
 /** Screen position, size and orientation of every star for one camera, back to front. */
 export function project(
   stars: Star[],
