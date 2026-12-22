@@ -1,6 +1,6 @@
 import type { Collection, GraphNode, ItemSummary } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
-import { ArrowUpRight, Network } from "lucide-react";
+import { Network } from "lucide-react";
 import type { ReactNode } from "react";
 import { Avatar } from "../ui/avatar.tsx";
 import { EditItemDialog } from "../edit/edit-item-dialog.tsx";
@@ -8,7 +8,7 @@ import { FieldValueView, fieldText, readableText } from "../fields/field-value-v
 import { relativeAge } from "../../lib/format.ts";
 import { Badge } from "../ui/badge.tsx";
 import { TaskCheckbox } from "../edit/task-checkbox.tsx";
-import { fieldLabel, isPlaceholder, overviewFields } from "./presentation.ts";
+import { fieldLabel, goesByName, isPlaceholder, overviewFields } from "./presentation.ts";
 
 export function ItemTitle({ item }: { item: ItemSummary }) {
   return (
@@ -58,11 +58,13 @@ export function ItemRow({
           label={`Done: ${item.title}`}
         />
       ) : (
-        <Avatar
-          name={item.title}
-          tone={collection.color === "white" ? "neutral" : collection.color}
-          aria-hidden="true"
-        />
+        goesByName(collection) && (
+          <Avatar
+            name={item.title}
+            tone={collection.color === "white" ? "neutral" : collection.color}
+            aria-hidden="true"
+          />
+        )
       )}
       <Link data-item-row-link to="/items/$" params={{ _splat: item.path }}>
         <span data-item-row-title>{item.title}</span>
@@ -115,7 +117,7 @@ export function ItemCard({
             label={`Done: ${item.title}`}
           />
         )}
-        {!collection.doneField && (
+        {goesByName(collection) && !collection.doneField && (
           <Avatar
             name={item.title}
             tone={collection.color === "white" ? "neutral" : collection.color}
@@ -125,35 +127,20 @@ export function ItemCard({
         <div className="min-w-0 flex-1">
           <ItemTitle item={item} />
         </div>
-        {/* The title is the link for keyboards and screen readers; this is a larger pointer target. */}
-        <Link
-          to="/items/$"
-          params={{ _splat: item.path }}
-          tabIndex={-1}
-          aria-hidden="true"
-          data-collection-card-arrow
-        >
-          <ArrowUpRight className="size-4" />
-        </Link>
       </div>
       <dl className="mt-4 space-y-3 text-sm text-subtle-foreground">
-        {fields.map((field) => (
-          <div className="min-w-0" key={field.name}>
-            <dt className="text-xs text-muted-foreground">{fieldLabel(field.name)}</dt>
-            <dd className="min-w-0 break-words">
-              {item.fields[field.name] == null || item.fields[field.name] === "" ? (
-                <span className="text-muted-foreground">—</span>
-              ) : (
-                <FieldValueView
-                  field={field}
-                  value={item.fields[field.name]}
-                  today={today}
-                  targets={targets}
-                />
-              )}
-            </dd>
-          </div>
-        ))}
+        {fields.map((field) => {
+          const value = item.fields[field.name];
+
+          return value == null || value === "" ? null : (
+            <div className="min-w-0" key={field.name}>
+              <dt className="text-xs text-muted-foreground">{fieldLabel(field.name)}</dt>
+              <dd className="min-w-0 break-words">
+                <FieldValueView field={field} value={value} today={today} targets={targets} />
+              </dd>
+            </div>
+          );
+        })}
       </dl>
       <footer data-item-card-footer>
         <span

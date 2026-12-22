@@ -13,10 +13,16 @@
     0 0 0 1px color-mix(in oklab, var(--accent-color) 60%, white 10%) inset,
     0 8px 28px -10px var(--accent-color);
 }
-[data-slot="button"][data-variant="default"]:hover {
-  box-shadow:
-    0 0 0 1px color-mix(in oklab, var(--accent-color) 60%, white 25%) inset,
-    0 10px 36px -8px var(--accent-color);
+@media (hover: hover) {
+  [data-slot="button"][data-variant="default"]:hover {
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--accent-color) 60%, white 25%) inset,
+      0 10px 36px -8px var(--accent-color);
+  }
+}
+/* A dialog scrolls, so it would cut the glow of a button at its edge. */
+[data-slot="dialog-content"] [data-slot="button"][data-variant="default"] {
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--accent-color) 60%, white 10%) inset;
 }
 
 /* ---- Ambient ------------------------------------------------------------------------------------ */
@@ -237,9 +243,11 @@
   -webkit-mask-composite: xor;
   mask-composite: exclude;
 }
-:root[data-spotlight="true"] [data-spotlight]:hover::before,
-:root[data-spotlight="true"] [data-spotlight]:hover::after {
-  opacity: 1;
+@media (hover: hover) {
+  :root[data-spotlight="true"] [data-spotlight]:hover::before,
+  :root[data-spotlight="true"] [data-spotlight]:hover::after {
+    opacity: 1;
+  }
 }
 
 /* ---- Type --------------------------------------------------------------------------------------- */
@@ -341,8 +349,10 @@
     outline: 2px solid var(--ring);
     outline-offset: -2px;
   }
-  &:hover:not([aria-current="page"]) {
-    background: var(--raised);
+  @media (hover: hover) {
+    &:hover:not([aria-current="page"]) {
+      background: var(--raised);
+    }
   }
 
   &[aria-current="page"] > svg:first-of-type {
@@ -363,8 +373,10 @@
   background: var(--raised);
   border: 1px solid var(--border);
 
-  &:hover {
-    background: var(--raised-strong);
+  @media (hover: hover) {
+    &:hover {
+      background: var(--raised-strong);
+    }
   }
 }
 

@@ -28,7 +28,7 @@ function ListForm({ list, onSaved }: { list?: TaskList; onSaved: (id: string) =>
   return (
     <form onSubmit={submit} className="space-y-5">
       <div className="space-y-2">
-        <label htmlFor="task-list-name" className="text-xs font-medium text-muted-foreground">
+        <label htmlFor="task-list-name" className="block text-xs font-medium text-muted-foreground">
           List name
         </label>
         <Input

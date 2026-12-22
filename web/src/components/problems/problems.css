@@ -26,10 +26,12 @@
   font-size: 13px;
   font-weight: 400;
 }
-a[data-problem-file-link]:hover {
-  color: var(--foreground);
-  text-decoration: underline;
-  text-underline-offset: 4px;
+@media (hover: hover) {
+  a[data-problem-file-link]:hover {
+    color: var(--foreground);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
 }
 a[data-problem-file-link]:focus-visible {
   border-radius: 6px;
@@ -46,8 +48,10 @@ a[data-problem-file-link]:focus-visible {
   font-size: 14px;
   transition: background-color 180ms ease-out;
 }
-[data-problem-row]:hover {
-  background: var(--raised);
+@media (hover: hover) {
+  [data-problem-row]:hover {
+    background: var(--raised);
+  }
 }
 [data-problem-kind] {
   display: inline-flex;

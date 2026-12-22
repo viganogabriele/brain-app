@@ -41,7 +41,7 @@ function UndoCommit({ commit }: { commit: Commit }) {
     <button
       type="button"
       aria-label={`Undo ${commit.subject}`}
-      title="Undo this change (a new commit reverts it)"
+      data-tip="Undo this change (a new commit reverts it)"
       aria-busy={undo.isPending}
       disabled={undo.isPending}
       onClick={() => undo.mutate({ commit: commit.hash })}
@@ -104,12 +104,12 @@ export function ChangesWidget({ options }: WidgetProps) {
               <OriginBadge origin={commit.origin} />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm" title={commit.subject}>
+              <p className="truncate text-sm" data-tip={commit.subject}>
                 {/* The badge already says where it came from. */}
                 {commit.subject.replace(/^(app|agent|sync|external):\s*/, "")}
               </p>
               <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                <time dateTime={commit.date} title={absolute.format(Date.parse(commit.date))}>
+                <time dateTime={commit.date} data-tip={absolute.format(Date.parse(commit.date))}>
                   {sinceText(commit.date, now)}
                 </time>
                 {first && (

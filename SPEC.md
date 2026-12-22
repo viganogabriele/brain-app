@@ -52,7 +52,8 @@ git repository already works; the optional parts make it better.
   `.brain/schema.json` can add ignore globs.
 - **Slug** = filename without `.md`. Slugs must be unique across the vault; a duplicate is a problem
   (§5.7), not a crash.
-- **Title** = frontmatter `title`, else `name`, else the first `# ` heading, else the slug. A collection can
+- **Title** = frontmatter `title`, else `name`, else the first `# ` heading, else the slug in plain words
+  (`spring-meetup-2026` reads "Spring meetup 2026"). A collection can
   name a different title field (§2.3).
 - **Frontmatter**: optional YAML block at the top. The app reads flat keys only: strings, numbers,
   booleans, dates and lists of scalars. Nested objects are shown as raw text and never edited.
@@ -277,10 +278,11 @@ retain their visibility filtering (§5.1); chat endpoints and chat events are ex
   attached.
 - **Navigation** is built from the index: Home · Tasks · Graph · the dashboards · one entry per collection
   (schema `order`, with counts) · Notes · Settings. Pages that belong together are tabs of one entry: Tasks
-  holds Today, Issues and, when the vault keeps a register, Incarichi; Notes holds Documents; Settings holds
+  holds Today, Issues and, when the vault keeps a register, Delegations; Notes holds Documents; Settings holds
   Appearance, AI agents and Problems (badge with the count). "Show private" is off on every page load.
 - **Private filtering happens on the server**: with the toggle off, private items, files and lines are not
-  sent to the client at all.
+  sent to the client at all. Links to them read "…"; an edit that still holds one puts the hidden link back
+  where it was, or is refused with a request to turn on Show private when its place is no longer certain.
 - Dark theme only in v1; colours are CSS variables so a light theme can be added later.
 
 ### 5.2 Today
@@ -326,8 +328,10 @@ chips per collection and per tag; search flies to a node. Click: highlight neigh
 Works with touch on the phone.
 
 ### 5.6 Search
-`⌘K` palette over titles, slugs, frontmatter values and full text. Actions: "New <collection>" for each
-collection, "Go to <collection>", and as the last entry "Ask: <query>", which sends the query to the chat.
+`⌘K` palette over titles, slugs, frontmatter values and full text. Before anything is typed it lists the
+places to go: the app's pages, the spaces and the collections. A query keeps the matching places on top,
+then the items found, then "Add task: <query>". Enter opens the highlighted row, which is the top one until
+the reader moves; "Add task" is offered only once the search has answered.
 
 ### 5.7 Problems
 Generic checks, recomputed on every index change: unresolved links, duplicate slugs, frontmatter that does
@@ -399,7 +403,7 @@ Writer rules:
 | `VAULT_PATH` | required | the vault clone |
 | `DATA_PATH` | `./data` | app.db and worktrees |
 | `GIT_REMOTE` | none | remote to sync with; none = local-only |
-| `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL` | git config | identity of every commit |
+| `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL` | git config | identity of every commit; the first name is the app's name until `.brain/theme.md` sets one |
 | `ALLOWED_USER` | none | required Tailscale login |
 | `AGENT_PROVIDERS` | `claude,codex` | providers in fallback order; empty disables the chat |
 | `CLAUDE_MODEL`, `CLAUDE_DEEP_MODEL` | `sonnet`, `opus` | the default and deep composer choices; the newest model of every other family the CLIs report is listed too |

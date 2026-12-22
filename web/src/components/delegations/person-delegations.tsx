@@ -54,7 +54,7 @@ export function PersonDelegations({ item, today }: { item: ItemDetail; today: st
     const openList = [...openById.values()];
 
     const teams = [...new Set(openList.map((entry) => entry.team))].toSorted((left, right) =>
-      formatTeamLabel(left).localeCompare(formatTeamLabel(right), "it"),
+      formatTeamLabel(left).localeCompare(formatTeamLabel(right)),
     );
 
     return {
@@ -87,30 +87,29 @@ export function PersonDelegations({ item, today }: { item: ItemDetail; today: st
     <section
       data-delegations-section
       className="surface-panel space-y-5 p-6"
-      aria-label="Incarichi"
+      aria-label="Delegations"
     >
       <div data-delegations-section-header>
         <div data-delegations-section-title>
           <IconBadge icon={ClipboardList} tone="muted" size="sm" />
           <div className="min-w-0">
-            <h2 className="text-base font-medium">Incarichi</h2>
+            <h2 className="text-base font-medium">Delegations</h2>
             <p className="text-xs text-muted-foreground">
-              {total} {total === 1 ? "incarico collegato" : "incarichi collegati"} dal registro del
-              vault
+              {total} {total === 1 ? "delegation" : "delegations"} in the register
             </p>
           </div>
         </div>
 
         <Button asChild variant="ghost" size="sm">
           <Link to="/delegations" search={{ person: `path:${item.path}` }}>
-            Apri in Incarichi
+            See in Delegations
             <ArrowUpRight aria-hidden="true" />
           </Link>
         </Button>
       </div>
 
       {openWorkload.total === 0 ? (
-        <p data-workload-empty>Nessun incarico aperto registrato</p>
+        <p data-workload-empty>No open delegations recorded</p>
       ) : (
         <div data-workload-status-summary>
           {openWorkload.teams.map((team) => (
@@ -120,28 +119,28 @@ export function PersonDelegations({ item, today }: { item: ItemDetail; today: st
           ))}
           {openWorkload.inProgress > 0 && (
             <span data-delegation-pill data-status="in_progress">
-              {openWorkload.inProgress} in corso
+              {openWorkload.inProgress} in progress
             </span>
           )}
           {openWorkload.waiting > 0 && (
             <span data-delegation-pill data-status="waiting">
-              {openWorkload.waiting} in attesa
+              {openWorkload.waiting} waiting
             </span>
           )}
           {openWorkload.planned > 0 && (
             <span data-delegation-pill data-status="planned">
-              {openWorkload.planned} {openWorkload.planned === 1 ? "pianificato" : "pianificati"}
+              {openWorkload.planned} planned
             </span>
           )}
         </div>
       )}
 
       <div data-delegation-groups>
-        <div data-person-delegation-group aria-label="Guida">
+        <div data-person-delegation-group aria-label="Leads">
           <div data-delegation-group-header>
             <span data-delegation-group-dot data-tone="open" aria-hidden="true" />
             <h3 className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-              Guida
+              Leads
             </h3>
             <span className="text-xs tabular-nums text-muted-foreground">{leading.length}</span>
           </div>
@@ -158,15 +157,15 @@ export function PersonDelegations({ item, today }: { item: ItemDetail; today: st
               ))}
             </ul>
           ) : (
-            <p className="px-1 text-xs text-muted-foreground">Nessun incarico come referente.</p>
+            <p className="px-1 text-xs text-muted-foreground">Not leading anything.</p>
           )}
         </div>
 
-        <div data-person-delegation-group aria-label="Contribuisce">
+        <div data-person-delegation-group aria-label="Contributes">
           <div data-delegation-group-header>
             <span data-delegation-group-dot data-tone="history" aria-hidden="true" />
             <h3 className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-              Contribuisce
+              Contributes
             </h3>
             <span className="text-xs tabular-nums text-muted-foreground">
               {contributing.length}
@@ -185,18 +184,16 @@ export function PersonDelegations({ item, today }: { item: ItemDetail; today: st
               ))}
             </ul>
           ) : (
-            <p className="px-1 text-xs text-muted-foreground">
-              Nessun incarico come collaboratore.
-            </p>
+            <p className="px-1 text-xs text-muted-foreground">Not contributing to anything.</p>
           )}
         </div>
 
         {assigned.length > 0 && (
-          <div data-person-delegation-group aria-label="Assegnati ad altri">
+          <div data-person-delegation-group aria-label="Assigned to others">
             <div data-delegation-group-header>
               <span data-delegation-group-dot aria-hidden="true" />
               <h3 className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-                Assegnati ad altri
+                Assigned to others
               </h3>
               <span className="text-xs tabular-nums text-muted-foreground">{assigned.length}</span>
             </div>

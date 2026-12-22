@@ -1,6 +1,7 @@
 import type { Collection, FieldDef, FieldValue, WritableValue } from "@brain/shared";
 import "./edit.css";
 import { Plus } from "lucide-react";
+import { fieldLabel } from "../collection/presentation.ts";
 import { IconBadge } from "../ui/icon-badge.tsx";
 import { useState, type FormEvent } from "react";
 
@@ -110,7 +111,7 @@ function NewItemForm({
         return (
           <div key={def.name} className="space-y-2">
             <p className="text-xs font-medium text-subtle-foreground" aria-hidden="true">
-              {def.name}{" "}
+              {fieldLabel(def.name)}{" "}
               {(def.required || def.name === titleField) && (
                 <span className="text-destructive">*</span>
               )}
@@ -128,7 +129,7 @@ function NewItemForm({
       })}
       {missing.length > 0 && (
         <p role="alert" className="text-sm text-destructive">
-          Required: {missing.join(", ")}
+          Required: {missing.map(fieldLabel).join(", ")}
         </p>
       )}
       <div data-edit-dialog-actions>
@@ -162,7 +163,7 @@ export function NewItemFormDialog({
         <DialogHeader>
           <div className="flex items-center gap-3">
             <IconBadge icon={Plus} tone="muted" />
-            <DialogTitle>New {collection.label}</DialogTitle>
+            <DialogTitle>Add to {collection.label}</DialogTitle>
           </div>
           <DialogDescription>Fill in the required fields to create the item.</DialogDescription>
         </DialogHeader>
@@ -200,7 +201,7 @@ export function NewItemDialog({
         <DialogHeader>
           <div className="flex items-center gap-3">
             <IconBadge icon={Plus} tone="muted" />
-            <DialogTitle>New {collection.label}</DialogTitle>
+            <DialogTitle>Add to {collection.label}</DialogTitle>
           </div>
           <DialogDescription>Fill in the required fields to create the item.</DialogDescription>
         </DialogHeader>

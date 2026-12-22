@@ -12,6 +12,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { McpAccessPage } from "../src/components/mcp/mcp-access-page.tsx";
 import { PrivateModeProvider } from "../src/lib/private-mode.tsx";
 import { ApiProvider } from "../src/lib/queries.ts";
+import { chooseOption } from "./choose-option.ts";
 
 afterEach(cleanup);
 
@@ -84,22 +85,22 @@ describe("MCP access page", () => {
 
     renderPage(fetcher);
 
-    expect(await screen.findByText("No MCP tokens yet")).toBeTruthy();
+    expect(await screen.findByText("No access keys yet")).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText("Client name"), {
+    fireEvent.change(screen.getByLabelText("Name"), {
       target: { value: "Claude Code laptop" },
     });
-    fireEvent.change(screen.getByLabelText("Expiration"), { target: { value: "90" } });
+    await chooseOption("Expires", "In 90 days");
     fireEvent.click(screen.getByRole("switch", { name: "Allow private items" }));
-    fireEvent.click(screen.getByRole("button", { name: "Create token" }));
+    fireEvent.click(screen.getByRole("button", { name: "Create key" }));
 
-    expect(await screen.findByText("Copy your new token now")).toBeTruthy();
+    expect(await screen.findByText("Copy your new key now")).toBeTruthy();
     expect(screen.getByText(secret)).toBeTruthy();
     expect(screen.getByText(/\$\{BRAIN_MCP_TOKEN\}/)).toBeTruthy();
-    expect(await screen.findByText("Private allowed")).toBeTruthy();
+    expect(await screen.findByText("Private items")).toBeTruthy();
 
     // Dismissing removes the one-time secret banner.
-    fireEvent.click(screen.getByRole("button", { name: "Dismiss token" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hide the key" }));
     await waitFor(() => expect(screen.queryByText(secret)).toBeNull());
 
     // Revoke token via confirmation dialog.
@@ -116,6 +117,6 @@ describe("MCP access page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Delete Claude Code laptop" }));
     fireEvent.click(await screen.findByRole("button", { name: "Delete" }));
 
-    expect(await screen.findByText("No MCP tokens yet")).toBeTruthy();
+    expect(await screen.findByText("No access keys yet")).toBeTruthy();
   });
 });

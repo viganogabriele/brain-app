@@ -149,7 +149,7 @@ export function DocumentRow({
     >
       <button
         type="button"
-        title={path}
+        data-tip={path}
         className="flex min-w-0 flex-1 items-center gap-2 py-2 text-left text-primary hover:underline"
         onClick={() => setOpen(true)}
       >

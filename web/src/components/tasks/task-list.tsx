@@ -147,7 +147,7 @@ function ShareChip({ task, onOpen }: { task: AppTask; onOpen: () => void }) {
       type="button"
       data-task-share-chip
       data-tone={state.tone}
-      title={state.label}
+      data-tip={state.label}
       aria-label={`Shared. ${state.label}: ${task.title}`}
       onClick={onOpen}
     >
@@ -247,7 +247,7 @@ function TaskRow({ task, context }: { task: AppTask; context: RowContext }) {
           <button
             type="button"
             data-task-row-title
-            title={task.title}
+            data-tip={task.title}
             disabled={pending}
             onClick={edit}
           >
@@ -258,7 +258,7 @@ function TaskRow({ task, context }: { task: AppTask; context: RowContext }) {
               <span
                 data-task-date-chip
                 data-state={task.done ? "done" : bucket}
-                title={new Intl.DateTimeFormat("en-GB", {
+                data-tip={new Intl.DateTimeFormat("en-GB", {
                   dateStyle: "full",
                   timeZone: "UTC",
                 }).format(new Date(`${task.due}T12:00:00Z`))}
@@ -300,7 +300,7 @@ function TaskRow({ task, context }: { task: AppTask; context: RowContext }) {
                     data-task-action
                     data-wide-only
                     aria-label={`Reschedule: ${task.title}`}
-                    title="Reschedule"
+                    data-tip="Reschedule"
                   >
                     <CalendarClock aria-hidden="true" />
                   </button>
@@ -316,7 +316,7 @@ function TaskRow({ task, context }: { task: AppTask; context: RowContext }) {
               data-task-action
               data-wide-only
               aria-label={`Share: ${task.title}`}
-              title="Share with a friend"
+              data-tip="Share with a friend"
               onClick={share}
             >
               <Share2 aria-hidden="true" />
@@ -327,7 +327,7 @@ function TaskRow({ task, context }: { task: AppTask; context: RowContext }) {
                   type="button"
                   data-task-action
                   aria-label={`Task actions: ${task.title}`}
-                  title="More"
+                  data-tip="More"
                 >
                   <MoreHorizontal aria-hidden="true" />
                 </button>

@@ -108,6 +108,7 @@ export function registerAppRoutes(routes: Hono, services: AppServices): void {
       root: config.vaultPath,
       index,
       queue,
+      author: config.gitAuthor?.name ?? null,
       timezone: config.timezone,
       changed: () => hub.publish({ type: "cockpit" }),
     }),

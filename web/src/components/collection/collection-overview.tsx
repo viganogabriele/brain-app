@@ -6,6 +6,11 @@ import { Button } from "../ui/button.tsx";
 import { ItemCard } from "./item-card.tsx";
 import { agendaField, isEventCollection } from "./presentation.ts";
 
+const month = (number: number) =>
+  new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" }).format(
+    new Date(Date.UTC(2000, number - 1, 1)),
+  );
+
 export function CollectionOverview({
   collection,
   items,
@@ -28,10 +33,6 @@ export function CollectionOverview({
           const date = dateField ? fieldText(item.fields[dateField]) : "";
           const parsed = parseVaultDate(date);
 
-          const validDate = parsed
-            ? new Date(Date.UTC(parsed.year, (parsed.month ?? 1) - 1, parsed.day ?? 1))
-            : null;
-
           return (
             <div
               key={item.path}
@@ -40,16 +41,11 @@ export function CollectionOverview({
             >
               {events && (
                 <div className="event-date" aria-label={date || "No date"}>
-                  <span>
-                    {validDate
-                      ? new Intl.DateTimeFormat("en-GB", {
-                          month: "short",
-                          timeZone: "UTC",
-                        }).format(validDate)
-                      : ""}
-                  </span>
-                  <strong>{parsed?.day ?? "—"}</strong>
-                  <span>{validDate ? validDate.getUTCFullYear() : date}</span>
+                  {parsed && <span>{parsed.month && parsed.day ? month(parsed.month) : ""}</span>}
+                  <strong>
+                    {parsed?.month ? (parsed.day ?? month(parsed.month)) : (parsed?.year ?? "—")}
+                  </strong>
+                  <span>{parsed?.month ? parsed.year : parsed ? "" : date}</span>
                 </div>
               )}
               <div className="flex min-w-0 flex-1">

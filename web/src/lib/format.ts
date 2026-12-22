@@ -10,8 +10,17 @@ export function relativeAge(value: string, today: string): string {
 
   const days = daysBetween(lastDay(date), lastDay(reference));
 
+  // A value that names only a month or a year is that period, not its last day.
+  if (days < 0 && date.year === reference.year) {
+    if (date.month === null) return "This year";
+
+    if (date.day === null && date.month === reference.month) return "This month";
+  }
+
   if (days <= 0) {
-    return days === 0 ? "Today" : "In the future";
+    if (days === 0) return "Today";
+
+    return days === -1 ? "Tomorrow" : `In ${formatCount(-days)} days`;
   }
 
   const months = (reference.year - date.year) * 12 + (reference.month ?? 12) - (date.month ?? 12);

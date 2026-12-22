@@ -165,7 +165,7 @@ export function CollectionView({
               </Button>
             ))}
           </div>
-          <div className="collection-query" data-collection-search>
+          <div data-collection-search>
             <Search aria-hidden="true" className="size-4 text-muted-foreground" />
             <Input
               type="search"
@@ -214,7 +214,7 @@ export function CollectionView({
           <div
             id="collection-filters"
             data-ui="collection-secondary-controls"
-            className="filter-grid"
+            className="flex flex-col gap-4 rounded-(--radius) border bg-card p-5 *:max-w-xl"
           >
             {(followUp || summaries.length > 0) && (
               <div className="space-y-2">

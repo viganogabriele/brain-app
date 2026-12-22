@@ -125,7 +125,7 @@ function Direction({ entry }: { entry: LinkedItem }) {
   const Icon = both ? ArrowLeftRight : entry.outgoing ? ArrowRight : ArrowLeft;
 
   return (
-    <span data-link-direction title={label}>
+    <span data-link-direction data-tip={label}>
       <Icon aria-hidden="true" className="size-3.5" />
       <span className="sr-only">{label}</span>
     </span>
@@ -485,7 +485,7 @@ export function ItemPage({ path }: { path: string }) {
               ) : (
                 <p className="px-1 py-2 text-sm text-muted-foreground">No properties</p>
               )}
-              <p data-item-path title={item.path}>
+              <p data-item-path data-tip={item.path}>
                 {item.path}
               </p>
             </Disclosure>

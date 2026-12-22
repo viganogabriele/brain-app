@@ -10,6 +10,10 @@ describe("date and count formatting", () => {
     expect(relativeAge("2026-09-25", "2026-10-24")).toBe("29 days ago");
     expect(relativeAge("2026-09-24", "2026-10-24")).toBe("1 month ago");
     expect(relativeAge("2026-10-24", "2026-10-24")).toBe("Today");
+    expect(relativeAge("2026-10", "2026-10-24")).toBe("This month");
+    expect(relativeAge("2026", "2026-10-24")).toBe("This year");
+    expect(relativeAge("2026-10-25", "2026-10-24")).toBe("Tomorrow");
+    expect(relativeAge("2026-11-03", "2026-10-24")).toBe("In 10 days");
     expect(relativeAge("invalid", "2026-10-24")).toBe("invalid");
     expect(relativeAge("2026-02-30", "2026-10-24")).toBe("2026-02-30");
   });

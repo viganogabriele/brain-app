@@ -28,14 +28,20 @@ function Links({ paths }: { paths: string[] }) {
             type="button"
             key={path}
             data-task-link-chip
-            title={path}
+            data-tip={path}
             onClick={() => setReading(path)}
           >
             <FileText aria-hidden="true" />
             <span>{title}</span>
           </button>
         ) : (
-          <Link key={path} to="/items/$" params={{ _splat: path }} data-task-link-chip title={path}>
+          <Link
+            key={path}
+            to="/items/$"
+            params={{ _splat: path }}
+            data-task-link-chip
+            data-tip={path}
+          >
             <Link2 aria-hidden="true" />
             <span>{title}</span>
           </Link>

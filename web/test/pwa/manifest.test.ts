@@ -6,7 +6,7 @@ import { z } from "zod";
 const PUBLIC = join(import.meta.dirname, "..", "..", "public");
 
 const ManifestSchema = z.object({
-  name: z.literal("brain"),
+  name: z.literal("Brain"),
   start_url: z.literal("/"),
   display: z.literal("standalone"),
   theme_color: z.literal("#05060a"),

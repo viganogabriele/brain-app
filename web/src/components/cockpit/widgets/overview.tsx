@@ -9,7 +9,7 @@ import { useTasks } from "../../../lib/tasks.ts";
 import { collectionDotClass } from "../../../lib/collections.ts";
 import { cn } from "../../../lib/utils.ts";
 import {
-  CountUp,
+  BigNumber,
   Ring,
   Spark,
   WidgetEmpty,
@@ -333,7 +333,7 @@ export function StatWidget({ options, meta }: WidgetProps) {
       className="group flex h-full flex-col justify-between gap-4"
     >
       <div className="flex items-end justify-between gap-3">
-        <CountUp
+        <BigNumber
           value={filtered.length}
           className="font-display text-5xl font-light tracking-tight"
         />
@@ -400,7 +400,7 @@ export function BreakdownWidget({ options, meta }: WidgetProps) {
   return (
     <div className="flex h-full flex-col justify-between gap-5">
       <div className="flex items-baseline gap-3">
-        <CountUp
+        <BigNumber
           value={groups.reduce((sum, group) => sum + group.count, 0)}
           className="font-display text-4xl font-light tracking-tight"
         />
@@ -412,7 +412,7 @@ export function BreakdownWidget({ options, meta }: WidgetProps) {
           .map((group, index) => (
             <motion.span
               key={group.value}
-              title={`${group.value}: ${group.count}`}
+              data-tip={`${group.value}: ${group.count}`}
               className="segment h-full rounded-full"
               data-tone={groups.indexOf(group) % 8}
               initial={{ flexGrow: 0.001 }}
@@ -469,7 +469,7 @@ export function ProblemsWidget() {
       </Ring>
       <div className="min-w-0">
         <p className="font-display text-3xl font-light">
-          {list.length === 0 ? "All clear" : <CountUp value={list.length} />}
+          {list.length === 0 ? "All clear" : <BigNumber value={list.length} />}
         </p>
         <p className="text-sm text-muted-foreground">
           {list.length === 0

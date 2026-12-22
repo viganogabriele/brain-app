@@ -28,7 +28,7 @@ export function sinceLabel(iso: string | null, now: number): string {
 
   if (minutes < 24 * 60) return `${Math.round(minutes / 60)} h ago`;
 
-  return new Date(iso).toLocaleDateString();
+  return new Date(iso).toLocaleDateString("en-GB");
 }
 
 function useNow(intervalMs: number): number {

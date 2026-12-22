@@ -108,7 +108,7 @@ function TasksPage() {
         inputRef={quickAdd}
         shortcut="N"
         placeholder={
-          selectedList ? `Add to ${selectedList.name}…` : "Add a task… “Call Anna tomorrow !high”"
+          selectedList ? `Add to ${selectedList.name}…` : "Add a task… “Call Anna tomorrow”"
         }
       />
       <ScrollArea horizontal variant="notes">

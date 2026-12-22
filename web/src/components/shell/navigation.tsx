@@ -315,7 +315,7 @@ export function LeftNav({ meta, loading = false }: { meta?: Meta; loading?: bool
         <button
           type="button"
           aria-label="New task"
-          title="New task (C)"
+          data-tip="New task (C)"
           onClick={newTask}
           className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-transform hover:scale-105 active:scale-95"
         >

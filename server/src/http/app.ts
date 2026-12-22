@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
+import { readFile } from "node:fs/promises";
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { compress } from "hono/compress";
 import { bodyLimit } from "hono/body-limit";
 import { NONCE, secureHeaders } from "hono/secure-headers";
 import { Hono, type Context } from "hono";
+import { z } from "zod";
 import {
   AgendaQuerySchema,
   ChangesQuerySchema,
@@ -19,6 +21,8 @@ import type { readLog } from "../git/log.ts";
 import { visibleSyncStatus, type SyncStatusSource } from "../sync/status.ts";
 import { access, isLoopback } from "./access.ts";
 import { connectionAddress } from "./client-ip.ts";
+import { escapeHtml } from "../auth/pages.ts";
+import { readAppName } from "../cockpit/app-name.ts";
 import { registerOidcAuth, sessionFor, sessionGuard, type OidcAuthDeps } from "../auth/routes.ts";
 import { apiError } from "./errors.ts";
 import { health } from "./routes/health.ts";
@@ -38,7 +42,7 @@ export interface AppDeps {
   /** Registers the Bearer-token authenticated `/mcp` endpoint before browser session gates. */
   mcpRoutes?: (app: Hono) => void;
   /** Required with AUTH_MODE=oidc: the session store and the provider client. */
-  oidc?: Omit<OidcAuthDeps, "config" | "trustProxy">;
+  oidc?: Omit<OidcAuthDeps, "config" | "trustProxy" | "appName">;
 }
 
 const LOOPBACK_NAMES = ["localhost", "127.0.0.1", "[::1]"];
@@ -47,8 +51,15 @@ const LOOPBACK_NAMES = ["localhost", "127.0.0.1", "[::1]"];
  * The SPA's index.html with a fresh CSP nonce on its inline boot style and in a meta tag the app reads
  * (libraries that add `<style>` elements at runtime get it too), so `style-src` needs no 'unsafe-inline'.
  */
-function indexWithNonce(template: string, nonce: string): string {
+function indexPage(template: string, nonce: string, appName: string): string {
+  const name = escapeHtml(appName);
+
   return template
+    .replace(/<title>[^<]*<\/title>/, () => `<title>${name}</title>`)
+    .replace(
+      /(<meta name="apple-mobile-web-app-title" content=")[^"]*/,
+      (_, opening: string) => opening + name,
+    )
     .replaceAll("<style>", `<style nonce="${nonce}">`)
     .replace("<head>", `<head>\n    <meta name="csp-nonce" content="${nonce}" />`);
 }
@@ -77,6 +88,7 @@ function itemPath(raw: string): string | null {
 export function createApp(deps: AppDeps): Hono {
   const app = new Hono();
   const { index, config } = deps;
+  const appName = () => readAppName(config.vaultPath, config.gitAuthor?.name ?? null);
   app.onError((error, c) => {
     console.error("Unhandled request error", { method: c.req.method, path: c.req.path }, error);
 
@@ -191,7 +203,12 @@ export function createApp(deps: AppDeps): Hono {
 
   if (auth.mode === "oidc") {
     if (!deps.oidc) throw new Error("AUTH_MODE=oidc needs a session store and a provider");
-    registerOidcAuth(app, { ...deps.oidc, config: auth, trustProxy: config.trustProxy });
+    registerOidcAuth(app, {
+      ...deps.oidc,
+      config: auth,
+      trustProxy: config.trustProxy,
+      appName,
+    });
   }
 
   // Text shrinks to about a quarter on the way to a phone. Event streams are never compressed.
@@ -335,11 +352,23 @@ export function createApp(deps: AppDeps): Hono {
     const root = resolve(config.webDist);
     const template = readFileSync(join(root, "index.html"), "utf8");
 
-    const shell = (c: Context) => {
+    const shell = async (c: Context) => {
       c.header("Cache-Control", "no-store");
 
-      return c.html(indexWithNonce(template, c.get("secureHeadersNonce") ?? ""));
+      return c.html(indexPage(template, c.get("secureHeadersNonce") ?? "", await appName()));
     };
+
+    app.get("/manifest.webmanifest", async (c) => {
+      const source = await readFile(join(root, "manifest.webmanifest"), "utf8");
+      const manifest = z.looseObject({}).parse(JSON.parse(source));
+      const name = await appName();
+
+      c.header("Cache-Control", "no-cache");
+
+      return c.body(JSON.stringify({ ...manifest, name, short_name: name }), 200, {
+        "Content-Type": "application/manifest+json",
+      });
+    });
 
     app.get("/", shell);
     app.get("/index.html", shell);

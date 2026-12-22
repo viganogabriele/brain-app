@@ -215,6 +215,20 @@ describe("vault index", () => {
     );
   });
 
+  it("shows a readable extract around the match", async () => {
+    await writeFile(
+      join(root, "notes/harbour.md"),
+      "# Harbour\n\n## Plan\n- A long opening sentence that comes before the word **lighthouse**, see [[sam-oduya]] and [the map](https://example.org/map).\n",
+    );
+    await index.reload(["notes/harbour.md"]);
+
+    const [found] = index.search("lighthouse", 5, publicView);
+
+    expect(found?.snippet).toMatch(/^… /);
+    expect(found?.snippet).toContain("lighthouse, see sam oduya and the map.");
+    expect(index.search("harbour", 1, publicView)[0]?.snippet).toMatch(/^Plan A long opening/);
+  });
+
   it("searches titles, slugs, field values and body with prefix and fuzzy matching", () => {
     for (const [query, path] of [
       ["Quiet Garden", "reading/books/the-quiet-garden.md"],

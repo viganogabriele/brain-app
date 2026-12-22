@@ -29,7 +29,7 @@ describe("page states", () => {
     vi.useFakeTimers();
     const retry = vi.fn();
     render(<LoadError error={new TypeError("Failed to fetch")} retry={retry} />);
-    expect(screen.getByText("brain is not answering")).toBeTruthy();
+    expect(screen.getByText("The server is not answering")).toBeTruthy();
     vi.advanceTimersByTime(8000);
     expect(retry).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Retry now" }));

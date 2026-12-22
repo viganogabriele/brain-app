@@ -10,8 +10,7 @@ import {
 } from "@brain/shared";
 import { Link } from "@tanstack/react-router";
 import { CloudOff, RotateCw } from "lucide-react";
-import { animate, useInView, useReducedMotion } from "motion/react";
-import { useEffect, useId, useRef, type ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 
 import { collectionDotClass } from "../../../lib/collections.ts";
 import { useLinkTargets } from "../../../lib/queries.ts";
@@ -23,35 +22,9 @@ import { textOf } from "./types.ts";
 
 const numberFormat = new Intl.NumberFormat("en-GB");
 
-/** A number that counts up to its value when it comes into view. */
-export function CountUp({ value, className }: { value: number; className?: string }) {
-  const ref = useRef<HTMLSpanElement>(null);
-  const inView = useInView(ref, { once: true });
-  const reduced = useReducedMotion();
-  const shown = useRef(0);
-
-  useEffect(() => {
-    const element = ref.current;
-
-    if (!element || !inView) return undefined;
-
-    const controls = animate(shown.current, value, {
-      duration: reduced ? 0 : 1.1,
-      ease: [0.22, 1, 0.36, 1],
-      onUpdate: (latest) => {
-        shown.current = latest;
-        element.textContent = numberFormat.format(Math.round(latest));
-      },
-    });
-
-    return () => controls.stop();
-  }, [value, inView, reduced]);
-
-  return (
-    <span ref={ref} className={cn("tabular-nums", className)}>
-      0
-    </span>
-  );
+/** A headline number, the real one from the first frame. */
+export function BigNumber({ value, className }: { value: number; className?: string }) {
+  return <span className={cn("tabular-nums", className)}>{numberFormat.format(value)}</span>;
 }
 
 /** A thin progress ring. `value` is 0 – 1. */

@@ -13,7 +13,7 @@ import { ReadState } from "../collection/read-state.tsx";
 import { TaskQuickAdd } from "../tasks/quick-add.tsx";
 import { TaskList } from "../tasks/task-list.tsx";
 import { Avatar } from "../ui/avatar.tsx";
-import { fieldLabel } from "../collection/presentation.ts";
+import { fieldLabel, goesByName } from "../collection/presentation.ts";
 import { EmptyState } from "../ui/empty-state.tsx";
 import { OriginBadge } from "../ui/origin-badge.tsx";
 import { PageHeader } from "../ui/page-header.tsx";
@@ -137,7 +137,7 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
                               params={{ _splat: entry.item.path }}
                             >
                               <span className="min-w-0 flex-1">
-                                <span data-today-event-title title={entry.item.title}>
+                                <span data-today-event-title data-tip={entry.item.title}>
                                   {entry.item.title}
                                 </span>
                                 <span className="mt-2 flex items-center gap-2 text-xs text-subtle-foreground">
@@ -178,7 +178,6 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
               <ul className="space-y-2">
                 {data.keepInTouch.map(({ item, ageDays, tier }) => (
                   <li className="list-row" key={item.path + tier}>
-                    <Avatar name={item.title} tone="neutral" />
                     <Link
                       className="min-w-0 flex-1 break-words hover:underline"
                       to="/items/$"
@@ -211,18 +210,19 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
                       data-today-stale-row
                       className="list-row"
                     >
-                      <Avatar
-                        name={entry.item.title}
-                        tone={
-                          !collection || collection.color === "white" ? "neutral" : collection.color
-                        }
-                      />
+                      {collection && goesByName(collection) && (
+                        <Avatar
+                          name={entry.item.title}
+                          tone={collection.color === "white" ? "neutral" : collection.color}
+                          aria-hidden="true"
+                        />
+                      )}
                       <div className="min-w-0 flex-1">
                         <Link
                           data-today-stale-name
                           to="/items/$"
                           params={{ _splat: entry.item.path }}
-                          title={entry.item.title}
+                          data-tip={entry.item.title}
                         >
                           {entry.item.title}
                         </Link>
@@ -253,7 +253,7 @@ export function TodayView({ data, collections }: { data: Today; collections: Col
                 <li key={commit.hash} data-today-activity-row>
                   <OriginBadge origin={commit.origin} />
                   <div className="min-w-0 flex-1">
-                    <p data-today-activity-title title={commit.subject}>
+                    <p data-today-activity-title data-tip={commit.subject}>
                       {commit.subject}
                     </p>
                     <time

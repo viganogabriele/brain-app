@@ -1,3 +1,4 @@
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
   addDays,
   parseVaultDate,
@@ -284,7 +285,7 @@ export function MonthCalendar({
               aria-label="Previous month"
               onClick={() => onMonth(moveMonth(first, -1))}
             >
-              ‹
+              <ChevronLeft aria-hidden="true" />
             </Button>
             <Button
               variant="outline"
@@ -303,7 +304,7 @@ export function MonthCalendar({
               aria-label="Next month"
               onClick={() => onMonth(moveMonth(first, 1))}
             >
-              ›
+              <ChevronRight aria-hidden="true" />
             </Button>
           </div>
         </div>
@@ -320,7 +321,7 @@ export function MonthCalendar({
             aria-label="Previous week"
             onClick={() => changeWeek(-1)}
           >
-            ‹
+            <ChevronLeft aria-hidden="true" />
           </Button>
           <p className="text-center text-sm text-subtle-foreground">
             Week of {formatDayForWeek(activeWeek)}
@@ -332,7 +333,7 @@ export function MonthCalendar({
             aria-label="Next week"
             onClick={() => changeWeek(1)}
           >
-            ›
+            <ChevronRight aria-hidden="true" />
           </Button>
           <Button
             type="button"
@@ -371,11 +372,11 @@ export function MonthCalendar({
                   dateTime={day}
                   className={
                     day === today
-                      ? "inline-flex min-h-8 min-w-8 items-center justify-center rounded-full bg-primary px-2 text-sm font-medium text-primary-foreground"
-                      : "inline-flex min-h-8 min-w-8 items-center justify-center px-2 text-sm text-subtle-foreground"
+                      ? "inline-flex min-h-8 min-w-8 items-center justify-center gap-1 rounded-full bg-primary px-2 text-sm font-medium text-primary-foreground"
+                      : "inline-flex min-h-8 min-w-8 items-center justify-center gap-1 px-2 text-sm text-subtle-foreground"
                   }
                 >
-                  <span className="md:hidden">{weekday.format(new Date(`${day}T00:00:00Z`))} </span>
+                  <span className="md:hidden">{weekday.format(new Date(`${day}T00:00:00Z`))}</span>
                   {Number(day.slice(-2))}
                 </time>
                 {(byDay.get(day) ?? []).map((entry) => {

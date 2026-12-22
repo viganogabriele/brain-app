@@ -179,7 +179,7 @@ export function TaskChips({
               <button
                 type="button"
                 aria-label={`Keep “${token.text}” as text`}
-                title="Keep as text"
+                data-tip="Keep as text"
                 onClick={() => draft.dismiss(token)}
               >
                 <X aria-hidden="true" />

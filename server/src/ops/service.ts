@@ -19,9 +19,11 @@ import type {
   ApiError,
   CreateItemRequest,
   DocumentRequest,
+  FieldValue,
   ProblemKind,
   SetFieldRequest,
   SetFieldsRequest,
+  WritableValue,
   WriteResult,
   WriteSourceRequest,
 } from "@brain/shared";
@@ -32,6 +34,7 @@ import type { VaultFile } from "../vault/types.ts";
 import type { WriteOutcome } from "../writer/set-field.ts";
 
 import { genericProblems } from "../index/problems.ts";
+import { isRaw } from "../index/visibility.ts";
 import { parseBrainSchema } from "../schema/brain-schema.ts";
 import { compileRules } from "../vault/globs.ts";
 import { isCandidatePath, toVaultFile } from "../vault/read-file.ts";
@@ -94,6 +97,15 @@ class Refused extends Error {
     super(message);
     this.status = status;
   }
+}
+
+/** A field's entries: the list itself, or the one value it holds. */
+function listOf(value: FieldValue | undefined): (string | number | boolean | null)[] {
+  if (Array.isArray(value)) return value;
+
+  if (value === null || value === undefined || value === "") return [];
+
+  return [isRaw(value) ? value.raw : value];
 }
 
 function sha256(bytes: Buffer): string {
@@ -337,11 +349,49 @@ export function createOpsService(deps: OpsDeps): OpsService {
     return land(transaction, path, content, current, operation);
   }
 
+  /**
+   * Without private items a value was shown with "…" where it links to something private. What comes back is
+   * put together with what the file really says, so an edit never writes the placeholder over the link.
+   */
+  function withHidden(
+    path: string,
+    key: string,
+    value: WritableValue,
+    visibility: Visibility,
+  ): WritableValue {
+    if (visibility.includePrivate) return value;
+    const real = listOf(index.item(path, { includePrivate: true })?.fields[key]);
+    const shown = listOf(index.item(path, visibility)?.fields[key]);
+
+    const hidden = real.flatMap((entry, at) =>
+      entry === shown[at] ? [] : [{ entry, shown: shown[at] }],
+    );
+
+    if (hidden.length === 0) return value;
+
+    const next = listOf(value).map((entry) => {
+      const at = hidden.findIndex((item) => item.entry === entry || item.shown === entry);
+
+      return at === -1 ? entry : (hidden.splice(at, 1)[0]?.entry ?? entry);
+    });
+
+    if (hidden.length > 0 || !Array.isArray(value))
+      throw new Refused(422, `${key} has something private in it: turn on Show private to edit it`);
+
+    return next;
+  }
+
   return {
     setField: (request, visibility) =>
       attempt([request.path], (transaction) =>
         edit(transaction, request.path, request.baseHash, visibility, "setField", (content) =>
-          fromOutcome(setField(content, request.key, request.value)),
+          fromOutcome(
+            setField(
+              content,
+              request.key,
+              withHidden(request.path, request.key, request.value, visibility),
+            ),
+          ),
         ),
       ),
 
@@ -351,7 +401,9 @@ export function createOpsService(deps: OpsDeps): OpsService {
           let next = content;
 
           for (const [key, value] of Object.entries(request.fields))
-            next = fromOutcome(setField(next, key, value));
+            next = fromOutcome(
+              setField(next, key, withHidden(request.path, key, value, visibility)),
+            );
 
           return next;
         }),

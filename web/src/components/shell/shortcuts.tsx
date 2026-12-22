@@ -27,7 +27,7 @@ const GROUPS: Array<{ title: string; keys: Array<[string, string]> }> = [
       ["g h", "Home"],
       ["g t", "Tasks"],
       ["g i", "Issues"],
-      ["g l", "Incarichi"],
+      ["g l", "Delegations"],
       ["g d", "Today"],
       ["g g", "Graph"],
       ["g n", "Notes"],

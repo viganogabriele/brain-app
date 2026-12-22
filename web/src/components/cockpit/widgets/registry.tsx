@@ -87,7 +87,6 @@ export const WIDGETS: WidgetDefinition[] = [
         label: "Name",
         kind: "text",
         placeholder: "From the theme",
-        help: "Defaults to `name:` in theme.md",
       },
       {
         key: "subtitle",

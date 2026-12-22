@@ -2,10 +2,10 @@
 [data-collection-page] {
   container-type: inline-size;
 }
-.collection-query[data-collection-search] {
+[data-collection-search] {
   position: relative;
   flex: 1 1 200px;
-  max-width: 420px;
+  min-width: 0;
 }
 [data-collection-search] > svg {
   position: absolute;
@@ -121,10 +121,12 @@
     background-color 180ms,
     box-shadow 180ms;
 }
-[data-item-card]:hover {
-  border-color: var(--border-strong);
-  background: var(--raised);
-  box-shadow: var(--surface-shadow);
+@media (hover: hover) {
+  [data-item-card]:hover {
+    border-color: var(--border-strong);
+    background: var(--raised);
+    box-shadow: var(--surface-shadow);
+  }
 }
 [data-item-card] [data-item-title]::after {
   content: "";
@@ -164,18 +166,9 @@
   padding: 24px;
 }
 [data-item-card] > div:first-child {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
   gap: 12px;
-}
-[data-item-card] > div:first-child:has([data-slot="avatar"]) > div {
-  grid-column: 1 / -1;
-  grid-row: 2;
-}
-[data-item-card] > div:first-child:has([data-slot="avatar"]) [data-collection-card-arrow] {
-  grid-column: 3;
-  grid-row: 1;
 }
 [data-item-card] [data-item-title] {
   font-size: 19px;
@@ -203,36 +196,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px;
   margin-top: auto;
   padding-top: 18px;
-}
-[data-collection-card-arrow] {
-  grid-column: 3;
-  grid-row: 1;
-}
-[data-collection-card-arrow] {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  flex-shrink: 0;
-  border: 1px solid var(--border-strong);
-  border-radius: 50%;
-  color: var(--muted-foreground);
-  transition:
-    color 180ms var(--ease-out),
-    background-color 180ms var(--ease-out),
-    border-color 180ms var(--ease-out),
-    transform 220ms var(--ease-out);
-}
-[data-collection-card-arrow]:hover,
-[data-item-card]:has([data-item-title]:hover) [data-collection-card-arrow] {
-  color: var(--foreground);
-  background: var(--raised);
-  border-color: color-mix(in oklab, var(--accent-color) 45%, var(--border-strong));
-  transform: translate(1px, -1px);
 }
 [data-overview-cell] {
   display: flex;
@@ -271,6 +237,12 @@
 [data-lane-cards] {
   max-height: max(16rem, 60dvh);
   scrollbar-gutter: stable;
+  /* The bar has its room in the lane's padding, so the cards stay centred. */
+  margin-right: -10px;
+}
+[data-board-lane] [data-board-grip] {
+  margin-left: -10px;
+  margin-right: -10px;
 }
 [data-collection-board] {
   align-items: stretch;
@@ -365,9 +337,11 @@
     color 160ms var(--ease-out),
     background-color 160ms var(--ease-out);
 }
-[data-board-grip]:hover {
-  color: var(--foreground);
-  background: var(--raised);
+@media (hover: hover) {
+  [data-board-grip]:hover {
+    color: var(--foreground);
+    background: var(--raised);
+  }
 }
 [data-board-grip]:focus-visible,
 [data-board-move]:focus-visible {
@@ -384,9 +358,10 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  min-width: 0;
   max-width: 9rem;
   height: 32px;
-  padding: 0 10px 0 12px;
+  padding: 0 8px 0 10px;
   border: 1px solid var(--border-strong);
   border-radius: 999px;
   color: var(--subtle-foreground);
@@ -397,11 +372,17 @@
     background-color 160ms var(--ease-out),
     border-color 160ms var(--ease-out);
 }
-[data-board-move]:hover,
 [data-board-move][data-state="open"] {
   color: var(--foreground);
   background: var(--raised);
   border-color: color-mix(in oklab, var(--lane-tone) 50%, var(--border-strong));
+}
+@media (hover: hover) {
+  [data-board-move]:hover {
+    color: var(--foreground);
+    background: var(--raised);
+    border-color: color-mix(in oklab, var(--lane-tone) 50%, var(--border-strong));
+  }
 }
 [data-board-move] [data-board-lane-dot] {
   background: var(--lane-tone);
@@ -432,16 +413,19 @@
   background: var(--lane-tone);
 }
 [data-board-lane] [data-item-card] {
+  padding: 16px;
   background: color-mix(in oklab, var(--card-solid) 82%, transparent);
   border-color: var(--border);
-  box-shadow: var(--surface-shadow);
+  box-shadow: none;
   transition:
     border-color 200ms var(--ease-out),
     transform 200ms var(--ease-out);
 }
-[data-board-lane] [data-item-card]:hover {
-  border-color: color-mix(in oklab, var(--lane-tone) 40%, var(--border-strong));
-  transform: translateY(-2px);
+@media (hover: hover) {
+  [data-board-lane] [data-item-card]:hover {
+    border-color: color-mix(in oklab, var(--lane-tone) 40%, var(--border-strong));
+    transform: translateY(-2px);
+  }
 }
 [data-board-lane] [data-item-card] dl > div {
   grid-template-columns: 68px minmax(0, 1fr);
@@ -483,19 +467,7 @@
   padding-bottom: 8px;
 }
 
-@container (width < 650px) {
-  .collection-query[data-collection-search] {
-    flex-basis: 100%;
-    max-width: none;
-    order: 3;
-  }
-}
 @media (width < 768px) {
-  .collection-query[data-collection-search] {
-    order: 3;
-    flex-basis: 100%;
-    max-width: none;
-  }
   [data-collection-views] [data-slot="button"] {
     height: 44px;
     padding-inline: 12px;
@@ -548,8 +520,11 @@
   }
 }
 
-[data-collection-filter-toggle] {
-  order: 2;
+@container (width < 650px) {
+  /* The views on one line, then the search with the filters beside it. */
+  [data-collection-search] {
+    flex-basis: calc(100% - 140px);
+  }
 }
 @container (width < 600px) {
   [data-collection-table-fields] {
@@ -590,6 +565,10 @@
   justify-content: flex-end;
   gap: 6px;
 }
+[data-collection-table-tools] > [data-field-control] {
+  width: auto;
+  min-width: 10rem;
+}
 [data-collection-table-tools] > span:first-child {
   margin-right: auto;
   padding-left: 4px;
@@ -621,9 +600,11 @@
     background 160ms var(--ease-out),
     color 160ms var(--ease-out);
 }
-[data-saved-views] button:hover {
-  background: var(--raised);
-  color: var(--foreground);
+@media (hover: hover) {
+  [data-saved-views] button:hover {
+    background: var(--raised);
+    color: var(--foreground);
+  }
 }
 [data-saved-views] button[aria-pressed="true"] {
   border-color: color-mix(in oklab, var(--accent-color) 45%, transparent);
@@ -666,8 +647,10 @@
 [data-browse-nav] a + a {
   border-top: 1px solid var(--border);
 }
-[data-browse-nav] a:hover {
-  background: var(--raised);
+@media (hover: hover) {
+  [data-browse-nav] a:hover {
+    background: var(--raised);
+  }
 }
 [data-browse-nav] a:focus-visible {
   outline-offset: -3px;

@@ -99,7 +99,7 @@ function TaskForm({
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
       <div className="space-y-2">
-        <label htmlFor="task-title" className="text-xs font-medium text-muted-foreground">
+        <label htmlFor="task-title" className="block text-xs font-medium text-muted-foreground">
           Task
         </label>
         <Input
@@ -149,7 +149,7 @@ function TaskForm({
         </div>
       </div>
       <div className="space-y-2">
-        <label htmlFor="task-notes" className="text-xs font-medium text-muted-foreground">
+        <label htmlFor="task-notes" className="block text-xs font-medium text-muted-foreground">
           Notes
         </label>
         <Textarea

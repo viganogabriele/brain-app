@@ -750,7 +750,7 @@ function DashboardView({
         onClick={() => setEditing((value) => !value)}
         aria-pressed={editing}
         aria-label={editing ? "Done" : "Edit"}
-        title={editing ? "Done (E or Esc)" : "Edit this space (E)"}
+        data-tip={editing ? "Done (E or Esc)" : "Edit this space (E)"}
       >
         {editing ? <Check /> : <Pencil />}
         {editing && <span>Done</span>}
@@ -859,14 +859,14 @@ function DashboardView({
               size="sm"
               disabled={!canUndo}
               onClick={undo}
-              title="Undo the last change (⌘Z)"
+              data-tip="Undo the last change (⌘Z)"
             >
               <Undo2 /> <span className="max-sm:sr-only">Undo</span>
             </Button>
             <Button variant="outline" size="sm" onClick={() => setGallery(true)}>
               <Plus /> <span className="max-sm:sr-only">Widget</span>
             </Button>
-            <Button size="sm" onClick={() => setEditing(false)} title="Done (E or Esc)">
+            <Button size="sm" onClick={() => setEditing(false)} data-tip="Done (E or Esc)">
               <Check /> Done
             </Button>
           </div>,

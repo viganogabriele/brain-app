@@ -266,53 +266,51 @@ function setup(path: string, getRegister: () => DelegationRegister) {
   return { client, router, ...view };
 }
 
-describe("Incarichi view and person sections", () => {
+describe("Delegations view and person sections", () => {
   it("renders dynamic teams, combinable filters, overdue highlighting without status change, and history", async () => {
     const register = makeRegister();
     setup("/delegations", () => register);
 
-    await screen.findByRole("heading", { name: "Incarichi" });
+    await screen.findByRole("heading", { name: "Delegations" });
 
     // Overdue open item is highlighted while staying in status "planned" (Pianificato).
     const overdueRow = document.querySelector('[data-delegation-id="ev-venue"]');
     expect(overdueRow).not.toBeNull();
     expect(overdueRow?.getAttribute("data-urgency")).toBe("overdue");
     expect(overdueRow?.getAttribute("data-status")).toBe("planned");
-    expect(overdueRow?.textContent).toContain("Pianificato");
-    expect(overdueRow?.textContent).toContain("Scaduto da 5g");
+    expect(overdueRow?.textContent).toContain("Planned");
+    expect(overdueRow?.textContent).toContain("5 days overdue");
     expect(overdueRow?.textContent).toContain("Prima bozza calendario");
 
     // Non-blocking warning from malformed row is disclosed without blocking valid items.
-    expect(screen.getByText("1 avviso nel registro")).toBeTruthy();
+    expect(screen.getByText("1 warning in the register")).toBeTruthy();
 
     // Person filter matches both lead (ev-venue) and contributor (it-dns) for Marta Quiroga.
-    await chooseOption("Filtra per persona", "Marta Quiroga");
+    await chooseOption("Filter by person", "Marta Quiroga");
     expect(document.querySelector('[data-delegation-id="ev-venue"]')).not.toBeNull();
     expect(document.querySelector('[data-delegation-id="it-dns"]')).not.toBeNull();
     expect(document.querySelector('[data-delegation-id="des-poster"]')).toBeNull();
 
     // Combine with Team filter: IT leaves only the row where Marta contributes and self leads.
     await userEvent.click(
-      within(screen.getByRole("group", { name: "Filtri rapidi per team" })).getByRole("button", {
+      within(screen.getByRole("group", { name: "Filter by team" })).getByRole("button", {
         name: /^IT/,
       }),
     );
     expect(document.querySelector('[data-delegation-id="it-dns"]')).not.toBeNull();
     expect(document.querySelector('[data-delegation-id="ev-venue"]')).toBeNull();
-    expect(document.querySelector('[data-delegation-id="it-dns"]')?.textContent).toContain(
-      "Tu (self)",
-    );
+    expect(document.querySelector('[data-delegation-id="it-dns"]')?.textContent).toContain("You");
 
-    // Clear filters and filter by Tu (self).
-    await userEvent.click(screen.getByRole("button", { name: "Azzera filtri" }));
-    await chooseOption("Filtra per persona", "Tu (self)");
+    // Clear filters and filter by You.
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    await chooseOption("Filter by person", "You");
     expect(document.querySelector('[data-delegation-id="it-dns"]')).not.toBeNull();
     expect(document.querySelector('[data-delegation-id="ev-venue"]')).toBeNull();
 
     // Clear filters and switch to Storico to inspect completed delegations.
-    await userEvent.click(screen.getByRole("button", { name: "Azzera filtri" }));
-    const scopeBar = screen.getByRole("group", { name: "Filtra incarichi per stato apertura" });
-    await userEvent.click(within(scopeBar).getByRole("button", { name: /Storico/ }));
+    await userEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    const scopeBar = screen.getByRole("group", { name: "Filter by open or closed" });
+    await userEvent.click(within(scopeBar).getByRole("button", { name: /History/ }));
     const doneRow = document.querySelector('[data-delegation-id="soc-recap"]');
     expect(doneRow).not.toBeNull();
     expect(doneRow?.getAttribute("data-urgency")).toBe("none");
@@ -324,24 +322,24 @@ describe("Incarichi view and person sections", () => {
     const { router } = setup("/items/contacts/marta-quiroga.md", () => register);
 
     await screen.findByRole("heading", { name: "Marta Quiroga" });
-    const section = await screen.findByRole("region", { name: "Incarichi" });
+    const section = await screen.findByRole("region", { name: "Delegations" });
 
-    // Marta leads ev-venue (Guida) and contributes to it-dns (Contribuisce).
-    const guidaGroup = section.querySelector('[aria-label="Guida"]');
-    const contribuisceGroup = section.querySelector('[aria-label="Contribuisce"]');
+    // Marta leads ev-venue (Leads) and contributes to it-dns (Contributes).
+    const guidaGroup = section.querySelector('[aria-label="Leads"]');
+    const contribuisceGroup = section.querySelector('[aria-label="Contributes"]');
     expect(guidaGroup?.textContent).toContain("Prenotazione aula autunno");
     expect(contribuisceGroup?.textContent).toContain("Rinnovo record DNS");
 
     // Open shared detail from Lead card.
     await userEvent.click(
       within(section).getByRole("button", {
-        name: "Apri dettaglio incarico Prenotazione aula autunno",
+        name: "Open delegation Prenotazione aula autunno",
       }),
     );
     const dialog = await screen.findByRole("dialog");
     expect(dialog.textContent).toContain("ev-venue");
-    expect(dialog.textContent).toContain("non che l’incarico sia già stato accettato");
-    expect(dialog.textContent).toContain("Scadenza superata");
+    expect(dialog.textContent).toContain("not that the work was accepted");
+    expect(dialog.textContent).toContain("The due date has passed");
 
     // Simulate Dot updating Result on disk -> SSE index event refreshes open dialog live!
     register = makeRegister({
@@ -375,15 +373,15 @@ describe("Incarichi view and person sections", () => {
     });
 
     await screen.findByRole("heading", { name: "Jonas Weber" });
-    const jonasSection = await screen.findByRole("region", { name: "Incarichi" });
-    const jonasContribuisce = jonasSection.querySelector('[aria-label="Contribuisce"]');
-    expect(jonasContribuisce?.textContent).toContain("Prenotazione aula autunno");
-    expect(jonasContribuisce?.textContent).toContain("Aula B1 confermata");
+    const jonasSection = await screen.findByRole("region", { name: "Delegations" });
+    const jonasContributes = jonasSection.querySelector('[aria-label="Contributes"]');
+    expect(jonasContributes?.textContent).toContain("Prenotazione aula autunno");
+    expect(jonasContributes?.textContent).toContain("Aula B1 confermata");
 
     // Open the exact same detail from Contributor card.
     await userEvent.click(
       within(jonasSection).getByRole("button", {
-        name: "Apri dettaglio incarico Prenotazione aula autunno",
+        name: "Open delegation Prenotazione aula autunno",
       }),
     );
     const contributorDialog = await screen.findByRole("dialog");
@@ -397,13 +395,13 @@ describe("Incarichi view and person sections", () => {
 
     await screen.findByRole("navigation", { name: "Main navigation" });
 
-    // Keyboard chord `g l` navigates to Incarichi.
+    // Keyboard chord `g l` navigates to Delegations.
     fireEvent.keyDown(window, { key: "g" });
     fireEvent.keyDown(window, { key: "l" });
     await waitFor(() => expect(router.state.location.pathname).toBe("/delegations"));
 
-    await screen.findByText("Nessun registro incarichi trovato");
-    expect(screen.getByRole("button", { name: "Mostra file privati" })).toBeTruthy();
+    await screen.findByText("No delegation register yet");
+    expect(screen.getByRole("button", { name: "Show private items" })).toBeTruthy();
   });
 
   it("supports quick team filters, Assigned by variants (other, autonomous, legacy), and non-ranked cross-team person workload", async () => {
@@ -516,11 +514,11 @@ describe("Incarichi view and person sections", () => {
     });
 
     const { router } = setup("/delegations", () => register);
-    await screen.findByRole("heading", { name: "Incarichi" });
+    await screen.findByRole("heading", { name: "Delegations" });
 
-    // Quick team filters include "Tutti i team" and every dynamic team including transversal "Amministrativo".
-    const teamBar = screen.getByRole("group", { name: "Filtri rapidi per team" });
-    expect(within(teamBar).getByRole("button", { name: /Tutti i team/ })).toBeTruthy();
+    // Quick team filters include "All teams" and every dynamic team including transversal "Amministrativo".
+    const teamBar = screen.getByRole("group", { name: "Filter by team" });
+    expect(within(teamBar).getByRole("button", { name: /All teams/ })).toBeTruthy();
     expect(within(teamBar).getByRole("button", { name: /Amministrativo/ })).toBeTruthy();
     expect(within(teamBar).getByRole("button", { name: /Design/ })).toBeTruthy();
     expect(within(teamBar).getByRole("button", { name: /Eventi/ })).toBeTruthy();
@@ -528,38 +526,38 @@ describe("Incarichi view and person sections", () => {
 
     // Assigned-by variants in list rows:
     const legacyRow = document.querySelector('[data-delegation-id="ev-legacy"]');
-    expect(legacyRow?.textContent).not.toContain("Assegnato da:");
-    expect(legacyRow?.textContent).not.toContain("Preso in carico autonomamente");
+    expect(legacyRow?.textContent).not.toContain("Assigned by:");
+    expect(legacyRow?.textContent).not.toContain("Self-assigned");
 
     const autoRow = document.querySelector('[data-delegation-id="it-auto"]');
-    expect(autoRow?.textContent).toContain("Preso in carico autonomamente");
+    expect(autoRow?.textContent).toContain("Self-assigned");
 
     const assignedRow = document.querySelector('[data-delegation-id="des-assigned"]');
-    expect(assignedRow?.textContent).toContain("Assegnato da:");
+    expect(assignedRow?.textContent).toContain("Assigned by:");
     expect(assignedRow?.textContent).toContain("Priya Natarajan");
 
-    // Detail dialog for legacy row explicitly shows "Non indicato" for Assegnato da (never self).
+    // Detail dialog for legacy row explicitly shows "Not recorded" for Assigned by (never self).
     await userEvent.click(
-      screen.getByRole("button", { name: "Apri dettaglio incarico Prenotazione aula legacy" }),
+      screen.getByRole("button", { name: "Open delegation Prenotazione aula legacy" }),
     );
     const legacyDialog = await screen.findByRole("dialog");
-    expect(legacyDialog.textContent).toContain("Assegnato da");
-    expect(legacyDialog.textContent).toContain("Non indicato");
+    expect(legacyDialog.textContent).toContain("Assigned by");
+    expect(legacyDialog.textContent).toContain("Not recorded");
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
 
-    // Quick team filter works for transversal "Amministrativo" and toggles back to "Tutti i team".
+    // Quick team filter works for transversal "Amministrativo" and toggles back to "All teams".
     await userEvent.click(within(teamBar).getByRole("button", { name: /Amministrativo/ }));
     expect(document.querySelector('[data-delegation-id="adm-statuto"]')).not.toBeNull();
     expect(document.querySelector('[data-delegation-id="it-auto"]')).toBeNull();
-    await userEvent.click(within(teamBar).getByRole("button", { name: /Tutti i team/ }));
+    await userEvent.click(within(teamBar).getByRole("button", { name: /All teams/ }));
     expect(document.querySelector('[data-delegation-id="it-auto"]')).not.toBeNull();
 
-    // Switch to "Carico per persona" (informational alphabetical workload across all teams).
-    const viewBar = screen.getByRole("group", { name: "Modalità vista incarichi" });
-    await userEvent.click(within(viewBar).getByRole("button", { name: /Carico per persona/ }));
+    // Switch to "By person" (informational alphabetical workload across all teams).
+    const viewBar = screen.getByRole("group", { name: "View" });
+    await userEvent.click(within(viewBar).getByRole("button", { name: /By person/ }));
 
-    const workloadGrid = await screen.findByRole("list", { name: "Carico per persona" });
+    const workloadGrid = await screen.findByRole("list", { name: "By person" });
     const cards = Array.from(workloadGrid.querySelectorAll("[data-workload-card]"));
 
     // Alphabetical order (self, then Jonas, Marta, Priya) — not sorted by load count.
@@ -570,8 +568,8 @@ describe("Incarichi view and person sections", () => {
       "path:contacts/priya-natarajan.md",
     ]);
 
-    // Marta spans multiple teams (Amministrativo, Eventi, IT), distinguishes Guida vs Contribuisce,
-    // distinguishes Pianificato vs In corso, and highlights Prossime scadenze.
+    // Marta spans multiple teams (Amministrativo, Eventi, IT), distinguishes Leads vs Contributes,
+    // distinguishes Pianificato vs In corso, and highlights Next due dates.
     const martaCard = workloadGrid.querySelector(
       '[data-person-key="path:contacts/marta-quiroga.md"]',
     );
@@ -580,9 +578,9 @@ describe("Incarichi view and person sections", () => {
     expect(martaCard?.textContent).toContain("Eventi");
     expect(martaCard?.textContent).toContain("IT");
     expect(martaCard?.textContent).toContain("Amministrativo");
-    expect(martaCard?.textContent).toContain("1 in corso");
-    expect(martaCard?.textContent).toContain("2 pianificati");
-    expect(martaCard?.textContent).toContain("Prossime scadenze");
+    expect(martaCard?.textContent).toContain("1 in progress");
+    expect(martaCard?.textContent).toContain("2 planned");
+    expect(martaCard?.textContent).toContain("Next due dates");
     expect(martaCard?.querySelector('[data-workload-role="leading"]')?.textContent).toContain(
       "Monitoraggio certificati TLS",
     );
@@ -590,16 +588,16 @@ describe("Incarichi view and person sections", () => {
       "Verbale consiglio annuale",
     );
 
-    // Priya only assigned a Design task to Jonas -> shows "Nessun incarico aperto registrato", never "Libero".
+    // Priya only assigned a Design task to Jonas -> shows "No open delegations recorded", never "Free".
     const priyaCard = workloadGrid.querySelector(
       '[data-person-key="path:contacts/priya-natarajan.md"]',
     );
 
     expect(priyaCard).not.toBeNull();
-    expect(priyaCard?.textContent).toContain("Nessun incarico aperto registrato");
-    expect(priyaCard?.textContent).not.toContain("Libero");
+    expect(priyaCard?.textContent).toContain("No open delegations recorded");
+    expect(priyaCard?.textContent).not.toContain("Free");
 
-    // Opening Priya's person card also says "Nessun incarico aperto registrato" and shows "Assegnati ad altri".
+    // Opening Priya's person card also says "No open delegations recorded" and shows "Assigned to others".
     await act(async () => {
       await router.navigate({
         to: "/items/$",
@@ -608,10 +606,10 @@ describe("Incarichi view and person sections", () => {
     });
 
     await screen.findByRole("heading", { name: "Priya Natarajan" });
-    const priyaSection = await screen.findByRole("region", { name: "Incarichi" });
-    expect(priyaSection.textContent).toContain("Nessun incarico aperto registrato");
-    expect(priyaSection.textContent).not.toContain("Libero");
-    expect(priyaSection.querySelector('[aria-label="Assegnati ad altri"]')?.textContent).toContain(
+    const priyaSection = await screen.findByRole("region", { name: "Delegations" });
+    expect(priyaSection.textContent).toContain("No open delegations recorded");
+    expect(priyaSection.textContent).not.toContain("Free");
+    expect(priyaSection.querySelector('[aria-label="Assigned to others"]')?.textContent).toContain(
       "Template grafiche autunno",
     );
   });

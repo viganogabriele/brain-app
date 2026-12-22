@@ -121,6 +121,13 @@ function titleValue(value: FieldValue | undefined): value is string | number | b
     : typeof value === "number" || typeof value === "boolean";
 }
 
+/** `spring-meetup-2026-10` as words: "Spring meetup 2026-10". Dates keep their dashes. */
+function readableSlug(slug: string): string {
+  const words = slug.replace(/(?<!\d)[-_]+|[-_]+(?!\d)/g, " ").trim();
+
+  return words ? words.charAt(0).toUpperCase() + words.slice(1) : slug;
+}
+
 export function buildVaultModel(
   scan: ScanResult,
   schema: BrainSchema | null,
@@ -292,7 +299,7 @@ export function buildVaultModel(
         }
       }
 
-      return /^# +(.+?)\s*$/m.exec(maskCode(file.body))?.[1] ?? file.slug;
+      return /^# +(.+?)\s*$/m.exec(maskCode(file.body))?.[1] ?? readableSlug(file.slug);
     },
     rules: rulesOf(schema),
     check: schema?.check ?? null,

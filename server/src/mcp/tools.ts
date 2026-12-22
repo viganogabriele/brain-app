@@ -277,7 +277,7 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
     defineTool({
       name: "list_task_lists",
       title: "List task lists",
-      description: "List all Brain task lists with their IDs and names.",
+      description: "List all task lists with their IDs and names.",
       schema: EmptyInputSchema,
       annotations: {
         readOnlyHint: true,
@@ -294,7 +294,7 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
       name: "manage_task_list",
       title: "Manage task list",
       description:
-        "Create, rename, or delete a Brain task list. Deleting a list keeps its tasks and moves them to no list.",
+        "Create, rename, or delete a task list. Deleting a list keeps its tasks and moves them to no list.",
       schema: ManageTaskListInputSchema,
       annotations: {
         readOnlyHint: false,
@@ -343,7 +343,7 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
       name: "list_tasks",
       title: "List tasks",
       description:
-        "List Brain tasks stored in SQLite, with optional filters by listId, done status, priority, attached document path, or search query.",
+        "List tasks, with optional filters by listId, done status, priority, attached document path, or search query.",
       schema: ListTasksInputSchema,
       annotations: {
         readOnlyHint: true,
@@ -392,7 +392,7 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
       name: "create_task",
       title: "Create task",
       description:
-        "Create a new Brain task with optional notes, due date (YYYY-MM-DD), priority, listId, and vault-relative Markdown document attachments.",
+        "Create a new task with optional notes, due date (YYYY-MM-DD), priority, listId, and vault-relative Markdown document attachments.",
       schema: TaskInputSchema,
       annotations: {
         readOnlyHint: false,
@@ -424,7 +424,7 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
       name: "update_task",
       title: "Update task",
       description:
-        "Update a Brain task (complete/reopen, edit fields, or attach/detach Markdown documents). Requires the current task version for optimistic locking.",
+        "Update a task (complete/reopen, edit fields, or attach/detach Markdown documents). Requires the current task version for optimistic locking.",
       schema: UpdateTaskToolInputSchema,
       annotations: {
         readOnlyHint: false,
@@ -514,7 +514,7 @@ export function createMcpToolRegistry(deps: McpToolsDeps) {
       name: "delete_task",
       title: "Delete task",
       description:
-        "Delete a Brain task by id and current version. Deleting a task keeps any attached vault documents.",
+        "Delete a task by id and current version. Deleting a task keeps any attached vault documents.",
       schema: DeleteTaskToolInputSchema,
       annotations: {
         readOnlyHint: false,

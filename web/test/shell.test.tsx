@@ -233,7 +233,7 @@ describe("application shell", () => {
     await act(async () => {
       await router.navigate({ to: "/delegations" });
     });
-    expect(await screen.findByRole("heading", { name: "Incarichi" })).toBeTruthy();
+    expect(await screen.findByRole("heading", { name: "Delegations" })).toBeTruthy();
 
     await act(async () => {
       await router.navigate({ to: "/c/$name", params: { name: "books" } });
@@ -313,7 +313,7 @@ async function tabsOf(name: string) {
 }
 
 describe("tabs of related pages", () => {
-  it("groups what is to be done, and lists Incarichi only for vaults that keep a register", async () => {
+  it("groups what is to be done, and lists Delegations only for vaults that keep a register", async () => {
     const { client } = setup("/tasks", metaOnly);
     expect(await tabsOf("Tasks")).toEqual(["Tasks", "Today", "Issues"]);
     act(() => {
@@ -325,7 +325,7 @@ describe("tabs of related pages", () => {
       });
     });
     await waitFor(async () =>
-      expect(await tabsOf("Tasks")).toEqual(["Tasks", "Today", "Issues", "Incarichi"]),
+      expect(await tabsOf("Tasks")).toEqual(["Tasks", "Today", "Issues", "Delegations"]),
     );
   });
 

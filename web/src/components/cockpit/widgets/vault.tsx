@@ -543,9 +543,7 @@ export function GraphWidget({ options, meta }: WidgetProps) {
                     void navigate({ to: "/items/$", params: { _splat: node.id } });
                   }
                 }}
-              >
-                <title>{node.title}</title>
-              </circle>
+              />
             );
           })}
         </g>
@@ -553,7 +551,7 @@ export function GraphWidget({ options, meta }: WidgetProps) {
       <div className="pointer-events-none absolute bottom-0 left-0 right-0 flex items-end gap-2 text-xs">
         <span
           aria-live="polite"
-          className="max-w-full truncate rounded-full bg-popover/80 px-2.5 py-1 text-subtle-foreground backdrop-blur"
+          className="max-w-full truncate rounded-full bg-popover px-2.5 py-1 text-subtle-foreground"
         >
           {hovered ? hovered.title : `${layout.nodes.length} notes · ${layout.edges.length} links`}
         </span>
@@ -674,7 +672,7 @@ export function ActivityWidget({ options }: WidgetProps) {
                   key={day.date}
                   className="heatmap-cell"
                   data-level={level(day.count)}
-                  title={`${day.date}: ${day.count} ${day.count === 1 ? "change" : "changes"}`}
+                  data-tip={`${day.date}: ${day.count} ${day.count === 1 ? "change" : "changes"}`}
                 />
               ) : (
                 // oxlint-disable-next-line react/no-array-index-key -- leading padding cells

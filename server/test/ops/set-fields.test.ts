@@ -42,3 +42,37 @@ it("saves a complete profile as one commit and rejects a stale or invalid batch 
     await fixture.cleanup();
   }
 });
+
+it("puts a hidden link back where an edit made without private items holds its placeholder", async () => {
+  const fixture = await openFixture();
+
+  try {
+    const path = "contacts/hidden-links.md";
+    await fixture.seed("notes/secret-plan.md", "---\nprivate: true\n---\nSecret.\n");
+    await fixture.seed(
+      path,
+      '---\nname: Hidden Links\nrelated:\n  - "[[secret-plan]]"\n  - "[[marta-quiroga]]"\nsource: "[[secret-plan]]"\n---\n',
+    );
+    expect(fixture.index.item(path, PUBLIC)?.fields.related).toEqual(["…", "[[marta-quiroga]]"]);
+
+    const change = async (fields: Record<string, string | string[]>) =>
+      fixture.ops.setFields({ path, baseHash: await fixture.hash(path), fields }, PUBLIC);
+
+    expectOk(await change({ related: ["…", "[[marta-quiroga]]", "[[lena-okafor]]"] }));
+    expect(await fixture.read(path)).toContain(
+      '- "[[secret-plan]]"\n  - "[[marta-quiroga]]"\n  - "[[lena-okafor]]"',
+    );
+
+    const before = await fixture.read(path);
+    // Taking the placeholder out would remove a link the reader was never shown.
+    expect(await change({ related: ["[[marta-quiroga]]"] })).toMatchObject({
+      ok: false,
+      status: 422,
+    });
+    expect(await change({ source: "Somewhere" })).toMatchObject({ ok: false, status: 422 });
+    expect(await fixture.read(path)).toBe(before);
+    expect(before).not.toContain("…");
+  } finally {
+    await fixture.cleanup();
+  }
+});

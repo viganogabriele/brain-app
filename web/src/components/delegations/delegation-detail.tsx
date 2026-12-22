@@ -40,7 +40,7 @@ export function PersonRefBadge({
   onNavigate?: () => void;
 }) {
   if (person.kind === "self") {
-    return <span data-delegation-self-badge>Tu (self)</span>;
+    return <span data-delegation-self-badge>You</span>;
   }
 
   if (person.resolved && person.path) {
@@ -59,8 +59,8 @@ export function PersonRefBadge({
   return (
     <span
       data-delegation-unresolved
-      title={`Scheda non trovata nel vault: ${person.target}`}
-      aria-label={`${person.label} (scheda non trovata)`}
+      data-tip={`No page in the vault for ${person.target}`}
+      aria-label={`${person.label} (no page in the vault)`}
     >
       <AlertTriangle aria-hidden="true" className="size-3 shrink-0" />
       <span>{person.label}</span>
@@ -104,7 +104,7 @@ export function InlineDelegationText({
           <span
             key={index}
             className="text-warning underline decoration-dotted"
-            title={`Scheda non trovata: ${segment.target}`}
+            data-tip={`No page in the vault for ${segment.target}`}
           >
             {segment.label}
           </span>
@@ -158,7 +158,7 @@ export function ResultLinkView({
 }
 
 /**
- * Shared read-only detail dialog opened identically from both the Incarichi view and Person cards.
+ * Shared read-only detail dialog opened identically from both the Delegations view and Person cards.
  */
 export function DelegationDetailDialog({
   delegation,
@@ -212,8 +212,8 @@ export function DelegationDetailDialog({
           <div data-delegation-detail-note role="note">
             <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
             <span>
-              <strong>Pianificato</strong> indica che il referente è stato individuato, non che
-              l’incarico sia già stato accettato o avviato.
+              <strong>Planned</strong> means a lead was named, not that the work was accepted or
+              started.
             </span>
           </div>
         )}
@@ -222,8 +222,8 @@ export function DelegationDetailDialog({
           <div data-delegation-detail-note data-tone="destructive" role="note">
             <AlertTriangle aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-destructive" />
             <span>
-              Scadenza superata ({due.iso}): lo stato resta <strong>{statusMeta.label}</strong> fino
-              a conferma esplicita nel registro.
+              The due date has passed. The status stays <strong>{statusMeta.label}</strong> until
+              the register says otherwise.
             </span>
           </div>
         )}
@@ -231,7 +231,7 @@ export function DelegationDetailDialog({
         <div data-delegation-detail-grid>
           <div data-delegation-detail-field>
             <span className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-              Guida (Referente)
+              Lead
             </span>
             <div className="flex flex-wrap items-center gap-1.5 text-sm">
               <PersonRefBadge person={delegation.lead} onNavigate={close} />
@@ -240,7 +240,7 @@ export function DelegationDetailDialog({
 
           <div data-delegation-detail-field>
             <span className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-              Contribuisce
+              Contributes
             </span>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
               {delegation.contributors.length > 0 ? (
@@ -253,32 +253,32 @@ export function DelegationDetailDialog({
                   </span>
                 ))
               ) : (
-                <span className="text-muted-foreground">Nessun collaboratore</span>
+                <span className="text-muted-foreground">Nobody else</span>
               )}
             </div>
           </div>
 
           <div data-delegation-detail-field>
             <span className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-              Assegnato da
+              Assigned by
             </span>
             <div className="flex flex-wrap items-center gap-1.5 text-sm">
               {delegation.assignedBy ? (
                 <>
                   <PersonRefBadge person={delegation.assignedBy} onNavigate={close} />
                   {isSelfAssignedDelegation(delegation) && (
-                    <span data-delegation-self-assigned>Preso in carico autonomamente</span>
+                    <span data-delegation-self-assigned>Self-assigned</span>
                   )}
                 </>
               ) : (
-                <span className="text-muted-foreground">Non indicato</span>
+                <span className="text-muted-foreground">Not recorded</span>
               )}
             </div>
           </div>
 
           <div data-delegation-detail-field>
             <span className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-              Scadenza
+              Due
             </span>
             <span className="text-sm">
               {due ? (
@@ -287,7 +287,7 @@ export function DelegationDetailDialog({
                   <span className="font-mono text-xs text-muted-foreground">({due.iso})</span>
                 </>
               ) : (
-                <span className="text-muted-foreground">Nessuna scadenza</span>
+                <span className="text-muted-foreground">No due date</span>
               )}
             </span>
           </div>
@@ -305,7 +305,7 @@ export function DelegationDetailDialog({
 
         <div data-delegation-detail-section>
           <h3 className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-            Prossimo passo
+            Next step
           </h3>
           {delegation.nextStep ? (
             <p className="break-words text-sm leading-relaxed text-foreground">
@@ -316,13 +316,13 @@ export function DelegationDetailDialog({
               />
             </p>
           ) : (
-            <p className="text-sm text-muted-foreground">Nessun prossimo passo indicato.</p>
+            <p className="text-sm text-muted-foreground">No next step recorded.</p>
           )}
         </div>
 
         <div data-delegation-detail-section>
           <h3 className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-            Esito
+            Result
           </h3>
           {delegation.result ? (
             <div className="space-y-1.5">
@@ -335,13 +335,12 @@ export function DelegationDetailDialog({
               </p>
               {openStatus && (
                 <p className="text-xs text-muted-foreground">
-                  Esito parziale registrato: l’incarico rimane aperto finché lo stato non viene
-                  aggiornato nel registro.
+                  A partial result: this stays open until its status changes in the register.
                 </p>
               )}
             </div>
           ) : (
-            <p className="text-sm text-muted-foreground">Nessun esito registrato.</p>
+            <p className="text-sm text-muted-foreground">No result recorded.</p>
           )}
 
           {delegation.resultLink && (
@@ -358,10 +357,10 @@ export function DelegationDetailDialog({
                 to="/items/$"
                 params={{ _splat: delegation.sourcePath }}
                 onClick={close}
-                title={`${delegation.sourcePath}:${delegation.line}`}
+                data-tip={`${delegation.sourcePath}:${delegation.line}`}
               >
                 <FileText aria-hidden="true" />
-                Apri file registro
+                Open the register
               </Link>
             </Button>
 
@@ -373,13 +372,13 @@ export function DelegationDetailDialog({
                     search={{ team: delegation.team, id: delegation.id }}
                     onClick={close}
                   >
-                    Vedi in Incarichi
+                    See in Delegations
                     <ArrowUpRight aria-hidden="true" />
                   </Link>
                 </Button>
               )}
               <Button type="button" variant="secondary" size="sm" onClick={close}>
-                Chiudi
+                Close
               </Button>
             </div>
           </div>

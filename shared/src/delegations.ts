@@ -258,7 +258,7 @@ function personDisplaySortLabel(ref: DelegationPersonRef): string {
 /**
  * Aggregates open workload per person across all teams in alphabetical order (never ranked by load).
  * People known from historical or assigner-only rows are preserved with empty open lists so the UI
- * can show "Nessun incarico aperto registrato" rather than inferring availability.
+ * can show "No open delegations recorded" rather than inferring availability.
  */
 export function buildPersonWorkloads(
   items: readonly DelegationItem[],
@@ -331,7 +331,7 @@ export function buildPersonWorkloads(
     const openItems = sortDelegations([...openById.values()], today);
 
     const teams = [...new Set(openItems.map((entry) => entry.team))].toSorted((left, right) =>
-      formatTeamLabel(left).localeCompare(formatTeamLabel(right), "it"),
+      formatTeamLabel(left).localeCompare(formatTeamLabel(right)),
     );
 
     let plannedCount = 0;

@@ -11,7 +11,9 @@ import { useEffect, useId, useState, type ReactNode } from "react";
 
 import { useLinkTargets } from "../../lib/queries.ts";
 import { cn } from "../../lib/utils.ts";
+import { DatePicker } from "../ui/date-picker.tsx";
 import { Input } from "../ui/input.tsx";
+import { SelectField } from "../ui/select-field.tsx";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../ui/sheet.tsx";
 import { Switch } from "../ui/switch.tsx";
 import { Textarea } from "../ui/textarea.tsx";
@@ -86,41 +88,6 @@ function Row({
   );
 }
 
-interface Choice {
-  value: string;
-  label: string;
-}
-
-function NativeSelect({
-  id,
-  value,
-  onChange,
-  options,
-  label,
-}: {
-  id?: string;
-  value: string;
-  onChange: (value: string) => void;
-  options: Choice[];
-  label?: string;
-}) {
-  return (
-    <select
-      id={id}
-      aria-label={label}
-      className="app-control w-full"
-      value={value}
-      onChange={(event) => onChange(event.target.value)}
-    >
-      {options.map((option) => (
-        <option key={option.value} value={option.value}>
-          {option.label}
-        </option>
-      ))}
-    </select>
-  );
-}
-
 function WhereEditor({
   value,
   collectionName,
@@ -147,7 +114,7 @@ function WhereEditor({
 
         return (
           <div key={key} className="flex items-center gap-2">
-            <NativeSelect
+            <SelectField
               label="Field"
               value={key}
               onChange={(next) => {
@@ -160,7 +127,7 @@ function WhereEditor({
             />
             <span className="text-muted-foreground">=</span>
             {field?.values ? (
-              <NativeSelect
+              <SelectField
                 label="Value"
                 value={textOf(expected)}
                 onChange={(next) => onChange({ ...value, [key]: next })}
@@ -170,7 +137,7 @@ function WhereEditor({
                 ]}
               />
             ) : field?.type === "boolean" ? (
-              <NativeSelect
+              <SelectField
                 label="Value"
                 value={textOf(expected)}
                 onChange={(next) => onChange({ ...value, [key]: next === "true" })}
@@ -218,14 +185,14 @@ function DraftInput({
   onCommit,
   multiline,
   placeholder,
-  type,
+  inputMode,
   id,
 }: {
   value: string;
   onCommit: (value: string) => void;
   multiline?: boolean;
   placeholder?: string;
-  type?: string;
+  inputMode?: "numeric";
   id?: string;
 }) {
   const [draft, setDraft] = useState(value);
@@ -259,7 +226,7 @@ function DraftInput({
   return multiline ? (
     <Textarea {...common} rows={5} onChange={(event) => setDraft(event.target.value)} />
   ) : (
-    <Input {...common} type={type} onChange={(event) => setDraft(event.target.value)} />
+    <Input {...common} inputMode={inputMode} onChange={(event) => setDraft(event.target.value)} />
   );
 }
 
@@ -336,7 +303,7 @@ function OptionInput({
         <Row label={field.label} help={field.help} htmlFor={id}>
           <DraftInput
             id={id}
-            type="number"
+            inputMode="numeric"
             value={str(value)}
             onCommit={(next) =>
               set(next === "" ? undefined : clampNumber(next, field.min, field.max))
@@ -360,8 +327,9 @@ function OptionInput({
     case "select":
       return (
         <Row label={field.label} help={field.help} htmlFor={id}>
-          <NativeSelect
+          <SelectField
             id={id}
+            label={field.label}
             value={str(value, field.options[0]?.value ?? "")}
             // An empty choice ("every origin") removes the option instead of writing `key: ""`.
             onChange={(next) => set(next === "" ? undefined : next)}
@@ -372,8 +340,9 @@ function OptionInput({
     case "collection":
       return (
         <Row label={field.label} help={field.help} htmlFor={id}>
-          <NativeSelect
+          <SelectField
             id={id}
+            label={field.label}
             value={str(value)}
             onChange={(next) => set(next || undefined)}
             options={[
@@ -397,8 +366,9 @@ function OptionInput({
 
       return (
         <Row label={field.label} help={field.help} htmlFor={id}>
-          <NativeSelect
+          <SelectField
             id={id}
+            label={field.label}
             value={str(value)}
             onChange={(next) => set(next || undefined)}
             options={[
@@ -537,11 +507,10 @@ function OptionInput({
     case "date":
       return (
         <Row label={field.label} help={field.help} htmlFor={id}>
-          <Input
-            id={id}
-            type="date"
+          <DatePicker
+            label={field.label}
             value={str(value)}
-            onChange={(event) => set(event.target.value || undefined)}
+            onChange={(next) => set(next || undefined)}
           />
         </Row>
       );
@@ -600,8 +569,7 @@ export function WidgetSettings({
                 </span>
               </SheetTitle>
               <SheetDescription>
-                {definition?.description ?? "Unknown widget type"}. Changes are written to the
-                dashboard file as you go.
+                {definition?.description ?? "Unknown widget type"}. Changes are saved as you go.
               </SheetDescription>
             </SheetHeader>
             <div className="flex flex-1 flex-col gap-6 overflow-y-auto border-t px-6 py-6">

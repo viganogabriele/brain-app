@@ -17,28 +17,28 @@ export const DELEGATION_STATUS_META: Record<
   { label: string; description: string; icon: LucideIcon }
 > = {
   planned: {
-    label: "Pianificato",
-    description: "Referente individuato, non ancora accettato o avviato",
+    label: "Planned",
+    description: "A lead was named; not accepted or started yet",
     icon: CalendarClock,
   },
   in_progress: {
-    label: "In corso",
-    description: "Lavoro avviato e in avanzamento",
+    label: "In progress",
+    description: "Work has started",
     icon: Timer,
   },
   waiting: {
-    label: "In attesa",
-    description: "In attesa di conferma, risposta o sblocco esterno",
+    label: "Waiting",
+    description: "Waiting for an answer or for someone else",
     icon: Clock,
   },
   done: {
-    label: "Completato",
-    description: "Incarico chiuso con esito confermato",
+    label: "Done",
+    description: "Closed with a confirmed result",
     icon: CheckCircle2,
   },
   cancelled: {
-    label: "Annullato",
-    description: "Incarico chiuso senza prosecuzione",
+    label: "Cancelled",
+    description: "Closed without going further",
     icon: XCircle,
   },
 };
@@ -55,7 +55,7 @@ export function formatIsoDate(iso: string): string {
 
   if (Number.isNaN(time)) return iso;
 
-  return new Intl.DateTimeFormat("it-IT", {
+  return new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -75,18 +75,18 @@ export function formatDelegationDue(
 
   if (urgency === "overdue" && daysUntilDue !== null) {
     const overdueDays = Math.abs(daysUntilDue);
-    urgencyLabel = overdueDays === 1 ? "Scaduto ieri" : `Scaduto da ${overdueDays}g`;
+    urgencyLabel = overdueDays === 1 ? "Due yesterday" : `${overdueDays} days overdue`;
   } else if (urgency === "due_today") {
-    urgencyLabel = "Scade oggi";
+    urgencyLabel = "Due today";
   } else if (urgency === "due_soon" && daysUntilDue !== null) {
-    urgencyLabel = daysUntilDue === 1 ? "Scade domani" : `Tra ${daysUntilDue}g`;
+    urgencyLabel = daysUntilDue === 1 ? "Due tomorrow" : `In ${daysUntilDue} days`;
   }
 
   return { iso: item.due, dateLabel, urgency, urgencyLabel };
 }
 
 export function personRefLabel(ref: DelegationPersonRef): string {
-  return ref.kind === "self" ? "Tu (self)" : ref.label;
+  return ref.kind === "self" ? "You" : ref.label;
 }
 
 export interface SelectOption {
@@ -100,7 +100,7 @@ export function buildTeamOptions(items: readonly DelegationItem[]): SelectOption
   for (const item of items) slugs.add(item.team);
 
   return [...slugs]
-    .toSorted((left, right) => formatTeamLabel(left).localeCompare(formatTeamLabel(right), "it"))
+    .toSorted((left, right) => formatTeamLabel(left).localeCompare(formatTeamLabel(right)))
     .map((slug) => ({ value: slug, label: formatTeamLabel(slug) }));
 }
 
@@ -115,10 +115,10 @@ export function buildPersonOptions(items: readonly DelegationItem[]): SelectOpti
     if (map.has(key)) return;
 
     if (ref.kind === "self") {
-      map.set(key, { label: "Tu (self)", isSelf: true, resolved: true });
+      map.set(key, { label: "You", isSelf: true, resolved: true });
     } else {
       map.set(key, {
-        label: ref.resolved ? ref.label : `${ref.label} (non risolta)`,
+        label: ref.resolved ? ref.label : `${ref.label} (no page)`,
         isSelf: false,
         resolved: ref.resolved,
       });
@@ -139,7 +139,7 @@ export function buildPersonOptions(items: readonly DelegationItem[]): SelectOpti
 
       if (left.resolved !== right.resolved) return left.resolved ? -1 : 1;
 
-      return left.label.localeCompare(right.label, "it");
+      return left.label.localeCompare(right.label);
     })
     .map(([value, entry]) => ({ value, label: entry.label }));
 }

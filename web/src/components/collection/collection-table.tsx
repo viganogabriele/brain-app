@@ -14,7 +14,7 @@ import { Button } from "../ui/button.tsx";
 import { EditItemDialog } from "../edit/edit-item-dialog.tsx";
 import { ItemRow, ItemTitle } from "./item-card.tsx";
 import { TaskCheckbox } from "../edit/task-checkbox.tsx";
-import { fieldLabel, overviewFields, visibleFields } from "./presentation.ts";
+import { fieldLabel, goesByName, overviewFields, visibleFields } from "./presentation.ts";
 import "./collection.css";
 
 export function CollectionTable({
@@ -34,7 +34,7 @@ export function CollectionTable({
 }) {
   const [allFields, setAllFields] = useState(false);
   const [limit, setLimit] = useState(25);
-  const monogram = !collection.doneField;
+  const monogram = goesByName(collection) && !collection.doneField;
 
   const all = visibleFields(collection).filter(
     (field) => field.name !== collection.titleField && field.name !== collection.doneField,

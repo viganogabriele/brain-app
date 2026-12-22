@@ -95,8 +95,10 @@
   white-space: nowrap;
   font-weight: 500;
 }
-[data-today-stale-name]:hover {
-  color: var(--primary);
+@media (hover: hover) {
+  [data-today-stale-name]:hover {
+    color: var(--primary);
+  }
 }
 @media (pointer: coarse) {
   [data-today-stale-name] {

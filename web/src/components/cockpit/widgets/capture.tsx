@@ -76,7 +76,7 @@ function TaskRow({
             "min-w-0 flex-1 truncate rounded-md text-left text-sm transition-colors hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary",
             task.done && "text-muted-foreground line-through",
           )}
-          title={task.notes ? `${task.title}\n\n${task.notes}` : task.title}
+          data-tip={task.notes ? `${task.title}\n\n${task.notes}` : task.title}
         >
           {task.title}
         </button>
@@ -218,7 +218,7 @@ export function TasksAside() {
   const open = tasks.data.filter((task) => !task.done).length;
 
   return (
-    <span className="widget-count" title={`${open} open tasks`}>
+    <span className="widget-count" data-tip={`${open} open tasks`}>
       {open}
       <span className="sr-only"> open</span>
     </span>
@@ -503,7 +503,7 @@ export function LinksWidget({ options }: WidgetProps) {
                 {content}
               </a>
             ) : (
-              <span className={cn(className, "opacity-60")} title={link.url}>
+              <span className={cn(className, "opacity-60")} data-tip={link.url}>
                 {content}
               </span>
             )}

@@ -527,8 +527,10 @@ summary {
     background 160ms var(--ease-out),
     color 160ms var(--ease-out);
 }
-[data-segmented] > button:hover {
-  color: var(--foreground);
+@media (hover: hover) {
+  [data-segmented] > button:hover {
+    color: var(--foreground);
+  }
 }
 [data-segmented] > button[aria-pressed="true"] {
   background: var(--raised-strong);
@@ -556,21 +558,6 @@ summary {
   height: 36px;
   padding-inline: 12px;
   font-size: 13px;
-}
-@utility collection-query {
-  flex: 1 1 200px;
-  max-width: 420px;
-  min-width: 0;
-}
-@utility filter-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 16px;
-  align-items: end;
-  border: 1px solid var(--border);
-  padding: 20px;
-  border-radius: var(--radius);
-  background: var(--card);
 }
 @utility edit-form-grid {
   display: grid;
@@ -633,16 +620,8 @@ summary {
   .edit-form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .collection-query {
-    flex-basis: 100%;
-    order: 3;
-    max-width: none;
-  }
   .section-toolbar {
     gap: 12px;
-  }
-  .filter-grid {
-    padding: 20px;
   }
 }
 
@@ -693,9 +672,11 @@ summary {
   color: var(--subtle-foreground);
   cursor: pointer;
 }
-.note-folder:hover,
-.note-choice:hover {
-  background: var(--muted);
+@media (hover: hover) {
+  .note-folder:hover,
+  .note-choice:hover {
+    background: var(--muted);
+  }
 }
 .note-choice[aria-pressed="true"] {
   background: var(--accent);
@@ -840,8 +821,10 @@ summary {
   border-radius: var(--radius);
   font-size: 14px;
 }
-.github-entry:hover {
-  background: var(--muted);
+@media (hover: hover) {
+  .github-entry:hover {
+    background: var(--muted);
+  }
 }
 @media (width < 1100px) {
   .github-columns {
@@ -915,8 +898,10 @@ summary {
   padding: 12px 16px;
   border-radius: 16px;
   transition: background 180ms ease-out;
-  &:hover {
-    background: var(--raised);
+  @media (hover: hover) {
+    &:hover {
+      background: var(--raised);
+    }
   }
 }
 ::selection {

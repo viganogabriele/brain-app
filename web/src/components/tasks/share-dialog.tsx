@@ -68,7 +68,7 @@ function ShareForm({ task }: { task: AppTask }) {
         </div>
       )}
       <div className="space-y-2">
-        <label htmlFor="share-person" className="text-xs font-medium text-muted-foreground">
+        <label htmlFor="share-person" className="block text-xs font-medium text-muted-foreground">
           Who is it for? <span className="font-normal">Only you see this.</span>
         </label>
         <Input

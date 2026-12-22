@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { addDays, todayIn } from "@brain/shared";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
+import { readAppName } from "../../src/cockpit/app-name.ts";
 import { createCockpitService } from "../../src/cockpit/service.ts";
 import { GitQueue } from "../../src/git/queue.ts";
 import { VaultIndex } from "../../src/index/vault-index.ts";
@@ -24,7 +25,7 @@ afterEach(async () => {
   for (const cleanup of cleanups.splice(0)) await cleanup();
 });
 
-async function fixture(options: { bare?: boolean; timezone?: string } = {}) {
+async function fixture(options: { bare?: boolean; timezone?: string; author?: string } = {}) {
   const vault = await copyExampleVault({ git: true });
 
   cleanups.push(vault.cleanup);
@@ -48,6 +49,7 @@ async function fixture(options: { bare?: boolean; timezone?: string } = {}) {
     root: vault.root,
     index,
     queue,
+    author: options.author ?? null,
     timezone: options.timezone ?? "UTC",
     changed: () => {
       changes += 1;
@@ -82,6 +84,16 @@ describe("cockpit files", () => {
     // Built from structure: the example vault has a board view and a stale field.
     expect(files.dashboards[0]?.source).toContain("type: breakdown");
     expect(files.dashboards[0]?.source).toContain("type: stale");
+  });
+
+  it("takes the first name of whoever the commits are made as, before a theme says otherwise", async () => {
+    const { cockpit, root } = await fixture({ bare: true, author: "Ada Lovelace" });
+
+    expect((await cockpit.read()).theme.source).toContain("name: Ada\n");
+    expect(await readAppName(root, "Ada Lovelace")).toBe("Ada");
+    await mkdir(join(root, ".brain"), { recursive: true });
+    await writeFile(join(root, ".brain/theme.md"), "---\nname: Atlas\n---\n");
+    expect(await readAppName(root, "Ada Lovelace")).toBe("Atlas");
   });
 
   it("creates a file with one app commit and reports it", async () => {

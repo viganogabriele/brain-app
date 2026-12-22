@@ -233,7 +233,7 @@ function clamped(min: number, max: number, fallback: number) {
 }
 
 export const ThemeSchema = z.object({
-  /** How the app greets you. Empty: no name. */
+  /** What the app is called, and how it greets you. */
   name: z.string().max(60).catch(""),
   accent: AccentSchema.catch("aurora"),
   /** A second colour for gradients; defaults to a hue shift of the accent. */
@@ -258,6 +258,11 @@ export const ThemeSchema = z.object({
 export type Theme = z.infer<typeof ThemeSchema>;
 
 export const DEFAULT_THEME: Theme = ThemeSchema.parse({});
+
+/** The name on screen everywhere: the theme's `name`, or a neutral one while none is set. */
+export function appNameOf(theme: Pick<Theme, "name">): string {
+  return theme.name.trim() || "Brain";
+}
 
 export interface ParsedTheme {
   theme: Theme;
@@ -286,10 +291,10 @@ export function themeExtras(source: string): YamlRecord {
 
 export const DEFAULT_THEME_BODY = `# Theme
 
-This file sets how brain looks. Edit the frontmatter by hand or from **Customize** in the app:
+This file sets the name of the app and how it looks. Edit the frontmatter by hand or from **Settings → Appearance** in the app:
 every change made there is written back here as a commit.
 
-- **name**: how the greeting addresses you
+- **name**: what the app is called, and how it greets you
 - **accent**: ${Object.keys(ACCENTS).join(", ")}, or any hex colour such as \`#ff7a59\`
 - **accent2**: optional second colour for gradients
 - **background**: ${BACKGROUNDS.join(", ")}
@@ -303,7 +308,7 @@ every change made there is written back here as a commit.
 - **sidebar**: order of the sidebar sections (dashboards, workspace, collections)
 `;
 
-/** The theme.md brain generates before one exists; `name` is a guess (the git author's first name). */
+/** The theme.md the app generates before one exists; `name` is a guess (the git author's first name). */
 export function defaultThemeSource(name = ""): string {
   return serializeTheme({ ...DEFAULT_THEME, name }, DEFAULT_THEME_BODY);
 }

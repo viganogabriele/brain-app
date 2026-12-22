@@ -66,8 +66,7 @@ export function WidgetGallery({
         <DialogHeader>
           <DialogTitle>Add to this space</DialogTitle>
           <DialogDescription>
-            Each widget is a <code className="font-mono text-foreground">```widget</code> block in
-            the dashboard's Markdown file.
+            Pick what to show. You can move and resize it after.
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap gap-1.5">
@@ -124,9 +123,6 @@ export function WidgetGallery({
                 <span className="min-w-0">
                   <span className="flex items-center gap-2 text-sm font-medium">
                     {definition.label}
-                    <span className="font-mono text-3xs text-muted-foreground">
-                      {definition.type}
-                    </span>
                   </span>
                   <span className="mt-0.5 block text-xs leading-relaxed text-muted-foreground">
                     {definition.description}

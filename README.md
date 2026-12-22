@@ -256,7 +256,7 @@ Variables set in your shell win over `.env`. Without `AUTH_MODE` the server list
 | `VAULT_PATH`                          | required            | the vault's git clone                                                                                |
 | `DATA_PATH`                           | `./data`            | where `app.db` lives                                                                                 |
 | `GIT_REMOTE`                          | none                | remote to pull from and push to; none means local only                                               |
-| `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL` | git config          | identity of every commit                                                                             |
+| `GIT_AUTHOR_NAME`, `GIT_AUTHOR_EMAIL` | git config          | identity of every commit; first name = app name until theme.md sets one                              |
 | `AUTH_MODE`                           | `none`              | `oidc`, `tailscale` or `none` (loopback only)                                                        |
 | `PORT`, `HOST`                        | `3000`, `127.0.0.1` | where the server listens                                                                             |
 | `TZ`                                  | system              | timezone for Today and the agenda                                                                    |

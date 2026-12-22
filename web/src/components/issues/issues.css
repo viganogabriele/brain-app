@@ -53,8 +53,10 @@
     background 200ms var(--ease-out);
 }
 
-[data-issue-quick-add-bar]:hover {
-  border-color: var(--border-strong);
+@media (hover: hover) {
+  [data-issue-quick-add-bar]:hover {
+    border-color: var(--border-strong);
+  }
 }
 
 [data-issue-quick-add-bar]:focus-within {
@@ -132,8 +134,10 @@
   opacity: 0.75;
 }
 
-[data-issue-quick-add-submit]:hover:not(:disabled) {
-  background: color-mix(in oklab, var(--primary) 88%, white);
+@media (hover: hover) {
+  [data-issue-quick-add-submit]:hover:not(:disabled) {
+    background: color-mix(in oklab, var(--primary) 88%, white);
+  }
 }
 
 [data-issue-quick-add-submit]:active:not(:disabled) {
@@ -178,9 +182,11 @@
     color 160ms var(--ease-out);
 }
 
-[data-issue-chip]:hover {
-  background: var(--raised);
-  color: var(--foreground);
+@media (hover: hover) {
+  [data-issue-chip]:hover {
+    background: var(--raised);
+    color: var(--foreground);
+  }
 }
 
 [data-issue-chip][aria-pressed="true"] {
@@ -281,9 +287,11 @@
     border-color 160ms var(--ease-out);
 }
 
-[data-issue-row]:hover {
-  border-color: var(--border-strong);
-  background: var(--raised-strong);
+@media (hover: hover) {
+  [data-issue-row]:hover {
+    border-color: var(--border-strong);
+    background: var(--raised-strong);
+  }
 }
 
 [data-issue-row][data-done="true"],
@@ -309,9 +317,11 @@
     color 160ms var(--ease-out);
 }
 
-[data-issue-status-btn]:hover {
-  border-color: var(--border-strong);
-  color: var(--foreground);
+@media (hover: hover) {
+  [data-issue-status-btn]:hover {
+    border-color: var(--border-strong);
+    color: var(--foreground);
+  }
 }
 
 [data-issue-status-btn][data-status="evaluating"] {
@@ -351,8 +361,10 @@
   cursor: pointer;
 }
 
-[data-issue-title-btn]:hover {
-  color: var(--primary);
+@media (hover: hover) {
+  [data-issue-title-btn]:hover {
+    color: var(--primary);
+  }
 }
 
 [data-issue-row][data-done="true"] [data-issue-title-btn] {
@@ -479,9 +491,11 @@
   transition: background-color 160ms var(--ease-out);
 }
 
-[data-issue-project-link]:hover {
-  background: var(--raised-strong);
-  color: var(--primary);
+@media (hover: hover) {
+  [data-issue-project-link]:hover {
+    background: var(--raised-strong);
+    color: var(--primary);
+  }
 }
 
 [data-issue-actions] {
@@ -522,8 +536,9 @@
 
 @container (width < 520px) {
   [data-issues-search] {
-    width: 100%;
-    order: 3;
+    flex: 1 1 calc(100% - 140px);
+    width: auto;
+    margin-left: 0;
   }
   [data-issue-actions] {
     flex-direction: column-reverse;

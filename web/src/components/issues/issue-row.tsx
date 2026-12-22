@@ -116,7 +116,7 @@ export function IssueRow({
               data-issue-status-btn
               data-status={issue.status}
               aria-label={`Change status for ${issue.title} (currently ${statusMeta.label})`}
-              title={`Status: ${statusMeta.label}`}
+              data-tip={`Status: ${statusMeta.label}`}
             >
               <StatusIcon className="size-4" aria-hidden="true" />
             </button>
@@ -190,7 +190,7 @@ export function IssueRow({
             <time
               className="text-xs tabular-nums text-muted-foreground"
               dateTime={issue.createdAt}
-              title={`Created ${createdDate}`}
+              data-tip={`Created ${createdDate}`}
             >
               {relativeAge(createdDate, today)}
             </time>
@@ -218,7 +218,7 @@ export function IssueRow({
               variant="ghost"
               size="icon-sm"
               aria-label={`Convert ${issue.title} to task`}
-              title="Convert to task"
+              data-tip="Convert to task"
               onClick={() => setConverting(true)}
             >
               <ListPlus aria-hidden="true" />

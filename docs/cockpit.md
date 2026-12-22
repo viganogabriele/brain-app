@@ -1,6 +1,6 @@
 # The cockpit: dashboards and theme as Markdown
 
-brain's home page, its other "spaces" and its look are not settings in a database: they are two kinds of
+The app's name, its home page, its other "spaces" and its look are not settings in a database: they are two kinds of
 Markdown file inside the vault. They are versioned with the rest of the vault, can be edited in any editor,
 and the app follows every change within a second.
 
@@ -13,7 +13,7 @@ and the app follows every change within a second.
 ```
 
 Nothing here is required. Until a file exists the app generates it from the vault's structure (the git
-author's first name for the greeting; widgets chosen from collections, views and field types, never from
+author's first name, from `GIT_AUTHOR_NAME` or the git configuration, for the app's name; widgets chosen from collections, views and field types, never from
 collection names) and writes it on the first change made in the app. Every change made in the app is one
 commit, `app: customize .brain/dashboards/home.md`, that Undo and git can revert like any other.
 
@@ -21,7 +21,7 @@ commit, `app: customize .brain/dashboards/home.md`, that Undo and git can revert
 
 ```markdown
 ---
-name: Ada # how the greeting addresses you
+name: Ada # the app's name (sidebar, browser tab, installed app, sign-in page) and the greeting
 accent: aurora # aurora, violet, cyan, lime, mint, amber, coral, rose, ice, or a #hex colour
 accent2: "#c084fc" # optional second colour for gradients; derived from the accent when absent
 background: aurora # aurora, nebula, grid, stars, mesh, plain
@@ -38,6 +38,9 @@ sidebar: [dashboards, collections] # order of the sidebar sections, below Home, 
 
 Anything below the frontmatter is yours: the app keeps it as it is.
 ```
+
+The name is also shown to a visitor who has not signed in, on the sign-in page and as the title of the
+installed app: leave out anything you would not put there.
 
 Every key falls back to its default on its own, so a typo never breaks the page. Keys the app does not know
 are kept when it rewrites the file. **Settings → Appearance** (`⌘,`) edits the same keys with a live preview; `⌘K`

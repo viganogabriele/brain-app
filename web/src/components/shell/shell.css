@@ -113,9 +113,13 @@
   line-height: 1.2;
   transition: color 180ms var(--ease-out);
 }
-[data-hub-tabs] a:hover,
 [data-hub-tabs] a[aria-current="page"] {
   color: var(--foreground);
+}
+@media (hover: hover) {
+  [data-hub-tabs] a:hover {
+    color: var(--foreground);
+  }
 }
 [data-hub-tabs] a:focus-visible {
   outline-offset: -2px;

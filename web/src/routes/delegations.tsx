@@ -61,9 +61,9 @@ export const Route = createFileRoute("/delegations")({
 });
 
 const SCOPE_TABS: Array<{ value: ScopeFilter; label: string }> = [
-  { value: "open", label: "Aperti" },
-  { value: "history", label: "Storico" },
-  { value: "all", label: "Tutti" },
+  { value: "open", label: "Open" },
+  { value: "history", label: "History" },
+  { value: "all", label: "All" },
 ];
 
 function DelegationsPage() {
@@ -170,16 +170,16 @@ function DelegationsPage() {
           const needle = textQuery.trim().toLowerCase();
 
           const peopleText = [
-            entry.lead.kind === "self" ? "self tu" : entry.lead.label,
+            entry.lead.kind === "self" ? "self you" : entry.lead.label,
             ...entry.contributors.map((person) =>
-              person.kind === "self" ? "self tu" : person.label,
+              person.kind === "self" ? "self you" : person.label,
             ),
             entry.assignedBy
               ? entry.assignedBy.kind === "self"
-                ? "self tu"
+                ? "self you"
                 : entry.assignedBy.label
               : "",
-            isSelfAssignedDelegation(entry) ? "autonomo preso in carico autonomamente" : "",
+            isSelfAssignedDelegation(entry) ? "self-assigned" : "",
           ].join(" ");
 
           const haystack = [
@@ -244,7 +244,7 @@ function DelegationsPage() {
 
           const haystack = [
             personRefLabel(entry.person),
-            entry.person.kind === "self" ? "self tu" : entry.person.slug,
+            entry.person.kind === "self" ? "self you" : entry.person.slug,
             ...entry.teams.flatMap((team) => [team, formatTeamLabel(team)]),
             ...entry.openItems.flatMap((item) => [item.title, item.id, item.nextStep ?? ""]),
           ]
@@ -351,33 +351,22 @@ function DelegationsPage() {
     <div data-delegations-page className="page-content">
       <div data-delegations-intro>
         <PageHeader
-          title="Incarichi"
+          title="Delegations"
           count={openAll.length}
           description={
             register?.found && all.length > 0 ? (
               <span data-delegations-summary>
                 {overdueAll.length > 0 && (
-                  <span data-tone="overdue">
-                    {overdueAll.length} {overdueAll.length === 1 ? "scaduto" : "scaduti"}
-                  </span>
+                  <span data-tone="overdue">{overdueAll.length} overdue</span>
                 )}
-                {soonAll.length > 0 && <span data-tone="soon">{soonAll.length} in scadenza</span>}
-                <span data-tone="open">
-                  {openAll.length} {openAll.length === 1 ? "aperto" : "aperti"}
-                </span>
-                {inProgressAll.length > 0 && <span>{inProgressAll.length} in corso</span>}
-                {plannedAll.length > 0 && (
-                  <span>
-                    {plannedAll.length} {plannedAll.length === 1 ? "pianificato" : "pianificati"}
-                  </span>
-                )}
-                <span>{historyAll.length} in storico</span>
+                {soonAll.length > 0 && <span data-tone="soon">{soonAll.length} due soon</span>}
+                <span data-tone="open">{openAll.length} open</span>
+                {inProgressAll.length > 0 && <span>{inProgressAll.length} in progress</span>}
+                {plannedAll.length > 0 && <span>{plannedAll.length} planned</span>}
+                {historyAll.length > 0 && <span>{historyAll.length} closed</span>}
               </span>
             ) : (
-              <>
-                Deleghe e responsabilità lette dal registro nel vault,{" "}
-                <span className="text-foreground">aggiornate al refresh.</span>
-              </>
+              <>Who is doing what, read from the register in your vault.</>
             )
           }
         />
@@ -393,17 +382,17 @@ function DelegationsPage() {
         {!query.isPending && !query.isError && register && !register.found && (
           <EmptyState
             icon={ClipboardList}
-            title="Nessun registro incarichi trovato"
+            title="No delegation register yet"
             description={
               isPrivate
-                ? "Nel vault configurato non è presente un file delegations.md con la tabella degli incarichi."
-                : "Nel vault visibile non è presente un registro incarichi. Se il file ha private: true nel frontmatter, attiva la modalità privata per consultarlo."
+                ? "Add a delegations.md file with a table of delegations to your vault and they show up here."
+                : "If the register is marked private, show private items to see it."
             }
             action={
               !isPrivate ? (
                 <Button type="button" variant="outline" onClick={() => setPrivate(true)}>
                   <Eye aria-hidden="true" />
-                  Mostra file privati
+                  Show private items
                 </Button>
               ) : undefined
             }
@@ -414,7 +403,7 @@ function DelegationsPage() {
           <>
             <div className="space-y-3">
               <div data-delegations-toolbar>
-                <div data-delegations-scope-bar role="group" aria-label="Modalità vista incarichi">
+                <div data-delegations-scope-bar role="group" aria-label="View">
                   <Button
                     type="button"
                     variant={view === "list" ? "secondary" : "ghost"}
@@ -423,7 +412,7 @@ function DelegationsPage() {
                     onClick={() => updateSearch({ view: undefined })}
                   >
                     <List aria-hidden="true" className="size-3.5" />
-                    Elenco
+                    List
                   </Button>
                   <Button
                     type="button"
@@ -433,7 +422,7 @@ function DelegationsPage() {
                     onClick={() => updateSearch({ view: "people" })}
                   >
                     <Users aria-hidden="true" className="size-3.5" />
-                    Carico per persona
+                    By person
                     <span data-delegations-scope-count aria-hidden="true">
                       {visibleWorkloads.length}
                     </span>
@@ -444,7 +433,7 @@ function DelegationsPage() {
                   <div
                     data-delegations-scope-bar
                     role="group"
-                    aria-label="Filtra incarichi per stato apertura"
+                    aria-label="Filter by open or closed"
                   >
                     {SCOPE_TABS.map((tab) => (
                       <Button
@@ -466,7 +455,7 @@ function DelegationsPage() {
               </div>
 
               {teamOptions.length > 1 && (
-                <div data-delegations-team-bar role="group" aria-label="Filtri rapidi per team">
+                <div data-delegations-team-bar role="group" aria-label="Filter by team">
                   <Button
                     type="button"
                     variant={teamFilter === "" ? "secondary" : "outline"}
@@ -474,7 +463,7 @@ function DelegationsPage() {
                     aria-pressed={teamFilter === ""}
                     onClick={() => updateSearch({ team: undefined })}
                   >
-                    Tutti i team
+                    All teams
                     <span data-delegations-scope-count aria-hidden="true">
                       {teamQuickCounts.total}
                     </span>
@@ -505,29 +494,29 @@ function DelegationsPage() {
                 <Input
                   ref={searchInputRef}
                   type="search"
-                  aria-label="Cerca incarichi"
+                  aria-label="Search delegations"
                   placeholder={
                     view === "people"
-                      ? "Cerca persona, team o incarico aperto…"
-                      : "Cerca titolo, persona, prossimo passo, esito o ID…"
+                      ? "Search a person, team or delegation…"
+                      : "Search delegations…"
                   }
                   value={textQuery}
                   onChange={(event) => updateSearch({ q: event.target.value })}
                 />
 
                 <SelectField
-                  label="Filtra per persona"
+                  label="Filter by person"
                   value={personFilter}
-                  options={[{ value: "", label: "Tutte le persone" }, ...personOptions]}
+                  options={[{ value: "", label: "Everyone" }, ...personOptions]}
                   onChange={(value) => updateSearch({ person: value || undefined })}
                 />
 
                 {view === "list" && (
                   <SelectField
-                    label="Filtra per stato"
+                    label="Filter by status"
                     value={statusFilter}
                     options={[
-                      { value: "", label: "Tutti gli stati" },
+                      { value: "", label: "Any status" },
                       ...DELEGATION_STATUSES.map((value) => ({
                         value,
                         label: DELEGATION_STATUS_META[value].label,
@@ -552,21 +541,23 @@ function DelegationsPage() {
                     }
                   >
                     <RotateCcw aria-hidden="true" />
-                    Azzera filtri
+                    Clear filters
                   </Button>
                 )}
               </div>
             </div>
 
             {warnings.length > 0 && (
-              <section aria-label="Avvisi del registro" data-delegations-warnings>
+              <section aria-label="Register warnings" data-delegations-warnings>
                 <Disclosure
                   title={
                     <>
                       <AlertTriangle aria-hidden="true" className="size-4 text-warning" />
                       <span>
                         {warnings.length}{" "}
-                        {warnings.length === 1 ? "avviso nel registro" : "avvisi nel registro"}
+                        {warnings.length === 1
+                          ? "warning in the register"
+                          : "warnings in the register"}
                       </span>
                     </>
                   }
@@ -624,17 +615,17 @@ function DelegationsPage() {
                 icon={hasFilters ? Search : ClipboardList}
                 title={
                   hasFilters
-                    ? "Nessun incarico corrisponde ai filtri"
+                    ? "No delegation matches these filters"
                     : scope === "history"
-                      ? "Nessun incarico nello storico"
+                      ? "Nothing in the history yet"
                       : scope === "open"
-                        ? "Nessun incarico aperto registrato"
-                        : "Registro incarichi vuoto"
+                        ? "No open delegations recorded"
+                        : "The register is empty"
                 }
                 description={
                   hasFilters
-                    ? "Prova a modificare o azzerare i filtri per team, persona o stato."
-                    : "Le righe valide presenti nel file delegations.md compaiono qui automaticamente."
+                    ? "Change or clear the filters for team, person or status."
+                    : "Every valid row of delegations.md shows up here."
                 }
                 action={
                   hasFilters ? (
@@ -650,7 +641,7 @@ function DelegationsPage() {
                         })
                       }
                     >
-                      Azzera filtri
+                      Clear filters
                     </Button>
                   ) : undefined
                 }
@@ -661,7 +652,7 @@ function DelegationsPage() {
                   <div data-delegation-group-header>
                     <span data-delegation-group-dot data-tone="urgent" aria-hidden="true" />
                     <h3 className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-                      In scadenza o scaduti
+                      Due soon or overdue
                     </h3>
                     <span className="text-xs tabular-nums text-muted-foreground">
                       {urgentVisible.length}
@@ -675,7 +666,7 @@ function DelegationsPage() {
                     <div data-delegation-group-header>
                       <span data-delegation-group-dot data-tone="open" aria-hidden="true" />
                       <h3 className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-                        Altri incarichi aperti
+                        Other open delegations
                       </h3>
                       <span className="text-xs tabular-nums text-muted-foreground">
                         {nonUrgentVisible.length}

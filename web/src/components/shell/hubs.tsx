@@ -10,7 +10,7 @@ export const HUBS = {
     { to: "/tasks", label: "Tasks" },
     { to: "/today", label: "Today" },
     { to: "/issues", label: "Issues" },
-    { to: "/delegations", label: "Incarichi" },
+    { to: "/delegations", label: "Delegations" },
   ],
   notes: [
     { to: "/notes", label: "Notes" },

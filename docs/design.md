@@ -168,7 +168,7 @@ sit at the bottom. The active entry has an accent-tinted pill that slides betwee
 bar and no breadcrumb: an item's page starts with a link to its collection.
 
 Pages that belong together are tabs (`HubTabs`, `shell/hubs.tsx`), not entries of the sidebar: Tasks · Today ·
-Issues · Incarichi, Notes · Documents, Appearance · AI agents · Problems. The active tab is the page's visible
+Issues · Delegations, Notes · Documents, Appearance · AI agents · Problems. The active tab is the page's visible
 title; `PageHeader` then keeps its `h1` for screen readers only.
 
 Phone: header with the orb, search and private control; a floating dock **Home · Tasks · Browse · +** with a
@@ -190,7 +190,7 @@ Cards in a responsive grid (one column on the phone, two on desktop):
 
 1. **Due and upcoming** (widest card): grouped by day ("Today", "Tomorrow", weekday + date), overdue group
    first in warning colour. Each row: collection dot, title, collection label, the date field name in mono
-   muted. Items of collections with a `done` field get a checkbox (read-only until Phase 4). A quick-add input
+   muted. Items of collections with a `done` field get a checkbox. A quick-add input
    at the bottom ("Add a task…").
 2. **Getting stale** lists up to five items, oldest first, with their title and relative age.
 3. **Problems**: the count, big number in mono, links to Problems (the old "health" card).
@@ -201,14 +201,14 @@ Cards in a responsive grid (one column on the phone, two on desktop):
 ## Collection view (D11 tables, D3 board, D4 calendar → SPEC §5.3)
 
 - Header: icon + label + count; toolbar: view switch (Table / Board / Calendar, only the supported ones),
-  search input, filter, sort, "+ New" (disabled until Phase 4).
+  search input, filter, sort, "New item".
 - **Table** (the canvas People/Events tables are the model): sticky header, first column the title (bold)
   with the slug in mono muted beneath on desktop; one column per field; dates as relative age with the exact
   date in a tooltip; numbers right-aligned with an inline bar (`bg-primary/30`) proportional to the column
   max; enums as small pills; links as chips with the target's title; lists as comma-separated pills. On the
   phone the table becomes a card list (title + summary fields).
 - **Board**: one column per enum value (declared order), column header with value and count; cards show
-  title and summary fields; drag is Phase 4 (a toast previews the write: "status: raw → draft").
+  title and summary fields; drag, or "Move to", writes the new value.
 - **Calendar**: month grid, items as chips on their day coloured by collection, ‹ › month navigation and
   "Today". On the phone: a week list instead of the grid.
 
@@ -247,8 +247,9 @@ the side card is a bottom sheet.
 
 ## Search (D18 → SPEC §5.6)
 
-`⌘K` dialog (shadcn Command): input, results grouped "Items" (title, collection dot, path in mono muted,
-snippet) and "Actions" for navigation and quick commands.
+`⌘K` dialog (shadcn Command): a borderless field over the rows. "Go to" lists the pages, spaces and
+collections with their icons; "Items" shows collection dot, title, one line of plain text around the match,
+and the collection's name on the right. File paths stay on the item page.
 On the phone it opens full screen from the header search button.
 
 ## Problems (D17 → SPEC §5.7)
