@@ -1,5 +1,47 @@
-[data-slot="dialog-content"]:has([data-search-palette]) [cmdk-item] {
-  min-height: calc(var(--spacing) * 11);
+[data-slot="dialog-content"]:has([data-search-palette]) {
+  padding: 0;
+}
+[data-search-field] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 6px;
+  border-bottom: 1px solid var(--border);
+}
+[data-search-field] [data-slot="command-input-wrapper"] {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+}
+/* The whole field is the search box, so the ring would only draw a second box inside it. */
+[data-search-field] [data-slot="command-input-wrapper"] input {
+  padding-inline: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  font-size: 16px;
+}
+[data-search-field]:focus-within {
+  border-bottom-color: var(--primary);
+}
+[data-search-palette] [cmdk-list] {
+  padding: 8px;
+}
+[data-search-palette] [cmdk-item] {
+  min-height: 44px;
+  gap: 12px;
+  border-radius: 14px;
+}
+[data-search-result] {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+[data-search-result] > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 @media (width < 48rem) {
@@ -7,23 +49,31 @@
     inset: 0;
     width: 100%;
     max-width: none;
-    height: 100dvh;
+    height: calc(100dvh - var(--keyboard-inset, 0px));
+    max-height: none;
     transform: none;
     translate: none;
     border-radius: 0;
-    padding-top: calc(1.5rem + env(safe-area-inset-top));
-    padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  /* The field stays put and only the rows under it scroll. */
+  [data-slot="dialog-content"]:has([data-search-palette]) [data-slot="scroll-area-viewport"] {
+    max-height: none;
   }
 
   [data-slot="dialog-content"]:has([data-search-palette]) [cmdk-list] {
-    flex: 1;
-    max-height: none;
+    max-height: calc(
+      100dvh - var(--keyboard-inset, 0px) - 66px - env(safe-area-inset-top) -
+        env(safe-area-inset-bottom)
+    );
   }
 }
 
 /* On desktop Escape and the scrim close the palette; the explicit button is for touch. */
 @media (width >= 48rem) {
-  [data-search-palette] > [data-slot="button"]:first-child {
+  [data-search-close] {
     display: none;
   }
 

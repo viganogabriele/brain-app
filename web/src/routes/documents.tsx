@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { FileText, Search } from "lucide-react";
 import { useState } from "react";
 import {
   DocumentRow,
@@ -10,6 +11,9 @@ import { useLinkTargets } from "../lib/queries.ts";
 import { useTasks } from "../lib/tasks.ts";
 import { PageHeader } from "../components/ui/page-header.tsx";
 import { Input } from "../components/ui/input.tsx";
+import { EmptyState } from "../components/ui/empty-state.tsx";
+import { SelectField } from "../components/ui/select-field.tsx";
+import { ReadState } from "../components/collection/read-state.tsx";
 
 export const Route = createFileRoute("/documents")({ component: Documents });
 
@@ -39,51 +43,72 @@ function Documents() {
   );
 
   return (
-    <div className="page-content space-y-5">
-      <PageHeader title="Documents" count={items.length}>
+    <div className="page-content">
+      <PageHeader title="Documents" description="Markdown files to keep, read and link to tasks.">
         <DocumentPicker />
       </PageHeader>
-      <div className="flex gap-3">
-        <Input
-          aria-label="Search documents"
-          placeholder="Search documents…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
+      {items.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <Input
+              type="search"
+              aria-label="Search documents"
+              placeholder="Search documents…"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+          </div>
+          {categories.length > 1 && (
+            <SelectField
+              label="Category"
+              value={activeCategory}
+              options={[
+                { value: "", label: "All categories" },
+                ...categories.map((folder) => ({ value: folder, label: folder })),
+              ]}
+              onChange={setCategory}
+            />
+          )}
+        </div>
+      )}
+      <ReadState
+        pending={targets.isPending}
+        error={targets.error}
+        retry={() => void targets.refetch()}
+      />
+      {targets.data && visible.length === 0 && (
+        <EmptyState
+          icon={items.length ? Search : FileText}
+          title={items.length ? "No matching documents." : "No documents yet."}
+          description={
+            items.length
+              ? undefined
+              : "Upload a Markdown file or write one, then link it to any task."
+          }
         />
-        <select
-          aria-label="Category"
-          className="max-w-1/2 rounded-xl border bg-card px-3 text-sm"
-          value={activeCategory}
-          onChange={(e) => setCategory(e.target.value)}
-        >
-          <option value="">All categories</option>
-          {categories.map((folder) => (
-            <option key={folder} value={folder}>
-              {folder}
-            </option>
-          ))}
-        </select>
-      </div>
-      {targets.isLoading
-        ? "Loading…"
-        : (targets.error?.message ?? (!visible.length ? "No documents found." : null))}
-      <div className="divide-y">
-        {visible.map((item) => {
-          const linked = tasks.data?.filter((task) => task.attachments?.includes(item.id));
+      )}
+      {visible.length > 0 && (
+        <ul className="surface-panel divide-y px-4">
+          {visible.map((item) => {
+            const folder = documentCategory(item.id);
+            const linked = tasks.data?.filter((task) => task.attachments?.includes(item.id)) ?? [];
 
-          return (
-            <div key={item.id} className="py-3">
-              <DocumentRow path={item.id} title={item.title} />
-              <p className="break-all text-xs text-muted-foreground">{item.id}</p>
-              {!!linked?.length && (
-                <p className="mt-1 text-sm">
-                  Tasks · {linked.map((task) => task.title).join(", ")}
-                </p>
-              )}
-            </div>
-          );
-        })}
-      </div>
+            const about = [
+              ...(folder ? [folder] : []),
+              ...(linked.length
+                ? [`Linked to ${linked.map((task) => `“${task.title}”`).join(", ")}`]
+                : []),
+            ].join(" · ");
+
+            return (
+              <li key={item.id} className="py-2">
+                <DocumentRow path={item.id} title={item.title} />
+                {about && <p className="truncate pl-6 text-xs text-muted-foreground">{about}</p>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </div>
   );
 }

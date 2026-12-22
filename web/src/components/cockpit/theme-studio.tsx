@@ -6,28 +6,29 @@ import {
   MOTIONS,
   SURFACES,
   THEME_PATH,
-  serializeTheme,
-  themeExtras,
   type Theme,
 } from "@brain/shared";
-import { Check, FileCode2, RotateCcw, Save } from "lucide-react";
+import { Check, FileCode2, Plus, RotateCcw, Save } from "lucide-react";
 import { motion } from "motion/react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 
-import { accentHex, useTheme } from "../../lib/cockpit.tsx";
+import { accentHex, derivedAccent2, useTheme } from "../../lib/cockpit.tsx";
 import { useMeta } from "../../lib/queries.ts";
 import { styleVars } from "../../lib/style-vars.ts";
 import { cn } from "../../lib/utils.ts";
 import { Button } from "../ui/button.tsx";
+import { ColorPicker } from "../ui/color-picker.tsx";
 import { Input } from "../ui/input.tsx";
+import { PageHeader } from "../ui/page-header.tsx";
+import { Slider } from "../ui/slider.tsx";
 import { Switch } from "../ui/switch.tsx";
 import { SourceDialog } from "./source-dialog.tsx";
 import { Segmented } from "./widget-settings.tsx";
 import { partOfDay } from "./widgets/overview.tsx";
 
 const BACKGROUND_INFO: Record<(typeof BACKGROUNDS)[number], string> = {
-  aurora: "Drifting light",
+  aurora: "Soft light",
   nebula: "Swirl and stars",
   grid: "Horizon grid",
   stars: "Neural starfield",
@@ -101,7 +102,7 @@ function Preview({ theme }: { theme: Theme }) {
 }
 
 export function ThemeStudio() {
-  const { theme, saved, body, error, file, preview, save } = useTheme();
+  const { theme, saved, error, file, preview, save } = useTheme();
   const [draft, setDraft] = useState<Theme>(saved);
   const [source, setSource] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -129,11 +130,6 @@ export function ThemeStudio() {
 
   const customAccent = !(draft.accent in ACCENTS);
 
-  const fileText = useMemo(
-    () => serializeTheme(draft, body, file ? themeExtras(file.source) : {}),
-    [draft, body, file],
-  );
-
   async function commit() {
     setSaving(true);
 
@@ -150,23 +146,10 @@ export function ThemeStudio() {
 
   return (
     <div className="page-content">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="mb-2 text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-            Customize
-          </p>
-          <h1 className="font-display text-4xl tracking-tight md:text-6xl">
-            Make it <span className="font-serif italic text-gradient">yours.</span>
-          </h1>
-          <p className="mt-3 max-w-xl text-subtle-foreground">
-            Everything here is written to{" "}
-            <code className="font-mono text-foreground">{THEME_PATH}</code> in your vault. Edit the
-            file by hand and the app follows.
-          </p>
-        </div>
+      <PageHeader title="Appearance" description="Changes show here at once. Save to keep them.">
         <div className="flex items-center gap-2">
           <Button variant="outline" size="sm" onClick={() => setSource(true)}>
-            <FileCode2 /> theme.md
+            <FileCode2 /> Edit as text
           </Button>
           <Button
             variant="outline"
@@ -188,7 +171,7 @@ export function ThemeStudio() {
             {dirty ? "Save theme" : "Saved"}
           </Button>
         </div>
-      </header>
+      </PageHeader>
 
       {error !== null && (
         <div
@@ -207,10 +190,10 @@ export function ThemeStudio() {
 
       <div className="studio-grid grid gap-8">
         <div className="flex flex-col gap-10">
-          <Section title="You" hint="How the greeting addresses you.">
+          <Section title="Name" hint="What the app is called, and how it greets you.">
             <div className="max-w-sm">
               <Input
-                aria-label="Your name"
+                aria-label="Name"
                 value={draft.name}
                 placeholder="Your name"
                 onChange={(event) => set("name", event.target.value)}
@@ -248,51 +231,55 @@ export function ThemeStudio() {
                   </span>
                 </button>
               ))}
-              <label className="group relative flex cursor-pointer flex-col items-center gap-1.5">
-                <span
-                  ref={styleVars({ "--swatch": accentHex(draft.accent) })}
-                  className={cn(
-                    "relative flex size-11 items-center justify-center rounded-full border border-dashed",
-                    customAccent && "swatch border-solid",
-                  )}
+              <ColorPicker
+                label="Custom accent"
+                value={accentHex(draft.accent)}
+                onChange={(hex) => set("accent", hex)}
+              >
+                <button
+                  type="button"
+                  aria-label="Custom accent"
+                  aria-pressed={customAccent}
+                  className="group relative flex flex-col items-center gap-1.5"
                 >
-                  {!customAccent && <span className="text-lg text-muted-foreground">+</span>}
-                  <input
-                    type="color"
-                    aria-label="Custom accent"
-                    value={accentHex(draft.accent)}
-                    onChange={(event) => set("accent", event.target.value)}
-                    className="absolute inset-0 cursor-pointer opacity-0"
-                  />
-                </span>
-                <span className="text-2xs text-muted-foreground group-hover:text-foreground">
-                  custom
-                </span>
-              </label>
+                  <span
+                    ref={styleVars({ "--swatch": accentHex(draft.accent) })}
+                    className={cn(
+                      "relative flex size-11 items-center justify-center rounded-full border border-dashed",
+                      customAccent && "swatch border-solid",
+                    )}
+                  >
+                    {!customAccent && <Plus className="size-4 text-muted-foreground" />}
+                  </span>
+                  <span className="text-2xs text-muted-foreground group-hover:text-foreground">
+                    Custom
+                  </span>
+                </button>
+              </ColorPicker>
             </div>
             <div className="flex flex-wrap items-center gap-3 text-sm">
               <span className="text-muted-foreground">Second colour</span>
-              <label
-                ref={styleVars({
-                  "--swatch": draft.accent2 ? accentHex(draft.accent2) : "var(--accent-color-2)",
-                })}
-                className="swatch relative size-7 cursor-pointer overflow-hidden rounded-full border"
+              <ColorPicker
+                label="Second colour"
+                value={draft.accent2 ? accentHex(draft.accent2) : derivedAccent2(draft)}
+                onChange={(hex) => set("accent2", hex)}
               >
-                <input
-                  type="color"
+                <button
+                  type="button"
                   aria-label="Second colour"
-                  value={draft.accent2 ? accentHex(draft.accent2) : "#c084fc"}
-                  onChange={(event) => set("accent2", event.target.value)}
-                  className="absolute inset-0 cursor-pointer opacity-0"
+                  ref={styleVars({
+                    "--swatch": draft.accent2 ? accentHex(draft.accent2) : derivedAccent2(draft),
+                  })}
+                  className="swatch size-8 rounded-full border"
                 />
-              </label>
+              </ColorPicker>
               {draft.accent2 && (
                 <button
                   type="button"
                   className="text-xs text-muted-foreground hover:text-foreground"
                   onClick={() => set("accent2", undefined)}
                 >
-                  automatic
+                  Use automatic
                 </button>
               )}
             </div>
@@ -329,14 +316,11 @@ export function ThemeStudio() {
                 <span className="text-subtle-foreground">Glow</span>
                 <span className="font-mono text-xs text-muted-foreground">{draft.glow}</span>
               </div>
-              <input
-                type="range"
-                min={0}
+              <Slider
+                label="Glow"
                 max={100}
                 value={draft.glow}
-                onChange={(event) => set("glow", Number(event.target.value))}
-                className="range"
-                aria-label="Glow"
+                onChange={(value) => set("glow", value)}
               />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -421,14 +405,11 @@ export function ThemeStudio() {
                   <span className="text-subtle-foreground">Corner radius</span>
                   <span className="font-mono text-xs text-muted-foreground">{draft.radius}px</span>
                 </div>
-                <input
-                  type="range"
-                  min={0}
+                <Slider
+                  label="Corner radius"
                   max={36}
                   value={draft.radius}
-                  onChange={(event) => set("radius", Number(event.target.value))}
-                  className="range"
-                  aria-label="Corner radius"
+                  onChange={(value) => set("radius", value)}
                 />
               </div>
             </div>
@@ -437,17 +418,6 @@ export function ThemeStudio() {
 
         <aside className="flex flex-col gap-4 lg:sticky lg:top-6 lg:self-start">
           <Preview theme={theme} />
-          <div className="rounded-3xl border bg-card p-4">
-            <p className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
-              <FileCode2 className="size-3.5" />
-              {THEME_PATH}
-              {dirty && <span className="ml-auto text-warning">unsaved</span>}
-              {!dirty && !file?.exists && <span className="ml-auto">not created yet</span>}
-            </p>
-            <pre className="max-h-72 overflow-auto font-mono text-2xs leading-relaxed text-subtle-foreground">
-              {fileText.split("\n").slice(0, 16).join("\n")}
-            </pre>
-          </div>
         </aside>
       </div>
       {file && (

@@ -36,9 +36,8 @@ export function describeLoadError(error: Error, online: boolean): LoadErrorInfo 
     if (error.status === 502 || error.status === 503 || error.status === 504)
       return {
         kind: "unreachable",
-        title: "brain is not answering",
-        description:
-          "The server behind the proxy is down or restarting. Retrying on its own every few seconds.",
+        title: "The server is not answering",
+        description: "It is down or restarting. Retrying on its own every few seconds.",
       };
 
     return {
@@ -50,9 +49,8 @@ export function describeLoadError(error: Error, online: boolean): LoadErrorInfo 
 
   return {
     kind: "unreachable",
-    title: "brain is not answering",
-    description:
-      "The server could not be reached. It may be restarting; retrying on its own every few seconds.",
+    title: "The server is not answering",
+    description: "It may be restarting. Retrying on its own every few seconds.",
   };
 }
 

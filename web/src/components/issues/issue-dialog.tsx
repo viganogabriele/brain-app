@@ -166,7 +166,7 @@ function IssueForm({
       )}
 
       <div className="space-y-2">
-        <label htmlFor="issue-title" className="text-xs font-medium text-muted-foreground">
+        <label htmlFor="issue-title" className="block text-xs font-medium text-muted-foreground">
           Title
         </label>
         <Input
@@ -237,7 +237,10 @@ function IssueForm({
       </div>
 
       <div className="space-y-2">
-        <label htmlFor="issue-description" className="text-xs font-medium text-muted-foreground">
+        <label
+          htmlFor="issue-description"
+          className="block text-xs font-medium text-muted-foreground"
+        >
           Description
         </label>
         <Textarea
@@ -375,12 +378,12 @@ export function IssueDialog({
             <div data-issue-dialog-intro>
               <IconBadge icon={CircleDot} tone="muted" />
               <div className="space-y-1">
-                <SectionLabel>{projectTitle ?? "Internal issue"}</SectionLabel>
-                <DialogTitle>{issue ? "Edit issue" : "New internal issue"}</DialogTitle>
+                {projectTitle && <SectionLabel>{projectTitle}</SectionLabel>}
+                <DialogTitle>{issue ? "Edit issue" : "New issue"}</DialogTitle>
               </div>
             </div>
             <DialogDescription>
-              Stored as Markdown in your vault so both you and AI agents can find and update it.
+              Kept in your vault, where you and your AI agents can update it.
             </DialogDescription>
           </DialogHeader>
           {open && (

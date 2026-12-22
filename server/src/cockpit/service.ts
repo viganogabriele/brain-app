@@ -23,6 +23,7 @@ import type { GitQueue } from "../git/queue.ts";
 import type { VaultIndex } from "../index/vault-index.ts";
 
 import { git } from "../git/run.ts";
+import { guessedName } from "./app-name.ts";
 
 export type CockpitQueue = Pick<GitQueue, "blocked" | "pull" | "push" | "runAtomic">;
 
@@ -30,6 +31,8 @@ export interface CockpitDeps {
   root: string;
   index: VaultIndex;
   queue: CockpitQueue;
+  /** `GIT_AUTHOR_NAME` when it is set: where the first name of the app comes from. */
+  author: string | null;
   /** The vault's time zone (TZ): activity is counted per local day, like the rest of the app. */
   timezone: string;
   /** Called after the app wrote or removed a cockpit file. */
@@ -85,9 +88,8 @@ export function createCockpitService(deps: CockpitDeps) {
   }
 
   async function read(): Promise<CockpitFiles> {
-    const author = await git(root, ["config", "user.name"]).catch(() => null);
-    const firstName = author?.code === 0 ? (author.stdout.trim().split(/\s+/)[0] ?? "") : "";
-    const theme = await file(THEME_PATH, () => defaultThemeSource(firstName));
+    const guess = await guessedName(root, deps.author);
+    const theme = await file(THEME_PATH, () => defaultThemeSource(guess));
     let names: string[] = [];
 
     try {

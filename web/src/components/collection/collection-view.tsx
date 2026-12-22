@@ -34,7 +34,6 @@ import { conditionsOf, supportedViews, visibleItems, type CollectionSearch } fro
 import { ReadState } from "./read-state.tsx";
 import { CollectionIdentity } from "./collection-identity.tsx";
 import { EmptyState } from "../ui/empty-state.tsx";
-import { SectionLabel } from "../ui/section-label.tsx";
 
 export function CollectionView({
   collection,
@@ -124,12 +123,6 @@ export function CollectionView({
 
   return (
     <div data-collection-page className="page-content" data-collection-color={collection.color}>
-      {/* The top bar's breadcrumb says the same on the desktop shell. */}
-      <div className="desk:hidden">
-        <SectionLabel>
-          Collections <span aria-hidden="true">/</span> {collection.label}
-        </SectionLabel>
-      </div>
       <PageHeader
         title={collection.label}
         icon={<CollectionIdentity collection={collection} />}
@@ -172,25 +165,7 @@ export function CollectionView({
               </Button>
             ))}
           </div>
-          {saved.length > 0 && (
-            <SelectField
-              label="Saved view"
-              value={overview ? "" : (selected?.label ?? "")}
-              options={[
-                { value: "", label: "Saved views" },
-                ...saved.flatMap((view) =>
-                  view.label ? [{ label: view.label, value: view.label }] : [],
-                ),
-              ]}
-              onChange={(label) => {
-                const view = saved.find((candidate) => candidate.label === label);
-                setScope("all");
-                setText("");
-                onSearch({ view: view?.type ?? "cards", saved: view?.label });
-              }}
-            />
-          )}
-          <div className="collection-query" data-collection-search>
+          <div data-collection-search>
             <Search aria-hidden="true" className="size-4 text-muted-foreground" />
             <Input
               type="search"
@@ -213,11 +188,33 @@ export function CollectionView({
             {hasFilters && <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />}
           </Button>
         </div>
+        {saved.length > 0 && (
+          <div data-saved-views role="group" aria-label="Saved views">
+            {saved.map((view) => {
+              const active = !overview && selected?.label === view.label;
+
+              return (
+                <button
+                  type="button"
+                  key={view.label}
+                  aria-pressed={active}
+                  onClick={() => {
+                    setScope("all");
+                    setText("");
+                    onSearch(active ? { view: "cards" } : { view: view.type, saved: view.label });
+                  }}
+                >
+                  {view.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
         {controlsOpen && (
           <div
             id="collection-filters"
             data-ui="collection-secondary-controls"
-            className="filter-grid"
+            className="flex flex-col gap-4 rounded-(--radius) border bg-card p-5 *:max-w-xl"
           >
             {(followUp || summaries.length > 0) && (
               <div className="space-y-2">

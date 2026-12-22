@@ -37,7 +37,7 @@ export function DelegationRow({
         <button
           type="button"
           data-delegation-title-btn
-          aria-label={`Apri dettaglio incarico ${delegation.title}`}
+          aria-label={`Open delegation ${delegation.title}`}
           onClick={() => onSelect(delegation)}
         >
           <span className="min-w-0 flex-1">{delegation.title}</span>
@@ -50,22 +50,26 @@ export function DelegationRow({
           {formatTeamLabel(delegation.team)}
         </span>
 
-        <span data-delegation-pill data-status={delegation.status} title={statusMeta.description}>
+        <span
+          data-delegation-pill
+          data-status={delegation.status}
+          data-tip={statusMeta.description}
+        >
           <StatusIcon aria-hidden="true" />
           {statusMeta.label}
         </span>
 
         {due && (
-          <span data-delegation-pill data-urgency={due.urgency} title={`Scadenza ${due.iso}`}>
+          <span data-delegation-pill data-urgency={due.urgency} data-tip={`Due ${due.iso}`}>
             <Calendar aria-hidden="true" />
             {due.urgencyLabel ? `${due.urgencyLabel} · ${due.dateLabel}` : due.dateLabel}
           </span>
         )}
 
         {delegation.resultLink && (
-          <span data-delegation-pill title={delegation.resultLink.label}>
+          <span data-delegation-pill data-tip={delegation.resultLink.label}>
             <Link2 aria-hidden="true" />
-            Link esito
+            Result link
           </span>
         )}
       </div>
@@ -73,13 +77,13 @@ export function DelegationRow({
       {!compact && (
         <div data-delegation-people>
           <span data-delegation-person-group>
-            <span className="text-muted-foreground">Guida:</span>
+            <span className="text-muted-foreground">Lead:</span>
             <PersonRefBadge person={delegation.lead} />
           </span>
 
           {delegation.contributors.length > 0 && (
             <span data-delegation-person-group>
-              <span className="text-muted-foreground">Contribuisce:</span>
+              <span className="text-muted-foreground">With:</span>
               {delegation.contributors.map((person, index) => (
                 <span key={`${person.raw}-${index}`} className="inline-flex items-center">
                   <PersonRefBadge person={person} />
@@ -94,10 +98,10 @@ export function DelegationRow({
           {delegation.assignedBy && (
             <span data-delegation-person-group>
               {isSelfAssignedDelegation(delegation) ? (
-                <span data-delegation-self-assigned>Preso in carico autonomamente</span>
+                <span data-delegation-self-assigned>Self-assigned</span>
               ) : (
                 <>
-                  <span className="text-muted-foreground">Assegnato da:</span>
+                  <span className="text-muted-foreground">Assigned by:</span>
                   <PersonRefBadge person={delegation.assignedBy} />
                 </>
               )}
@@ -114,7 +118,7 @@ export function DelegationRow({
 
       {delegation.result && (
         <div data-delegation-result-line>
-          <span data-delegation-result-label>Esito</span>
+          <span data-delegation-result-label>Result</span>
           <span className="min-w-0 flex-1">
             <InlineDelegationText text={delegation.result} links={delegation.links} />
           </span>

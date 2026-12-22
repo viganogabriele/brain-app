@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import { createRootRouteWithContext, type ErrorComponentProps } from "@tanstack/react-router";
 
 import { AppShell } from "../components/shell/app-shell.tsx";
+import { AppTip } from "../components/ui/app-tip.tsx";
 import { ThemeProvider } from "../lib/cockpit.tsx";
 import { PrivateModeProvider } from "../lib/private-mode.tsx";
 import { SearchDialogProvider } from "../lib/search-dialog.tsx";
@@ -41,6 +42,7 @@ function RootLayout() {
       <ThemeProvider>
         <SearchDialogProvider>
           <AppShell />
+          <AppTip />
         </SearchDialogProvider>
       </ThemeProvider>
     </PrivateModeProvider>

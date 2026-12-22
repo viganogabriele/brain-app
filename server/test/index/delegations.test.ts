@@ -121,7 +121,7 @@ describe("delegations register", () => {
       "contacts/lena-okafor.md",
     ]);
     expect(venue?.links).toEqual([
-      { target: "sam-oduya", path: "contacts/sam-oduya.md", title: "sam-oduya" },
+      { target: "sam-oduya", path: "contacts/sam-oduya.md", title: "Sam oduya" },
     ]);
 
     const dns = register.items.find((entry) => entry.id === "it-dns");

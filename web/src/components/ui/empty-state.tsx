@@ -29,7 +29,9 @@ export function EmptyState({
       <IconBadge icon={icon} size="lg" />
       <div className="max-w-sm space-y-1">
         <p className="text-base font-medium">{title}</p>
-        {description && <p className="text-sm text-subtle-foreground">{description}</p>}
+        {description && (
+          <p className="text-sm text-balance text-subtle-foreground">{description}</p>
+        )}
       </div>
       {action}
     </div>

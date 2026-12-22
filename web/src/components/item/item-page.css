@@ -46,9 +46,11 @@
     background-color 180ms ease-out,
     color 180ms ease-out;
 }
-[data-item-collection-link]:hover {
-  background: var(--raised-strong);
-  color: var(--foreground);
+@media (hover: hover) {
+  [data-item-collection-link]:hover {
+    background: var(--raised-strong);
+    color: var(--foreground);
+  }
 }
 [data-item-collection-link]:focus-visible {
   outline: 2px solid var(--ring);
@@ -155,8 +157,10 @@
   border-radius: 12px;
   font-size: 14px;
 }
-[data-item-problem]:hover {
-  background: var(--raised);
+@media (hover: hover) {
+  [data-item-problem]:hover {
+    background: var(--raised);
+  }
 }
 [data-item-page-history] {
   padding: 8px 12px;
@@ -176,8 +180,10 @@
   padding: 8px 12px;
   border-radius: 14px;
 }
-[data-item-history-row]:hover {
-  background: var(--raised);
+@media (hover: hover) {
+  [data-item-history-row]:hover {
+    background: var(--raised);
+  }
 }
 /* Inspector */
 [data-item-page-inspector] {
@@ -199,7 +205,19 @@
   display: grid;
   grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.5fr);
   gap: 16px;
-  align-items: center;
+  align-items: baseline;
+}
+[data-property-row] dd {
+  min-width: 0;
+}
+/* A linked title is as wide as the panel at most, and wraps inside its chip. */
+[data-property-row] [data-slot="badge"] {
+  height: auto;
+  max-width: 100%;
+  border-radius: 14px;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 [data-property-row] dt {
   padding: 0;
@@ -240,8 +258,10 @@
   border-radius: 14px;
   transition: background-color 180ms ease-out;
 }
-[data-item-linked-row]:hover {
-  background: var(--raised);
+@media (hover: hover) {
+  [data-item-linked-row]:hover {
+    background: var(--raised);
+  }
 }
 [data-item-linked-row] > a {
   display: flex;
@@ -358,23 +378,32 @@
   [data-item-callout] {
     order: 3;
   }
-  [data-item-page-body] {
+  [data-item-tasks] {
     order: 4;
   }
-  [aria-label="Incarichi"] {
+  [data-item-page-body] {
     order: 5;
   }
-  [aria-label="Internal issues"] {
+  [data-item-page-body] ~ [data-item-tasks] {
     order: 6;
   }
-  [aria-label="GitHub activity"] {
+  [aria-label="Delegations"] {
     order: 7;
   }
-  [data-item-page-linked] {
+  [aria-label="Internal issues"] {
     order: 8;
   }
-  [data-item-page-history] {
+  [data-item-documents] {
     order: 9;
+  }
+  [aria-label="GitHub activity"] {
+    order: 10;
+  }
+  [data-item-page-linked] {
+    order: 11;
+  }
+  [data-item-page-history] {
+    order: 12;
   }
 }
 @media (width < 768px) {

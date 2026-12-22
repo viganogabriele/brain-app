@@ -22,9 +22,11 @@
   font-size: 13px;
   font-weight: 500;
 }
-[data-edit-small-action]:hover {
-  background: var(--accent);
-  color: var(--foreground);
+@media (hover: hover) {
+  [data-edit-small-action]:hover {
+    background: var(--accent);
+    color: var(--foreground);
+  }
 }
 [data-edit-small-action]:disabled {
   opacity: 0.5;
@@ -93,7 +95,7 @@
   position: sticky;
   bottom: -2px;
   z-index: 1;
-  background: var(--card);
+  background: var(--popover);
   padding-top: 8px;
   padding-bottom: 2px;
 }

@@ -12,9 +12,9 @@ import { Avatar } from "../ui/avatar.tsx";
 import { isNumber } from "../fields/field-value-view.tsx";
 import { Button } from "../ui/button.tsx";
 import { EditItemDialog } from "../edit/edit-item-dialog.tsx";
-import { ItemCard, ItemTitle } from "./item-card.tsx";
+import { ItemRow, ItemTitle } from "./item-card.tsx";
 import { TaskCheckbox } from "../edit/task-checkbox.tsx";
-import { fieldLabel, overviewFields, visibleFields } from "./presentation.ts";
+import { fieldLabel, goesByName, overviewFields, visibleFields } from "./presentation.ts";
 import "./collection.css";
 
 export function CollectionTable({
@@ -34,7 +34,7 @@ export function CollectionTable({
 }) {
   const [allFields, setAllFields] = useState(false);
   const [limit, setLimit] = useState(25);
-  const monogram = !collection.doneField;
+  const monogram = goesByName(collection) && !collection.doneField;
 
   const all = visibleFields(collection).filter(
     (field) => field.name !== collection.titleField && field.name !== collection.doneField,
@@ -108,11 +108,51 @@ export function CollectionTable({
   const shown = items.slice(0, limit);
 
   return (
-    <div className="min-w-0 space-y-4">
-      {definition && (
-        <div className="flex flex-wrap items-center justify-end gap-2">
+    <div className="min-w-0 space-y-2">
+      <div data-collection-table-tools>
+        <span>{items.length === 1 ? "1 item" : `${items.length} items`}</span>
+        {selecting && definition && (
+          <>
+            <SelectField
+              label="Bulk field"
+              disabled={saving}
+              value={definition.name}
+              options={enums.map((f) => ({ value: f.name, label: fieldLabel(f.name) }))}
+              onChange={(next) => {
+                setKey(next);
+                setValue("");
+              }}
+            />
+            <SelectField
+              label="Bulk value"
+              disabled={saving}
+              value={value}
+              options={[
+                { value: "", label: "Choose value" },
+                ...(definition.values ?? []).map((v) => ({ label: v, value: v })),
+              ]}
+              onChange={setValue}
+            />
+            <Button disabled={!value || !chosen.length || saving} onClick={() => void apply()}>
+              {saving ? "Saving…" : `Apply to ${chosen.length}`}
+            </Button>
+          </>
+        )}
+        {(all.length > fields.length || allFields) && (
           <Button
             variant="ghost"
+            size="sm"
+            data-collection-table-fields
+            aria-expanded={allFields}
+            onClick={() => setAllFields(!allFields)}
+          >
+            {allFields ? "Show fewer fields" : "Show all fields"}
+          </Button>
+        )}
+        {definition && (
+          <Button
+            variant="ghost"
+            size="sm"
             disabled={saving}
             onClick={() => {
               setSelected([]);
@@ -122,46 +162,8 @@ export function CollectionTable({
           >
             {selecting ? "Cancel selection" : "Bulk edit"}
           </Button>
-          {selecting && (
-            <>
-              <SelectField
-                label="Bulk field"
-                disabled={saving}
-                value={definition.name}
-                options={enums.map((f) => ({ value: f.name, label: fieldLabel(f.name) }))}
-                onChange={(next) => {
-                  setKey(next);
-                  setValue("");
-                }}
-              />
-              <SelectField
-                label="Bulk value"
-                disabled={saving}
-                value={value}
-                options={[
-                  { value: "", label: "Choose value" },
-                  ...(definition.values ?? []).map((v) => ({ label: v, value: v })),
-                ]}
-                onChange={setValue}
-              />
-              <Button disabled={!value || !chosen.length || saving} onClick={() => void apply()}>
-                {saving ? "Saving…" : `Apply to ${chosen.length}`}
-              </Button>
-            </>
-          )}
-        </div>
-      )}
-      {all.length > fields.length || allFields ? (
-        <div data-collection-table-fields className="hidden justify-end md:flex">
-          <Button
-            variant="ghost"
-            aria-expanded={allFields}
-            onClick={() => setAllFields(!allFields)}
-          >
-            {allFields ? "Show fewer fields" : "Show all fields"}
-          </Button>
-        </div>
-      ) : null}
+        )}
+      </div>
       <div
         data-ui="collection-table"
         data-expanded={allFields}
@@ -226,7 +228,6 @@ export function CollectionTable({
                     )}
                     <div className="min-w-0">
                       <ItemTitle item={item} />
-                      <span data-collection-table-slug>{item.slug}</span>
                     </div>
                   </div>
                 </TableCell>
@@ -260,12 +261,12 @@ export function CollectionTable({
           </TableBody>
         </Table>
       </div>
-      <div data-collection-phone-list className="grid gap-4 md:hidden">
+      <div data-collection-phone-list className="grid md:hidden">
         {shown.map((item) => (
           <div className="flex items-center gap-2" key={item.path}>
             {selection(item)}
             <div className="min-w-0 flex-1">
-              <ItemCard item={item} collection={collection} today={today} targets={targets} />
+              <ItemRow item={item} collection={collection} today={today} targets={targets} />
             </div>
           </div>
         ))}

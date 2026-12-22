@@ -6,7 +6,7 @@ import { FIXED_NOW } from "../playwright.config.ts";
 const pages = [
   { name: "dashboard", path: "/", ready: "Tasks" },
   { name: "today", path: "/today", ready: "Coming up" },
-  { name: "tasks", path: "/tasks", ready: "Next up" },
+  { name: "tasks", path: "/tasks", ready: "New list" },
   { name: "collection", path: "/c/contacts", ready: "Marta Quiroga" },
   { name: "item", path: "/items/contacts/marta-quiroga.md", ready: "Properties" },
 ] as const;

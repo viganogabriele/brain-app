@@ -1,12 +1,17 @@
 import "./tasks.css";
 import { Attachments } from "../documents.tsx";
-import { ListChecks } from "lucide-react";
-import { IconBadge } from "../ui/icon-badge.tsx";
-import { SectionLabel } from "../ui/section-label.tsx";
+import { Share2, Trash2 } from "lucide-react";
+import { ShareDialog } from "./share-dialog.tsx";
 import type { AppTask, TaskPriority } from "@brain/shared";
 import { useState, type FormEvent } from "react";
 import { z } from "zod";
-import { useCreateTask, useUpdateTask, useTaskLists, useTaskActions } from "../../lib/tasks.ts";
+import {
+  useCreateTask,
+  useTaskActions,
+  useTaskLists,
+  useTasks,
+  useUpdateTask,
+} from "../../lib/tasks.ts";
 import { Button } from "../ui/button.tsx";
 import { DatePicker } from "../ui/date-picker.tsx";
 import { Input } from "../ui/input.tsx";
@@ -15,7 +20,6 @@ import { SelectField } from "../ui/select-field.tsx";
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -25,18 +29,23 @@ import {
 function TaskForm({
   task,
   defaultListId,
+  defaultAttachments,
   close,
+  onShare,
 }: {
   task?: AppTask;
   defaultListId?: string | null;
+  defaultAttachments?: string[];
   close: () => void;
+  /** Opens the share dialog for the saved task. */
+  onShare: (id: string) => void;
 }) {
   const lists = useTaskLists();
   const actions = useTaskActions();
   const [listId, setListId] = useState(task?.listId ?? defaultListId ?? null);
   const [baseVersion] = useState(task?.version ?? 0);
   const [title, setTitle] = useState(task?.title ?? "");
-  const [attachments, setAttachments] = useState(task?.attachments);
+  const [attachments, setAttachments] = useState(task ? task.attachments : defaultAttachments);
   const [notes, setNotes] = useState(task?.notes ?? "");
   const [due, setDue] = useState(task?.due ?? "");
   const [priority, setPriority] = useState<TaskPriority>(task?.priority ?? "normal");
@@ -47,7 +56,10 @@ function TaskForm({
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    save(false);
+  }
 
+  function save(share: boolean) {
     if (pending) return;
 
     if (!title.trim()) {
@@ -73,14 +85,21 @@ function TaskForm({
 
     // Saves are optimistic: the list shows the change at once and a failure comes back as a toast.
     if (task) update.mutate({ ...input, id: task.id, version: baseVersion });
-    else create.mutate(input);
+    else
+      void create.mutateAsync(input).then(
+        (created) => share && onShare(created.id),
+        // The mutation already reported the failure.
+        () => undefined,
+      );
     close();
+
+    if (task && share) onShare(task.id);
   }
 
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
       <div className="space-y-2">
-        <label htmlFor="task-title" className="text-xs font-medium text-muted-foreground">
+        <label htmlFor="task-title" className="block text-xs font-medium text-muted-foreground">
           Task
         </label>
         <Input
@@ -130,7 +149,7 @@ function TaskForm({
         </div>
       </div>
       <div className="space-y-2">
-        <label htmlFor="task-notes" className="text-xs font-medium text-muted-foreground">
+        <label htmlFor="task-notes" className="block text-xs font-medium text-muted-foreground">
           Notes
         </label>
         <Textarea
@@ -143,7 +162,12 @@ function TaskForm({
         />
       </div>
       <div>
-        <Attachments paths={attachments} onChange={setAttachments} />
+        <p className="pb-2 text-xs font-medium text-muted-foreground">Linked to</p>
+        <Attachments
+          paths={attachments}
+          onChange={setAttachments}
+          label="Link a page or document"
+        />
       </div>
       {(error || create.error || update.error) && (
         <p role="alert" className="text-sm text-destructive">
@@ -155,17 +179,20 @@ function TaskForm({
           <Button
             type="button"
             variant="ghost"
+            aria-label="Delete task"
             disabled={pending}
             onClick={() => {
               actions.remove(task);
               close();
             }}
           >
-            Delete task
+            <Trash2 aria-hidden="true" />
+            Delete
           </Button>
         )}
-        <Button type="button" variant="outline" onClick={close} disabled={pending}>
-          Cancel
+        <Button type="button" variant="outline" disabled={pending} onClick={() => save(true)}>
+          <Share2 aria-hidden="true" />
+          {task ? "Save and share" : "Create and share"}
         </Button>
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : task ? "Save task" : "Create task"}
@@ -178,12 +205,15 @@ function TaskForm({
 export function TaskDialog({
   task,
   defaultListId,
+  defaultAttachments,
   open: controlledOpen,
   onOpenChange,
   trigger = true,
 }: {
   task?: AppTask;
   defaultListId?: string | null;
+  /** Pages a new task starts linked to. */
+  defaultAttachments?: string[];
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   /** False when something else (a row's title or menu) opens the dialog. */
@@ -191,6 +221,8 @@ export function TaskDialog({
 }) {
   const [localOpen, setLocalOpen] = useState(false);
   const open = controlledOpen ?? localOpen;
+  const [sharing, setSharing] = useState<{ id: string; open: boolean } | null>(null);
+  const shared = useTasks().data?.find((entry) => entry.id === sharing?.id);
 
   const setOpen = (next: boolean) => {
     setLocalOpen(next);
@@ -198,34 +230,37 @@ export function TaskDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
-      {trigger && (
-        <DialogTrigger asChild>
-          <Button
-            type="button"
-            variant={task ? "ghost" : "default"}
-            size={task ? "sm" : "default"}
-            aria-label={task ? `Edit task: ${task.title}` : "New task"}
-          >
-            {task ? "Edit" : "+ New task"}
-          </Button>
-        </DialogTrigger>
-      )}
-      <DialogContent>
-        <DialogHeader>
-          <div data-task-dialog-intro>
-            <IconBadge icon={ListChecks} tone="muted" />
-            <div className="space-y-1">
-              <SectionLabel>Next action</SectionLabel>
-              <DialogTitle>{task ? "Edit task" : "New task"}</DialogTitle>
-            </div>
-          </div>
-          <DialogDescription>Task details</DialogDescription>
-        </DialogHeader>
-        {open && (
-          <TaskForm task={task} defaultListId={defaultListId} close={() => setOpen(false)} />
+    <>
+      <Dialog open={open} onOpenChange={setOpen}>
+        {trigger && (
+          <DialogTrigger asChild>
+            <Button type="button" aria-label="New task">
+              + New task
+            </Button>
+          </DialogTrigger>
         )}
-      </DialogContent>
-    </Dialog>
+        <DialogContent aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>{task ? "Edit task" : "New task"}</DialogTitle>
+          </DialogHeader>
+          {open && (
+            <TaskForm
+              task={task}
+              defaultListId={defaultListId}
+              defaultAttachments={defaultAttachments}
+              close={() => setOpen(false)}
+              onShare={(id) => setSharing({ id, open: true })}
+            />
+          )}
+        </DialogContent>
+      </Dialog>
+      {sharing && shared && (
+        <ShareDialog
+          task={shared}
+          open={sharing.open}
+          onClose={() => setSharing({ ...sharing, open: false })}
+        />
+      )}
+    </>
   );
 }

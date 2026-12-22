@@ -10,6 +10,42 @@ import { createApp } from "../../src/http/app.ts";
 import { VaultIndex } from "../../src/index/vault-index.ts";
 import { localSyncStatus } from "../../src/sync/status.ts";
 
+it("goes by the name in theme.md, in the page and in the installed app", async () => {
+  const root = await mkdtemp(join(tmpdir(), "brain-named-"));
+  const index = await VaultIndex.open(root, { timezone: "UTC" });
+
+  try {
+    await writeFile(
+      join(root, "index.html"),
+      '<meta name="apple-mobile-web-app-title" content="Brain" /><title>Brain</title>',
+    );
+    await writeFile(join(root, "manifest.webmanifest"), '{"name":"Brain","start_url":"/"}');
+    await mkdir(join(root, ".brain"));
+    await writeFile(join(root, ".brain/theme.md"), '---\nname: "Tom & <Jo>"\n---\n');
+
+    const app = createApp({
+      config: loadConfig({ VAULT_PATH: root, WEB_DIST: root }),
+      index,
+      hub: new EventHub(),
+      sync: localSyncStatus(false),
+      readLog,
+    });
+
+    const page = await (await app.request("/")).text();
+
+    expect(page).toContain("<title>Tom &amp; &lt;Jo&gt;</title>");
+    expect(page).toContain('content="Tom &amp; &lt;Jo&gt;"');
+    expect(await (await app.request("/manifest.webmanifest")).json()).toEqual({
+      name: "Tom & <Jo>",
+      short_name: "Tom & <Jo>",
+      start_url: "/",
+    });
+  } finally {
+    index.close();
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 it("serves assets and SPA routes while keeping API misses JSON", async () => {
   const root = await mkdtemp(join(tmpdir(), "brain-static-"));
   const index = await VaultIndex.open(root, { timezone: "UTC" });

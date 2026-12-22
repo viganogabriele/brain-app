@@ -22,7 +22,7 @@ function WorkloadItemRow({
 }: {
   delegation: DelegationItem;
   today: string;
-  roleLabel: "guidato da" | "a cui contribuisce";
+  roleLabel: "led by" | "with help from";
   personLabel: string;
   onSelect: (delegation: DelegationItem) => void;
 }) {
@@ -35,7 +35,7 @@ function WorkloadItemRow({
       <button
         type="button"
         data-workload-item-btn
-        aria-label={`Apri incarico ${delegation.title} ${roleLabel} ${personLabel}`}
+        aria-label={`Open delegation ${delegation.title} ${roleLabel} ${personLabel}`}
         onClick={() => onSelect(delegation)}
       >
         <div className="min-w-0 flex-1 space-y-1.5">
@@ -57,21 +57,21 @@ function WorkloadItemRow({
             <span
               data-delegation-pill
               data-status={delegation.status}
-              title={statusMeta.description}
+              data-tip={statusMeta.description}
             >
               <StatusIcon aria-hidden="true" />
               {statusMeta.label}
             </span>
 
             {due && (
-              <span data-delegation-pill data-urgency={due.urgency} title={`Scadenza ${due.iso}`}>
+              <span data-delegation-pill data-urgency={due.urgency} data-tip={`Due ${due.iso}`}>
                 <Calendar aria-hidden="true" />
                 {due.urgencyLabel ? `${due.urgencyLabel} · ${due.dateLabel}` : due.dateLabel}
               </span>
             )}
 
             {delegation.assignedBy && isSelfAssignedDelegation(delegation) && (
-              <span data-delegation-self-assigned>Autonomo</span>
+              <span data-delegation-self-assigned>Self-assigned</span>
             )}
           </div>
         </div>
@@ -101,18 +101,16 @@ export function PersonWorkloadView({
     return (
       <EmptyState
         icon={Users}
-        title={
-          hasFilters ? "Nessuna persona corrisponde ai filtri" : "Nessun incarico aperto registrato"
-        }
+        title={hasFilters ? "Nobody matches these filters" : "No open delegations recorded"}
         description={
           hasFilters
-            ? "Prova a modificare o azzerare i filtri attivi."
-            : "Gli incarichi aperti registrati nel vault compaiono qui per persona attraverso tutti i team."
+            ? "Change or clear the filters."
+            : "Open delegations show up here by person, across every team."
         }
         action={
           hasFilters ? (
             <Button type="button" variant="outline" onClick={onResetFilters}>
-              Azzera filtri
+              Clear filters
             </Button>
           ) : undefined
         }
@@ -125,24 +123,17 @@ export function PersonWorkloadView({
       <div data-workload-note role="note">
         <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <p className="min-w-0 flex-1">
-          {activeTeam ? (
+          {activeTeam && (
             <>
-              Persone coinvolte in <strong>{formatTeamLabel(activeTeam)}</strong>: per ciascuna è
-              mostrato il carico aperto registrato <strong>attraverso tutti i team</strong> in
-              ordine alfabetico (non una classifica). Altri team possono avere lavoro non ancora
-              registrato.
-            </>
-          ) : (
-            <>
-              Elenco in ordine alfabetico (non una classifica): mostra gli incarichi aperti
-              registrati attraverso tutti i team. Se una persona non ne ha, altri team possono
-              comunque avere lavoro non ancora registrato.
+              People working with <strong>{formatTeamLabel(activeTeam)}</strong>.{" "}
             </>
           )}
+          Open delegations across all teams, in alphabetical order. Teams may have work that is not
+          recorded here.
         </p>
       </div>
 
-      <ul data-workload-grid aria-label="Carico per persona">
+      <ul data-workload-grid aria-label="By person">
         {workloads.map((entry) => {
           const personLabel = personRefLabel(entry.person);
           const previewDeadlines = entry.upcomingDeadlines.slice(0, MAX_DEADLINE_PREVIEW);
@@ -157,7 +148,7 @@ export function PersonWorkloadView({
                       <PersonRefBadge person={entry.person} />
                     </span>
                     {entry.teams.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1" aria-label="Team attivi">
+                      <div className="flex flex-wrap items-center gap-1" aria-label="Active teams">
                         {entry.teams.map((team) => (
                           <span key={team} data-delegation-pill data-team={team}>
                             {formatTeamLabel(team)}
@@ -171,22 +162,21 @@ export function PersonWorkloadView({
                     <div data-workload-status-summary>
                       {entry.inProgressCount > 0 && (
                         <span data-delegation-pill data-status="in_progress">
-                          {entry.inProgressCount} in corso
+                          {entry.inProgressCount} in progress
                         </span>
                       )}
                       {entry.waitingCount > 0 && (
                         <span data-delegation-pill data-status="waiting">
-                          {entry.waitingCount} in attesa
+                          {entry.waitingCount} waiting
                         </span>
                       )}
                       {entry.plannedCount > 0 && (
                         <span data-delegation-pill data-status="planned">
-                          {entry.plannedCount}{" "}
-                          {entry.plannedCount === 1 ? "pianificato" : "pianificati"}
+                          {entry.plannedCount} planned
                         </span>
                       )}
                       <span className="text-xs tabular-nums text-muted-foreground">
-                        Guida {entry.leadingOpen.length} · Contribuisce{" "}
+                        Leads {entry.leadingOpen.length} · Contributes{" "}
                         {entry.contributingOpen.length}
                       </span>
                     </div>
@@ -197,22 +187,22 @@ export function PersonWorkloadView({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  aria-label={`Filtra elenco per ${personLabel}`}
+                  aria-label={`Show the delegations of ${personLabel}`}
                   onClick={() => onFilterPerson(entry.key)}
                 >
-                  Elenco
+                  List
                   <ArrowUpRight aria-hidden="true" />
                 </Button>
               </div>
 
               {entry.openItems.length === 0 ? (
-                <p data-workload-empty>Nessun incarico aperto registrato</p>
+                <p data-workload-empty>No open delegations recorded</p>
               ) : (
                 <div className="space-y-4">
                   {previewDeadlines.length > 0 && (
-                    <div data-workload-deadlines aria-label={`Prossime scadenze di ${personLabel}`}>
+                    <div data-workload-deadlines aria-label={`Next due dates of ${personLabel}`}>
                       <span className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-                        Prossime scadenze
+                        Next due dates
                       </span>
                       <ul className="space-y-1">
                         {previewDeadlines.map((item) => {
@@ -230,7 +220,7 @@ export function PersonWorkloadView({
                                 <span
                                   data-delegation-pill
                                   data-urgency={due.urgency}
-                                  title={`Scadenza ${due.iso}`}
+                                  data-tip={`Due ${due.iso}`}
                                 >
                                   <Calendar aria-hidden="true" />
                                   {due.urgencyLabel
@@ -251,18 +241,18 @@ export function PersonWorkloadView({
                       {extraDeadlines > 0 && (
                         <p className="text-xs text-muted-foreground">
                           +{extraDeadlines}{" "}
-                          {extraDeadlines === 1 ? "altra scadenza" : "altre scadenze"}
+                          {extraDeadlines === 1 ? "more due date" : "more due dates"}
                         </p>
                       )}
                     </div>
                   )}
 
                   <div data-workload-roles>
-                    <div data-workload-role="leading" aria-label={`Guida · ${personLabel}`}>
+                    <div data-workload-role="leading" aria-label={`Leads · ${personLabel}`}>
                       <div data-delegation-group-header>
                         <span data-delegation-group-dot data-tone="open" aria-hidden="true" />
                         <h3 className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-                          Guida
+                          Leads
                         </h3>
                         <span className="text-xs tabular-nums text-muted-foreground">
                           {entry.leadingOpen.length}
@@ -275,7 +265,7 @@ export function PersonWorkloadView({
                               key={item.id}
                               delegation={item}
                               today={today}
-                              roleLabel="guidato da"
+                              roleLabel="led by"
                               personLabel={personLabel}
                               onSelect={onSelectDelegation}
                             />
@@ -283,19 +273,19 @@ export function PersonWorkloadView({
                         </ul>
                       ) : (
                         <p className="px-1 text-xs text-muted-foreground">
-                          Nessun incarico aperto come referente.
+                          Not leading anything open.
                         </p>
                       )}
                     </div>
 
                     <div
                       data-workload-role="contributing"
-                      aria-label={`Contribuisce · ${personLabel}`}
+                      aria-label={`Contributes · ${personLabel}`}
                     >
                       <div data-delegation-group-header>
                         <span data-delegation-group-dot data-tone="history" aria-hidden="true" />
                         <h3 className="text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-                          Contribuisce
+                          Contributes
                         </h3>
                         <span className="text-xs tabular-nums text-muted-foreground">
                           {entry.contributingOpen.length}
@@ -308,7 +298,7 @@ export function PersonWorkloadView({
                               key={item.id}
                               delegation={item}
                               today={today}
-                              roleLabel="a cui contribuisce"
+                              roleLabel="with help from"
                               personLabel={personLabel}
                               onSelect={onSelectDelegation}
                             />
@@ -316,7 +306,7 @@ export function PersonWorkloadView({
                         </ul>
                       ) : (
                         <p className="px-1 text-xs text-muted-foreground">
-                          Nessun incarico aperto come collaboratore.
+                          Not contributing to anything open.
                         </p>
                       )}
                     </div>

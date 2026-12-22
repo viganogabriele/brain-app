@@ -1,6 +1,6 @@
-# Delegations register (`Incarichi`)
+# Delegations register
 
-The **Incarichi** view (`/delegations`) is a single, read-only view across all teams and cross-cutting assignments found in the vault's delegation register.
+The **Delegations** view (`/delegations`) is a single, read-only view across all teams and cross-cutting assignments found in the vault's delegation register.
 
 ## Discovery and configuration
 
@@ -24,7 +24,7 @@ Privacy rules (`private: true` frontmatter, `private` globs in `.brain/schema.js
 
 ## Teams and cross-cutting assignments
 
-Teams are **completely dynamic**—there are no hardcoded teams and no separate per-team pages. Every lowercase team slug present in the `Team` column (such as `eventi`, `it`, `design`, `social`, or cross-cutting slugs like `amministrativo`, `amministrazione`, `trasversale`) automatically appears in the **Tutti i team** quick filter bar and team selector.
+Teams are **completely dynamic**—there are no hardcoded teams and no separate per-team pages. Every lowercase team slug present in the `Team` column (such as `eventi`, `it`, `design`, `social`, or cross-cutting slugs like `amministrativo`, `amministrazione`, `trasversale`) automatically appears in the **All teams** quick filter bar and team selector.
 
 ## Table format and backward-compatible `Assigned by` extension
 
@@ -41,13 +41,13 @@ Teams are **completely dynamic**—there are no hardcoded teams and no separate 
 
 ### Optional columns
 
-| Column        | Accepted header aliases                       | Purpose                                                                        |
-| ------------- | --------------------------------------------- | ------------------------------------------------------------------------------ |
-| `Assigned by` | `Assigned by`, `Assegnato da`, `Delegated by` | Single existing person wikilink or `self` — who assigned or initiated the work |
-| `Due`         | `Due`                                         | ISO date `YYYY-MM-DD`                                                          |
-| `Next step`   | `Next step`                                   | Short next action (supports inline `[[wikilinks]]`)                            |
-| `Result`      | `Result`                                      | Outcome or interim progress note (supports inline `[[wikilinks]]`)             |
-| `Result link` | `Result link`                                 | `http(s)` URL, Markdown link, `[[wikilink]]`, or plain text                    |
+| Column        | Accepted header aliases                      | Purpose                                                                        |
+| ------------- | -------------------------------------------- | ------------------------------------------------------------------------------ |
+| `Assigned by` | `Assigned by`, `Assigned by`, `Delegated by` | Single existing person wikilink or `self` — who assigned or initiated the work |
+| `Due`         | `Due`                                        | ISO date `YYYY-MM-DD`                                                          |
+| `Next step`   | `Next step`                                  | Short next action (supports inline `[[wikilinks]]`)                            |
+| `Result`      | `Result`                                     | Outcome or interim progress note (supports inline `[[wikilinks]]`)             |
+| `Result link` | `Result link`                                | `http(s)` URL, Markdown link, `[[wikilink]]`, or plain text                    |
 
 Columns are matched by header name and can appear in any order.
 
@@ -82,19 +82,19 @@ Semantics of `Assigned by`:
 
 - **Distinct from `Lead` and `Contributors`**: `Assigned by` records who originated or delegated the assignment; it does not make that person the lead or a contributor and does not add the assignment to the assigner's open execution load.
 - **Assigned by another person**: set `Assigned by` to that person's existing wikilink (e.g. `[[priya-natarajan]]`) or `self`.
-- **Taken on autonomously**: set `Assigned by` to the same person as `Lead` (e.g. `[[marta-quiroga]]` / `[[marta-quiroga]]`, or `self` / `self`). The UI labels this clearly as _Preso in carico autonomamente_.
+- **Taken on autonomously**: set `Assigned by` to the same person as `Lead` (e.g. `[[marta-quiroga]]` / `[[marta-quiroga]]`, or `self` / `self`). The UI labels this clearly as _Self-assigned_.
 - **Unknown origin**: leave the cell blank (`| |`, `-`, or `—`) or omit the column. Never guess or fill in a default owner.
 - **No synthetic person cards**: unresolved links emit a non-blocking `unresolved-person` warning and never create new files in the vault.
 
-## Per-person workload (`Carico per persona`)
+## Per-person workload (`By person`)
 
-Inside `/delegations`, switching to **Carico per persona** shows an alphabetical, informational overview—explicitly **not** a ranking or leaderboard:
+Inside `/delegations`, switching to **By person** shows an alphabetical, informational overview—explicitly **not** a ranking or leaderboard:
 
 - Aggregates open assignments (`planned`, `in_progress`, `waiting`) per person **across all teams**, so someone engaged on multiple teams (e.g. `Eventi` and `IT`) is visible with their combined load.
-- Separates **Guida** (referente) from **Contribuisce** (collaboratore).
-- Surfaces **Prossime scadenze** (nearest and overdue open deadlines).
-- Visually distinguishes **Pianificato** (dashed badge, not yet started/accepted) from **In corso** and **In attesa**.
-- Shows **`Nessun incarico aperto registrato`** (never _"Libero"_) when a person has no open assignments in the register, since teams such as IT or Design may have work not yet recorded in the personal vault.
+- Separates **Leads** from **Contributes**.
+- Surfaces **Next due dates** (nearest and overdue open deadlines).
+- Visually distinguishes **Planned** (dashed badge, not yet started/accepted) from **In progress** and **Waiting**.
+- Shows **`No open delegations recorded`** (never _"Free"_) when a person has no open assignments in the register, since teams such as IT or Design may have work not yet recorded in the personal vault.
 
 ## Read-only scope and future team-lead updates
 

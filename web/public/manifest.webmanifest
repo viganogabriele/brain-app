@@ -1,6 +1,6 @@
 {
-  "name": "brain",
-  "short_name": "brain",
+  "name": "Brain",
+  "short_name": "Brain",
   "description": "A personal knowledge base over a folder of Markdown files.",
   "start_url": "/",
   "scope": "/",

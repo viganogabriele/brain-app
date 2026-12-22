@@ -500,6 +500,56 @@ summary {
   background: var(--card);
   overflow-x: auto;
 }
+/* One look for every "show this or that" switch. */
+[data-segmented] {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  overflow-x: auto;
+  border-radius: 999px;
+  background: var(--raised);
+  scrollbar-width: none;
+}
+[data-segmented] > button {
+  display: inline-flex;
+  min-height: 32px;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 7px;
+  padding: 0 13px;
+  border-radius: 999px;
+  color: var(--subtle-foreground);
+  font-size: 13px;
+  font-weight: 500;
+  transition:
+    background 160ms var(--ease-out),
+    color 160ms var(--ease-out);
+}
+@media (hover: hover) {
+  [data-segmented] > button:hover {
+    color: var(--foreground);
+  }
+}
+[data-segmented] > button[aria-pressed="true"] {
+  background: var(--raised-strong);
+  color: var(--foreground);
+}
+[data-segmented] > button svg {
+  width: 14px;
+  height: 14px;
+}
+[data-segmented] > button span {
+  color: var(--muted-foreground);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+@media (pointer: coarse) {
+  [data-segmented] > button {
+    min-height: 40px;
+  }
+}
 .segmented-control [aria-pressed="true"] {
   background: var(--accent);
   color: var(--foreground);
@@ -508,21 +558,6 @@ summary {
   height: 36px;
   padding-inline: 12px;
   font-size: 13px;
-}
-@utility collection-query {
-  flex: 1 1 200px;
-  max-width: 420px;
-  min-width: 0;
-}
-@utility filter-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 16px;
-  align-items: end;
-  border: 1px solid var(--border);
-  padding: 20px;
-  border-radius: var(--radius);
-  background: var(--card);
 }
 @utility edit-form-grid {
   display: grid;
@@ -585,16 +620,8 @@ summary {
   .edit-form-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .collection-query {
-    flex-basis: 100%;
-    order: 3;
-    max-width: none;
-  }
   .section-toolbar {
     gap: 12px;
-  }
-  .filter-grid {
-    padding: 20px;
   }
 }
 
@@ -645,9 +672,11 @@ summary {
   color: var(--subtle-foreground);
   cursor: pointer;
 }
-.note-folder:hover,
-.note-choice:hover {
-  background: var(--muted);
+@media (hover: hover) {
+  .note-folder:hover,
+  .note-choice:hover {
+    background: var(--muted);
+  }
 }
 .note-choice[aria-pressed="true"] {
   background: var(--accent);
@@ -792,8 +821,10 @@ summary {
   border-radius: var(--radius);
   font-size: 14px;
 }
-.github-entry:hover {
-  background: var(--muted);
+@media (hover: hover) {
+  .github-entry:hover {
+    background: var(--muted);
+  }
 }
 @media (width < 1100px) {
   .github-columns {
@@ -867,8 +898,10 @@ summary {
   padding: 12px 16px;
   border-radius: 16px;
   transition: background 180ms ease-out;
-  &:hover {
-    background: var(--raised);
+  @media (hover: hover) {
+    &:hover {
+      background: var(--raised);
+    }
   }
 }
 ::selection {

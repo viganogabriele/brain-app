@@ -1,4 +1,3 @@
-import { WorkPanel } from "../projects/work-panel.tsx";
 import {
   DndContext,
   KeyboardSensor,
@@ -751,7 +750,7 @@ function DashboardView({
         onClick={() => setEditing((value) => !value)}
         aria-pressed={editing}
         aria-label={editing ? "Done" : "Edit"}
-        title={editing ? "Done (E or Esc)" : "Edit this space (E)"}
+        data-tip={editing ? "Done (E or Esc)" : "Edit this space (E)"}
       >
         {editing ? <Check /> : <Pencil />}
         {editing && <span>Done</span>}
@@ -793,19 +792,16 @@ function DashboardView({
   return (
     <div className="page-content">
       {!overlay && (
-        <header className="dash-header flex flex-wrap items-end justify-between gap-4">
+        <header className="dash-header flex flex-wrap items-center justify-between gap-4">
           <div className="min-w-0">
             {!hasHero && (
               <>
-                <p className="mb-2 flex items-center gap-2 text-xs font-medium uppercase tracking-eyebrow text-muted-foreground">
-                  <VaultIcon name={dashboard.meta.icon} className="size-3.5 text-primary" />
-                  {isHome ? "Home" : "Space"}
-                </p>
-                <h1 className="font-display text-4xl tracking-tight md:text-5xl">
+                <h1 className="flex items-center gap-3 font-display text-2xl tracking-tight md:text-3xl">
+                  <VaultIcon name={dashboard.meta.icon} className="size-6 shrink-0 text-primary" />
                   {dashboard.meta.title}
                 </h1>
                 {dashboard.meta.description && (
-                  <p className="mt-2 max-w-2xl text-subtle-foreground">
+                  <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
                     {dashboard.meta.description}
                   </p>
                 )}
@@ -815,7 +811,6 @@ function DashboardView({
           {actions}
         </header>
       )}
-      {isHome && !editing && !overlay && <WorkPanel />}
 
       {unreadable && (
         <div
@@ -864,14 +859,14 @@ function DashboardView({
               size="sm"
               disabled={!canUndo}
               onClick={undo}
-              title="Undo the last change (⌘Z)"
+              data-tip="Undo the last change (⌘Z)"
             >
               <Undo2 /> <span className="max-sm:sr-only">Undo</span>
             </Button>
             <Button variant="outline" size="sm" onClick={() => setGallery(true)}>
               <Plus /> <span className="max-sm:sr-only">Widget</span>
             </Button>
-            <Button size="sm" onClick={() => setEditing(false)} title="Done (E or Esc)">
+            <Button size="sm" onClick={() => setEditing(false)} data-tip="Done (E or Esc)">
               <Check /> Done
             </Button>
           </div>,

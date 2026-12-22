@@ -90,7 +90,10 @@ function ConvertForm({ issue, close }: { issue: ProjectIssue; close: () => void 
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
       <div className="space-y-2">
-        <label htmlFor="convert-task-title" className="text-xs font-medium text-muted-foreground">
+        <label
+          htmlFor="convert-task-title"
+          className="block text-xs font-medium text-muted-foreground"
+        >
           Task title
         </label>
         <Input
@@ -137,7 +140,10 @@ function ConvertForm({ issue, close }: { issue: ProjectIssue; close: () => void 
       </div>
 
       <div className="space-y-2">
-        <label htmlFor="convert-task-notes" className="text-xs font-medium text-muted-foreground">
+        <label
+          htmlFor="convert-task-notes"
+          className="block text-xs font-medium text-muted-foreground"
+        >
           Notes
         </label>
         <Textarea

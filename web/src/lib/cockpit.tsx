@@ -3,6 +3,7 @@ import {
   CockpitFilesSchema,
   CockpitWriteResultSchema,
   DEFAULT_THEME,
+  appNameOf,
   THEME_PATH,
   ThemeSchema,
   accentHex,
@@ -33,6 +34,7 @@ import {
 import { toast } from "sonner";
 
 import { ApiRequestError } from "./api.ts";
+import { hexFromHsl, hslFromHex, rgbOf } from "./colour.ts";
 import { useApiClient } from "./queries.ts";
 import { usePrivateMode } from "./private-mode.tsx";
 
@@ -237,48 +239,20 @@ export function useSaveDashboard() {
 
 const STORAGE_KEY = "brain.theme";
 
-function rgbOf(hex: string): [number, number, number] {
-  const value = Number.parseInt(hex.slice(1), 16);
+/** The last theme seen on this device, or null. */
+function storedTheme(): Theme | null {
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    const parsed = stored ? ThemeSchema.safeParse(JSON.parse(stored)) : null;
 
-  return [(value >> 16) & 255, (value >> 8) & 255, value & 255];
-}
-
-function hslOf([r, g, b]: [number, number, number]): [number, number, number] {
-  const red = r / 255;
-  const green = g / 255;
-  const blue = b / 255;
-  const max = Math.max(red, green, blue);
-  const min = Math.min(red, green, blue);
-  const light = (max + min) / 2;
-
-  if (max === min) return [0, 0, light];
-  const delta = max - min;
-  const saturation = light > 0.5 ? delta / (2 - max - min) : delta / (max + min);
-  let hue: number;
-
-  if (max === red) hue = (green - blue) / delta + (green < blue ? 6 : 0);
-  else if (max === green) hue = (blue - red) / delta + 2;
-  else hue = (red - green) / delta + 4;
-
-  return [hue * 60, saturation, light];
-}
-
-function hexFromHsl(hue: number, saturation: number, light: number): string {
-  const k = (n: number) => (n + hue / 30) % 12;
-  const a = saturation * Math.min(light, 1 - light);
-  const f = (n: number) => light - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
-
-  return `#${[f(0), f(8), f(4)]
-    .map((x) =>
-      Math.round(x * 255)
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
+    return parsed?.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
 }
 
 function shift(hex: string, degrees: number): string {
-  const [hue, saturation, light] = hslOf(rgbOf(hex));
+  const [hue, saturation, light] = hslFromHex(hex);
 
   return hexFromHsl(
     (hue + degrees + 360) % 360,
@@ -319,7 +293,7 @@ const INK_LIGHT = "#ffffff";
 export function legibleAccent(hex: string): string {
   if (contrastRatio(hex, GROUND) >= 4.5) return hex;
 
-  const [hue, saturation, light] = hslOf(rgbOf(hex));
+  const [hue, saturation, light] = hslFromHex(hex);
 
   for (let next = light; next <= 1; next += 0.02) {
     const candidate = hexFromHsl(hue, saturation, next);
@@ -337,9 +311,14 @@ export function accentInk(hex: string): string {
 
 export { accentHex };
 
+/** The second colour used while the theme names none: a turn of the accent. */
+export function derivedAccent2(theme: Pick<Theme, "accent">): string {
+  return shift(legibleAccent(accentHex(theme.accent)), 48);
+}
+
 export function applyTheme(theme: Theme, root: HTMLElement = document.documentElement) {
   const accent = legibleAccent(accentHex(theme.accent));
-  const accent2 = theme.accent2 ? accentHex(theme.accent2) : shift(accent, 48);
+  const accent2 = theme.accent2 ? accentHex(theme.accent2) : derivedAccent2(theme);
   const accent3 = shift(accent, -64);
   const style = root.style;
 
@@ -365,18 +344,12 @@ export function applyTheme(theme: Theme, root: HTMLElement = document.documentEl
 
 /** Applies the last theme seen before the first fetch, so a reload never flashes the default. */
 export function applyStoredTheme() {
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-
-    const parsed = stored ? ThemeSchema.safeParse(JSON.parse(stored)) : null;
-
-    applyTheme(parsed?.success ? parsed.data : DEFAULT_THEME);
-  } catch {
-    applyTheme(DEFAULT_THEME);
-  }
+  applyTheme(storedTheme() ?? DEFAULT_THEME);
 }
 
 interface ThemeState {
+  /** What the app is called (`name` in theme.md); empty for the moment before it is known. */
+  appName: string;
   /** The theme in use: the saved one, or a preview while Customize is open. */
   theme: Theme;
   saved: Theme;
@@ -394,11 +367,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const files = useCockpitFiles();
   const saveFile = useSaveCockpitFile();
   const [previewTheme, setPreviewTheme] = useState<Theme | null>(null);
+  const [initial] = useState(storedTheme);
   const file = files.data?.theme ?? null;
 
   const parsed = useMemo(
-    () => (file ? parseTheme(file.source) : { theme: DEFAULT_THEME, body: "", error: null }),
-    [file],
+    () =>
+      file ? parseTheme(file.source) : { theme: initial ?? DEFAULT_THEME, body: "", error: null },
+    [file, initial],
   );
 
   const theme = previewTheme ?? parsed.theme;
@@ -406,6 +381,12 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     applyTheme(theme);
   }, [theme]);
+
+  const appName = file || initial ? appNameOf(theme) : "";
+
+  useEffect(() => {
+    if (appName) document.title = appName;
+  }, [appName]);
 
   useEffect(() => {
     if (!file) return;
@@ -419,6 +400,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<ThemeState>(
     () => ({
+      appName,
       theme,
       saved: parsed.theme,
       body: parsed.body,
@@ -439,7 +421,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
               ),
             }),
     }),
-    [theme, parsed, file, saveFile],
+    [appName, theme, parsed, file, saveFile],
   );
 
   return (
@@ -460,6 +442,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
 /** Outside a ThemeProvider (isolated component tests) the default theme applies and saving fails. */
 const STANDALONE: ThemeState = {
+  appName: appNameOf(DEFAULT_THEME),
   theme: DEFAULT_THEME,
   saved: DEFAULT_THEME,
   body: "",

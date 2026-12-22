@@ -44,6 +44,8 @@ export function IssueQuickAdd({
   const [statusTouched, setStatusTouched] = useState(false);
   const [priority, setPriority] = useState<IssuePriority>("normal");
   const [focused, setFocused] = useState(false);
+  // The choices show once there is something to add, and stay while their menus take the focus.
+  const [expanded, setExpanded] = useState(false);
 
   const [selectedProject, setSelectedProject] = useState(
     projectPath ?? defaultProjectPath ?? projectOptions?.[0]?.value ?? "",
@@ -113,7 +115,10 @@ export function IssueQuickAdd({
     <form
       data-issue-quick-add
       onSubmit={submit}
-      onFocus={() => setFocused(true)}
+      onFocus={() => {
+        setFocused(true);
+        setExpanded(true);
+      }}
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false);
       }}
@@ -136,6 +141,7 @@ export function IssueQuickAdd({
                 setDescription("");
                 setShowNotes(false);
               } else {
+                setExpanded(false);
                 event.currentTarget.blur();
               }
             }
@@ -157,91 +163,93 @@ export function IssueQuickAdd({
         </button>
       </div>
 
-      <div data-issue-quick-add-controls>
-        {!projectPath && projectOptions && projectOptions.length > 0 && (
-          <div data-issue-quick-project>
+      {expanded && (
+        <div data-issue-quick-add-controls>
+          {!projectPath && projectOptions && projectOptions.length > 0 && (
+            <div data-issue-quick-project>
+              <SelectField
+                label="Target project"
+                value={selectedProject}
+                options={projectOptions}
+                onChange={setSelectedProject}
+              />
+            </div>
+          )}
+
+          <div data-issue-quick-chips role="group" aria-label="Issue type">
+            {ISSUE_TYPES.map((candidate) => {
+              const meta = ISSUE_TYPE_META[candidate];
+              const Icon = meta.icon;
+
+              return (
+                <button
+                  key={candidate}
+                  type="button"
+                  data-issue-chip
+                  aria-pressed={type === candidate}
+                  onClick={() => chooseType(candidate)}
+                >
+                  <Icon className="size-3.5" aria-hidden="true" />
+                  {meta.label}
+                </button>
+              );
+            })}
+          </div>
+
+          <div data-issue-quick-chips role="group" aria-label="Issue stage">
+            <button
+              type="button"
+              data-issue-chip
+              data-stage="evaluating"
+              aria-pressed={status === "evaluating"}
+              onClick={() => {
+                setStatus("evaluating");
+                setStatusTouched(true);
+              }}
+            >
+              To evaluate
+            </button>
+            <button
+              type="button"
+              data-issue-chip
+              aria-pressed={status !== "evaluating"}
+              onClick={() => {
+                setStatus("todo");
+                setStatusTouched(true);
+              }}
+            >
+              Actionable
+            </button>
+          </div>
+
+          <div data-issue-quick-chips role="group" aria-label="Issue priority">
             <SelectField
-              label="Target project"
-              value={selectedProject}
-              options={projectOptions}
-              onChange={setSelectedProject}
+              label="Priority"
+              value={priority}
+              options={ISSUE_PRIORITIES.map((value) => ({
+                value,
+                label: `Priority: ${ISSUE_PRIORITY_META[value].label}`,
+              }))}
+              onChange={(value) => {
+                const matched = ISSUE_PRIORITIES.find((entry) => entry === value);
+
+                if (matched) setPriority(matched);
+              }}
             />
           </div>
-        )}
 
-        <div data-issue-quick-chips role="group" aria-label="Issue type">
-          {ISSUE_TYPES.map((candidate) => {
-            const meta = ISSUE_TYPE_META[candidate];
-            const Icon = meta.icon;
-
-            return (
-              <button
-                key={candidate}
-                type="button"
-                data-issue-chip
-                aria-pressed={type === candidate}
-                onClick={() => chooseType(candidate)}
-              >
-                <Icon className="size-3.5" aria-hidden="true" />
-                {meta.label}
-              </button>
-            );
-          })}
-        </div>
-
-        <div data-issue-quick-chips role="group" aria-label="Issue stage">
-          <button
+          <Button
             type="button"
-            data-issue-chip
-            data-stage="evaluating"
-            aria-pressed={status === "evaluating"}
-            onClick={() => {
-              setStatus("evaluating");
-              setStatusTouched(true);
-            }}
+            variant="ghost"
+            size="sm"
+            aria-expanded={showNotes}
+            onClick={() => setShowNotes((value) => !value)}
           >
-            To evaluate
-          </button>
-          <button
-            type="button"
-            data-issue-chip
-            aria-pressed={status !== "evaluating"}
-            onClick={() => {
-              setStatus("todo");
-              setStatusTouched(true);
-            }}
-          >
-            Actionable
-          </button>
+            <FileText aria-hidden="true" />
+            {showNotes ? "Hide description" : "Add description"}
+          </Button>
         </div>
-
-        <div data-issue-quick-chips role="group" aria-label="Issue priority">
-          <SelectField
-            label="Priority"
-            value={priority}
-            options={ISSUE_PRIORITIES.map((value) => ({
-              value,
-              label: `Priority: ${ISSUE_PRIORITY_META[value].label}`,
-            }))}
-            onChange={(value) => {
-              const matched = ISSUE_PRIORITIES.find((entry) => entry === value);
-
-              if (matched) setPriority(matched);
-            }}
-          />
-        </div>
-
-        <Button
-          type="button"
-          variant="ghost"
-          size="sm"
-          aria-expanded={showNotes}
-          onClick={() => setShowNotes((value) => !value)}
-        >
-          <FileText aria-hidden="true" />
-          {showNotes ? "Hide description" : "Add description"}
-        </Button>
-      </div>
+      )}
 
       {showNotes && (
         <Textarea

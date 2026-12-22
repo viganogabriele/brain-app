@@ -26,6 +26,20 @@ export function fieldText(value: FieldValue | undefined): string {
   return String(value);
 }
 
+/** A value as plain words: links show the title of the page they point to. */
+export function readableText(text: string, targets: Pick<GraphNode, "id" | "slug" | "title">[]) {
+  let words = "";
+  let end = 0;
+
+  for (const link of parseWikilinks(text)) {
+    words += text.slice(end, link.index);
+    words += link.alias ?? findTarget(link.target, targets)?.title ?? link.target;
+    end = link.index + link.raw.length;
+  }
+
+  return words + text.slice(end);
+}
+
 function displayUrl(value: string) {
   try {
     const url = new URL(value);

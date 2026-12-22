@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, screen } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vite-plus/test";
+import { chooseOption } from "../choose-option.ts";
 import { mediaAt, TestResizeObserver } from "../fixtures.ts";
 import { FakeEventSource, fetchFixture, items, setup } from "./fixtures.tsx";
 
@@ -50,10 +51,9 @@ it("opens the attached guide from a task and downloads the unchanged Markdown", 
     return fetchFixture(input);
   });
 
-  fireEvent.click(await screen.findByText("uptime-kuma.md"));
+  fireEvent.click(await screen.findByRole("button", { name: "uptime-kuma" }));
   expect(await screen.findByText("Configure the monitor")).toBeTruthy();
-  fireEvent.click(screen.getByRole("button", { name: "Close" }));
-  fireEvent.click(await screen.findByRole("button", { name: "Download uptime-kuma.md" }));
+  fireEvent.click(screen.getByRole("button", { name: "Download" }));
   await vi.waitFor(() => expect(download).toHaveBeenCalledOnce());
   const blob = createUrl.mock.calls[0]?.[0];
 
@@ -78,6 +78,15 @@ it("filters documents by category without treating root files as categories", as
           linkCount: 0,
           tags: [],
           modified: 200,
+        },
+        {
+          id: "documents/home/boiler.md",
+          slug: "boiler",
+          title: "Boiler manual",
+          collection: null,
+          linkCount: 0,
+          tags: [],
+          modified: 150,
         },
         {
           id: "documents/readme.md",
@@ -109,13 +118,9 @@ it("filters documents by category without treating root files as categories", as
 
   expect(await screen.findByText("Uptime Kuma")).toBeTruthy();
   expect(screen.getByText("Root readme")).toBeTruthy();
-  expect(screen.getByText("Tasks · Install monitor")).toBeTruthy();
+  expect(screen.getByText(/Linked to “Install monitor”/)).toBeTruthy();
 
-  const select = screen.getByRole("combobox", { name: "Category" });
-  const options = Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
-  expect(options).toEqual(["All categories", "pc"]);
-
-  fireEvent.change(select, { target: { value: "pc" } });
+  await chooseOption("Category", "pc");
   expect(screen.getByText("Uptime Kuma")).toBeTruthy();
   expect(screen.queryByText("Root readme")).toBeNull();
 });

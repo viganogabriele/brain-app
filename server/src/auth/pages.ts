@@ -24,7 +24,7 @@ export interface AuthPage {
   html: string;
 }
 
-function escapeHtml(value: string): string {
+export function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -33,12 +33,12 @@ function escapeHtml(value: string): string {
     .replaceAll("'", "&#39;");
 }
 
-function copyFor(kind: AuthPageKind, signIn: string): PageCopy {
+function copyFor(kind: AuthPageKind, signIn: string, appName: string): PageCopy {
   const pages: Record<AuthPageKind, PageCopy> = {
     denied: {
       status: 403,
       eyebrow: "Access denied",
-      title: "This account cannot open brain",
+      title: `This account cannot open ${appName}`,
       body: "You signed in, but this account is not on the list of accounts allowed here. Sign out of the identity provider and try another account, or ask the owner to add you.",
       action: { label: "Try another account", href: signIn },
     },
@@ -46,7 +46,7 @@ function copyFor(kind: AuthPageKind, signIn: string): PageCopy {
       status: 503,
       eyebrow: "Sign-in unavailable",
       title: "The identity provider is not answering",
-      body: "brain could not reach the sign-in service. It may be restarting or unreachable from this server. Your notes are safe; try again in a moment.",
+      body: "The sign-in service could not be reached. It may be restarting. Your notes are safe; try again in a moment.",
       action: { label: "Try again", href: signIn },
     },
     expired: {
@@ -91,9 +91,10 @@ const ORB =
 export function renderAuthPage(
   kind: AuthPageKind,
   nonce: string,
-  signInHref = "/auth/login",
+  signInHref: string,
+  appName: string,
 ): AuthPage {
-  const copy = copyFor(kind, signInHref);
+  const copy = copyFor(kind, signInHref, appName);
 
   const action = copy.action
     ? `<a class="button" href="${escapeHtml(copy.action.href)}">${escapeHtml(copy.action.label)}</a>`
@@ -108,7 +109,7 @@ export function renderAuthPage(
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#05060a">
-<title>${escapeHtml(copy.eyebrow)} · brain</title>
+<title>${escapeHtml(copy.eyebrow)} · ${escapeHtml(appName)}</title>
 <link rel="icon" href="${ORB}">
 <style nonce="${escapeHtml(nonce)}">
 :root{color-scheme:dark;--fg:#eef0f6;--muted:#a9aec0;--accent:#7c9cff;--ink:#05060a}
@@ -126,7 +127,7 @@ p{margin:0;color:var(--muted)}
 </head>
 <body>
 <main>
-<div class="brand"><img src="${ORB}" alt="" width="32" height="32">brain</div>
+<div class="brand"><img src="${ORB}" alt="" width="32" height="32">${escapeHtml(appName)}</div>
 <p class="eyebrow">${escapeHtml(copy.eyebrow)}</p>
 <h1>${escapeHtml(copy.title)}</h1>
 <p>${escapeHtml(copy.body)}</p>

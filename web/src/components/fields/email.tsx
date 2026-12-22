@@ -24,7 +24,7 @@ export function Email({ address, compact = false }: { address: string; compact?:
             ? "max-w-32 truncate text-primary hover:underline"
             : "break-all text-primary hover:underline"
         }
-        title={address}
+        data-tip={address}
       >
         {address}
       </a>

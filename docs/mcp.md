@@ -14,16 +14,16 @@ It lets remote coding agents (T3 Code, Claude Code, Codex, and other Streamable 
 - **Origin, host, and rate limits**: `/mcp` enforces the server's `Host` allowlist, rejects cross-origin browser requests (any mismatched `Origin` or `Sec-Fetch-Site`), returns `Cache-Control: no-store`, caps request size at 2 MiB, and rate-limits both failed authentication attempts (per IP) and MCP requests (per token).
 - **Git conventions**: Every vault write goes through the existing server `ops` and `issues` services—respecting optimistic locking (`baseHash`), read-only paths, and schema validation—and commits with the `agent:` prefix using your configured `GIT_AUTHOR_NAME` / `GIT_AUTHOR_EMAIL` with no AI attribution. Commits appear live in Brain and can be undone with one click.
 
-## Creating a Token
+## Creating an access key
 
-1. Sign in to your Brain web dashboard.
-2. Open **MCP access** from the bottom of the left sidebar (or from **Browse** on mobile).
+1. Sign in to the app.
+2. Open **Settings → AI agents** from the bottom of the left sidebar (or from **Browse** on mobile). The page calls a token an _access key_.
 3. Enter a descriptive client name (e.g. `Claude Code — laptop`), choose an optional expiration, and leave **Allow private items** off unless that client needs private vault content.
-4. Click **Create token** and copy the `brain_mcp_...` secret immediately—it is not shown again.
+4. Click **Create key** and copy the `brain_mcp_...` secret immediately—it is not shown again.
 
 ## Connecting Clients
 
-Replace `https://brain.example.com/mcp` with your instance URL and `<your-token>` with your generated token.
+Replace `https://brain.example.com/mcp` with your instance URL and `<your-token>` with your access key.
 
 ### Claude Code
 

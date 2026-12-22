@@ -174,7 +174,7 @@ export function UpdateControl({ enabled = true }: { enabled?: boolean }) {
           type="button"
           data-update-state={status.state}
           aria-label={`Deployment status: ${triggerLabel(status)}`}
-          className="flex min-h-10 items-center gap-2 whitespace-nowrap rounded-full bg-card px-3 text-xs text-subtle-foreground transition-colors hover:text-foreground"
+          className="flex min-h-8 items-center gap-2 whitespace-nowrap rounded-full px-3.5 text-xs text-subtle-foreground transition-colors hover:text-foreground"
         >
           <span
             aria-hidden="true"
@@ -184,12 +184,12 @@ export function UpdateControl({ enabled = true }: { enabled?: boolean }) {
           {triggerLabel(status)}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end">
+      <PopoverContent align="start">
         <div role="status" aria-live="polite" className="flex w-72 flex-col gap-3 text-sm">
           <p className="font-medium">{headingFor(status)}</p>
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
             <dt className="text-muted-foreground">Running version</dt>
-            <dd className="font-mono" title={status.runningRevision ?? undefined}>
+            <dd className="font-mono" data-tip={status.runningRevision ?? undefined}>
               {formatRevision(status.runningRevision)}
             </dd>
             {status.releaseBranch && (
@@ -201,13 +201,13 @@ export function UpdateControl({ enabled = true }: { enabled?: boolean }) {
             {status.targetRevision && status.targetRevision !== status.runningRevision && (
               <>
                 <dt className="text-muted-foreground">Candidate</dt>
-                <dd className="font-mono" title={status.targetRevision}>
+                <dd className="font-mono" data-tip={status.targetRevision}>
                   {formatRevision(status.targetRevision)}
                 </dd>
               </>
             )}
             <dt className="text-muted-foreground">Last check</dt>
-            <dd title={status.lastCheckedAt ?? undefined}>
+            <dd data-tip={status.lastCheckedAt ?? undefined}>
               {sinceLabel(status.lastCheckedAt, now)}
             </dd>
             <dt className="text-muted-foreground">Last result</dt>
@@ -215,7 +215,7 @@ export function UpdateControl({ enabled = true }: { enabled?: boolean }) {
             {status.pendingRequest && (
               <>
                 <dt className="text-muted-foreground">Requested</dt>
-                <dd title={status.pendingRequest.requestedAt}>
+                <dd data-tip={status.pendingRequest.requestedAt}>
                   {sinceLabel(status.pendingRequest.requestedAt, now)}
                 </dd>
               </>

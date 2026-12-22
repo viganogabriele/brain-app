@@ -2,10 +2,12 @@ import { z } from "zod";
 import {
   AppTaskSchema,
   TaskListSchema,
+  TaskShareResultSchema,
   type AppTask,
   type TaskListInput,
   type TaskInput,
   type TaskPriority,
+  type TaskShareInput,
   type TaskUpdate,
 } from "@brain/shared";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
@@ -157,6 +159,38 @@ export function useUpdateTask() {
     },
     onSettled: () => settle(client),
   });
+}
+
+/** Shares one task through a private link, or stops. Sharing a shared task again returns its link. */
+export function useTaskShare() {
+  const api = useApiClient();
+  const client = useQueryClient();
+
+  const replace = (task: AppTask) =>
+    setTasks(client, (tasks) => tasks.map((entry) => (entry.id === task.id ? task : entry)));
+
+  const share = useMutation({
+    mutationKey: TASKS,
+    mutationFn: ({ id, ...input }: TaskShareInput & { id: string }) =>
+      api.post(`tasks/${encodeURIComponent(id)}/share`, input, TaskShareResultSchema),
+    onSuccess: ({ task }) => replace(task),
+    onError: (error) => toast.error(error.message),
+    onSettled: () => settle(client),
+  });
+
+  const unshare = useMutation({
+    mutationKey: TASKS,
+    mutationFn: (id: string) =>
+      api.post(`tasks/${encodeURIComponent(id)}/unshare`, {}, AppTaskSchema),
+    onSuccess: (task) => {
+      replace(task);
+      toast("The link no longer works");
+    },
+    onError: (error) => toast.error(error.message),
+    onSettled: () => settle(client),
+  });
+
+  return { share, unshare };
 }
 
 export function useTaskLists() {

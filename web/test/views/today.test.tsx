@@ -83,7 +83,7 @@ it("separates app tasks from upcoming events, exposes recent undo", async () => 
   });
 
   setup("/today", fetcher);
-  expect(await screen.findByText("Tuesday, 20 October 2026")).toBeTruthy();
+  expect(await screen.findByText("Tuesday 20 October")).toBeTruthy();
   const focus = await screen.findByRole("region", { name: "Your focus" });
   expect(
     await within(focus).findByRole("checkbox", { name: "Complete: Internal follow-up" }),
@@ -96,11 +96,11 @@ it("separates app tasks from upcoming events, exposes recent undo", async () => 
   expect(screen.queryByText("Legacy task date")).toBeNull();
   const stale = screen.getByRole("region", { name: "Getting stale" });
   expect(within(stale).getByText("When 4 months ago")).toBeTruthy();
-  const activity = screen.getByRole("region", { name: "Workspace activity" });
+  // Past changes stay folded until someone asks for them.
+  expect(screen.queryByRole("button", { name: "Undo Adjust a caption" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Recent activity" }));
+  const activity = screen.getByRole("main");
   expect(within(activity).getByText("Adjust a caption")).toBeTruthy();
-  expect(within(activity).getByRole("link", { name: "2 to review" }).getAttribute("href")).toBe(
-    "/problems",
-  );
   expect(
     within(activity)
       .getByRole("button", { name: "Undo Adjust a caption" })

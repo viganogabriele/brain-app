@@ -1,25 +1,128 @@
-import { DynamicIcon, iconNames, type IconName } from "lucide-react/dynamic";
-import { Circle, type LucideProps } from "lucide-react";
+import {
+  Circle,
+  Atom,
+  BookOpen,
+  Brain,
+  BrainCircuit,
+  Briefcase,
+  Building,
+  Building2,
+  Calendar,
+  CalendarDays,
+  Camera,
+  ChartLine,
+  Code,
+  Coffee,
+  Compass,
+  Dumbbell,
+  FileText,
+  Flame,
+  Folder,
+  Gem,
+  Globe,
+  GraduationCap,
+  Handshake,
+  Heart,
+  House,
+  LayoutDashboard,
+  Leaf,
+  Library,
+  Lightbulb,
+  ListChecks,
+  Megaphone,
+  MessageCircle,
+  Moon,
+  Mountain,
+  Music,
+  Network,
+  NotebookPen,
+  Orbit,
+  PenLine,
+  Plane,
+  Rocket,
+  School,
+  ShoppingCart,
+  Sparkles,
+  Star,
+  Sun,
+  Target,
+  Trophy,
+  Users,
+  Wallet,
+  Zap,
+  type LucideIcon,
+  type LucideProps,
+} from "lucide-react";
+import { lazy, Suspense } from "react";
 
-const known = new Set<string>(iconNames);
+/** The icons most vaults use are part of the app: they show with the first paint. */
+const COMMON = new Map<string, LucideIcon>([
+  ["atom", Atom],
+  ["book-open", BookOpen],
+  ["brain", Brain],
+  ["brain-circuit", BrainCircuit],
+  ["briefcase", Briefcase],
+  ["building", Building],
+  ["building-2", Building2],
+  ["calendar", Calendar],
+  ["calendar-days", CalendarDays],
+  ["camera", Camera],
+  ["chart-line", ChartLine],
+  ["code", Code],
+  ["coffee", Coffee],
+  ["compass", Compass],
+  ["dumbbell", Dumbbell],
+  ["file-text", FileText],
+  ["flame", Flame],
+  ["folder", Folder],
+  ["gem", Gem],
+  ["globe", Globe],
+  ["graduation-cap", GraduationCap],
+  ["handshake", Handshake],
+  ["heart", Heart],
+  ["house", House],
+  ["layout-dashboard", LayoutDashboard],
+  ["leaf", Leaf],
+  ["library", Library],
+  ["lightbulb", Lightbulb],
+  ["list-checks", ListChecks],
+  ["megaphone", Megaphone],
+  ["message-circle", MessageCircle],
+  ["moon", Moon],
+  ["mountain", Mountain],
+  ["music", Music],
+  ["network", Network],
+  ["notebook-pen", NotebookPen],
+  ["orbit", Orbit],
+  ["pen-line", PenLine],
+  ["plane", Plane],
+  ["rocket", Rocket],
+  ["school", School],
+  ["shopping-cart", ShoppingCart],
+  ["sparkles", Sparkles],
+  ["star", Star],
+  ["sun", Sun],
+  ["target", Target],
+  ["trophy", Trophy],
+  ["users", Users],
+  ["wallet", Wallet],
+  ["zap", Zap],
+]);
 
-function isIconName(name: string): name is IconName {
-  return known.has(name);
-}
+/** Any other lucide icon comes from one file, fetched the first time a vault names one. */
+const OtherIcon = lazy(() => import("./other-icon.tsx"));
 
 /** A lucide icon named in a vault file (`icon: sparkles`). Unknown names fall back to a dot. */
 export function VaultIcon({ name, ...props }: { name: string | null | undefined } & LucideProps) {
   const icon = (name ?? "").trim().toLowerCase();
+  const Common = icon ? COMMON.get(icon) : Circle;
 
-  if (!isIconName(icon)) return <Circle aria-hidden="true" {...props} />;
+  if (Common) return <Common aria-hidden="true" {...props} />;
 
   return (
-    <DynamicIcon
-      aria-hidden="true"
-      name={icon}
-      fallback={() => <span className="inline-block size-4" />}
-      {...props}
-    />
+    <Suspense fallback={<span aria-hidden="true" className={props.className} />}>
+      <OtherIcon aria-hidden="true" name={icon} {...props} />
+    </Suspense>
   );
 }
 
