@@ -53,7 +53,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: git config --global user.name 'Brain CI'
       - run: git config --global user.email 'ci@example.test'
-      - run: pnpm exec playwright install --with-deps chromium
+      - uses: ./.github/actions/playwright-browsers
       - run: pnpm e2e --project "$PLAYWRIGHT_PROJECT" --no-deps
         env:
           PLAYWRIGHT_PROJECT: ${{ matrix.project }}
@@ -77,7 +77,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: git config --global user.name 'Brain CI'
       - run: git config --global user.email 'ci@example.test'
-      - run: pnpm exec playwright install --with-deps firefox webkit
+      - uses: ./.github/actions/playwright-browsers
       - run: pnpm --filter @brain/web build
       - name: Check production layout on WebKit and Firefox
         run: pnpm e2e
