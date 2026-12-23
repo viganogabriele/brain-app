@@ -1,0 +1,25 @@
+name: Start the Playwright browsers
+description: >-
+  Serves the browsers from Playwright's own image, which already has their system libraries. Installing those
+  with apt on every run can outlast the job when the mirror is slow. Needs the dependencies installed.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        # The image must match the installed Playwright.
+        version=$(pnpm exec playwright --version | sed -nE 's/^Version ([0-9.]+)$/\1/p')
+        test -n "$version"
+        # The host network lets the browsers reach the app on 127.0.0.1.
+        docker run -d --name playwright --init --ipc=host --network=host \
+          -v "$PWD:/work:ro" -w /work "mcr.microsoft.com/playwright:v$version-noble" \
+          node node_modules/@playwright/test/cli.js run-server --host 127.0.0.1 --port 3200
+        for _ in {1..30}; do
+          if curl -s -o /dev/null http://127.0.0.1:3200/; then
+            echo "PW_TEST_CONNECT_WS_ENDPOINT=ws://127.0.0.1:3200/" >> "$GITHUB_ENV"
+            exit 0
+          fi
+          sleep 1
+        done
+        docker logs playwright
+        exit 1
