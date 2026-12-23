@@ -49,6 +49,8 @@ test("keeps the update and sync popovers' content inside their panel", async ({
       json: { ...meta, sync: { ...meta.sync, remote: true, state: "idle" } },
     });
   });
+  // A live sync event carries the server's own state, without a remote, and would hide the sync button.
+  await page.route("**/api/events*", (route) => route.abort());
   await page.goto(testInfo.project.name === "phone" ? "/browse" : "/");
   await page.getByRole("button", { name: /^Deployment status/ }).click();
   const popover = page.locator('[data-slot="popover-content"]');
