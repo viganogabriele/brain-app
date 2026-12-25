@@ -2,10 +2,12 @@ import {
   staleDays,
   addDays,
   daysBetween,
+  type AgendaEntry,
   type Collection,
   type FieldDef,
   type GraphNode,
   type ItemSummary,
+  type Meta,
 } from "@brain/shared";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -41,6 +43,7 @@ import { EnumValue } from "../../fields/enum-value.tsx";
 import { fieldText } from "../../fields/field-value-view.tsx";
 import { layoutGraph } from "../../graph/graph-model.ts";
 import { Markdown, displayBody } from "../../markdown/markdown.tsx";
+import { OVERDUE_DAYS, agendaGroups } from "./agenda-model.ts";
 import {
   CollectionDot,
   ItemLink,
@@ -216,32 +219,51 @@ export function CollectionWidget({ options, meta }: WidgetProps) {
 
 /* ---- agenda -------------------------------------------------------------------------------------- */
 
+function AgendaLine({
+  entry,
+  meta,
+  trailing,
+}: {
+  entry: AgendaEntry;
+  meta: Meta;
+  trailing: string;
+}) {
+  return (
+    <li>
+      <ItemLink
+        item={entry.item}
+        meta={meta}
+        omitField={entry.field}
+        className="py-1.5"
+        trailing={<span className="shrink-0 text-xs text-muted-foreground">{trailing}</span>}
+      />
+    </li>
+  );
+}
+
 export function AgendaWidget({ options, meta }: WidgetProps) {
   const days = num(options.days, 30);
-  const from = meta.today;
-  const to = addDays(meta.today, days);
-  const agenda = useAgenda(from, to);
+  const today = meta.today;
   const only = useStable(strings(options.collections));
+  const overdue = useStable(strings(options.overdue));
+
+  const agenda = useAgenda(
+    overdue.length ? addDays(today, -OVERDUE_DAYS) : today,
+    addDays(today, days),
+  );
+
   const limit = num(options.limit, 8);
 
-  const groups = useMemo(() => {
-    const entries = (agenda.data ?? [])
-      .filter((entry) => !entry.done)
-      .filter((entry) => only.length === 0 || only.includes(entry.item.collection ?? ""))
-      .slice(0, limit);
-
-    const byDay = new Map<string, typeof entries>();
-
-    for (const entry of entries) byDay.set(entry.day, [...(byDay.get(entry.day) ?? []), entry]);
-
-    return [...byDay];
-  }, [agenda.data, only, limit]);
+  const groups = useMemo(
+    () => agendaGroups(agenda.data ?? [], { today, limit, only, overdue }),
+    [agenda.data, today, limit, only, overdue],
+  );
 
   const state = queryState(agenda, <WidgetLoading rows={4} />);
 
   if (state) return state;
 
-  if (groups.length === 0) {
+  if (groups.late.length === 0 && groups.days.length === 0) {
     return (
       <WidgetEmpty icon={<CalendarCheck2 className="size-5" />}>
         Nothing dated in the next {days} days.
@@ -256,15 +278,36 @@ export function AgendaWidget({ options, meta }: WidgetProps) {
       animate="shown"
       className="timeline relative flex flex-col gap-4 pl-5"
     >
-      {groups.map(([day, entries]) => {
-        const away = daysBetween(meta.today, day);
+      {groups.late.length > 0 && (
+        <motion.li variants={row} className="relative">
+          <span className="timeline-node" data-late aria-hidden="true" />
+          <p className="mb-1 flex items-baseline gap-2 text-xs">
+            <span className="font-medium text-warning">Late</span>
+            {groups.moreLate > 0 && (
+              <span className="text-muted-foreground">and {groups.moreLate} more</span>
+            )}
+          </p>
+          <ul className="-mx-3">
+            {groups.late.map((entry) => (
+              <AgendaLine
+                key={`${entry.item.path}:${entry.field}`}
+                entry={entry}
+                meta={meta}
+                trailing={relativeAge(entry.day, today)}
+              />
+            ))}
+          </ul>
+        </motion.li>
+      )}
+      {groups.days.map(([day, entries]) => {
+        const away = daysBetween(today, day);
 
         return (
           <motion.li key={day} variants={row} className="relative">
             <span className="timeline-node" data-now={away <= 0 || undefined} aria-hidden="true" />
             <p className="mb-1 flex items-baseline gap-2 text-xs">
               <span className={cn("font-medium", away <= 0 ? "text-primary" : "text-foreground")}>
-                {formatDay(day, meta.today)}
+                {formatDay(day, today)}
               </span>
               <span className="text-muted-foreground">
                 {away <= 0 ? "now" : away === 1 ? "in 1 day" : `in ${away} days`}
@@ -272,19 +315,12 @@ export function AgendaWidget({ options, meta }: WidgetProps) {
             </p>
             <ul className="-mx-3">
               {entries.map((entry) => (
-                <li key={`${entry.item.path}:${entry.field}`}>
-                  <ItemLink
-                    item={entry.item}
-                    meta={meta}
-                    omitField={entry.field}
-                    className="py-1.5"
-                    trailing={
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        {fieldLabel(entry.field)}
-                      </span>
-                    }
-                  />
-                </li>
+                <AgendaLine
+                  key={`${entry.item.path}:${entry.field}`}
+                  entry={entry}
+                  meta={meta}
+                  trailing={fieldLabel(entry.field)}
+                />
               ))}
             </ul>
           </motion.li>

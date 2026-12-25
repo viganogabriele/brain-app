@@ -6,6 +6,7 @@ import {
   Target,
   BarChart3,
   CalendarRange,
+  ClipboardList,
   Clock3,
   FileText,
   Flame,
@@ -30,6 +31,7 @@ import {
 import { CaptureWidget, LinksWidget, TasksAside, TasksWidget, TextWidget } from "./capture.tsx";
 import { RecentDocuments } from "../../documents.tsx";
 import { ChangesWidget } from "./changes.tsx";
+import { DelegationsWidget } from "./delegations.tsx";
 import { PullsWidget } from "./pulls.tsx";
 import {
   BreakdownWidget,
@@ -166,6 +168,29 @@ export const WIDGETS: WidgetDefinition[] = [
       { key: "days", label: "Days ahead", kind: "number", min: 1, max: 365 },
       { key: "limit", label: "At most", kind: "number", min: 1, max: 40 },
       { key: "collections", label: "Only these collections", kind: "collections" },
+      {
+        key: "overdue",
+        label: "Also what is late in",
+        kind: "collections",
+        none: "None chosen: only the days ahead.",
+        help: "Keeps dates that passed on top, for collections where a date is a deadline",
+      },
+    ],
+  },
+  {
+    type: "delegations",
+    link: () => ({ to: "/delegations" }),
+    label: "Delegations",
+    description: "Who is doing what, the most urgent first, from the vault's register",
+    icon: ClipboardList,
+    group: "Vault",
+    defaults: { limit: 6 },
+    size: "l",
+    height: 2,
+    component: DelegationsWidget,
+    fields: [
+      { key: "limit", label: "At most", kind: "number", min: 1, max: 30 },
+      { key: "team", label: "Only the team", kind: "text", placeholder: "Every team" },
     ],
   },
   {
@@ -570,11 +595,11 @@ export const WIDGETS: WidgetDefinition[] = [
     description: "Your open pull requests on GitHub, shown while private files are on",
     icon: GitPullRequest,
     group: "Vault",
-    defaults: {},
+    defaults: { limit: 8 },
     size: "l",
     height: 2,
     component: PullsWidget,
-    fields: [],
+    fields: [{ key: "limit", label: "At most", kind: "number", min: 1, max: 50 }],
   },
   {
     type: "problems",

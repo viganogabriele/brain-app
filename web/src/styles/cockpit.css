@@ -717,6 +717,11 @@
   background: var(--background);
   border: 1.5px solid var(--border-strong);
 
+  &[data-late] {
+    border-color: var(--warning);
+    background: var(--warning);
+  }
+
   &[data-now] {
     border-color: var(--accent-color);
     background: var(--accent-color);

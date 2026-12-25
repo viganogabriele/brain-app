@@ -1,4 +1,8 @@
-import { CockpitWriteRequestSchema, type CockpitWriteRequest } from "@brain/shared";
+import {
+  CockpitWriteRequestSchema,
+  type CockpitWriteRequest,
+  type DelegationItem,
+} from "@brain/shared";
 import { z } from "zod";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRouter, RouterProvider } from "@tanstack/react-router";
@@ -106,6 +110,27 @@ function setup(path: string, home = HOME, routes: Record<string, () => Response>
   );
 
   return { writes, router };
+}
+
+function delegation(title: string, over: Partial<DelegationItem> = {}): DelegationItem {
+  return {
+    id: title,
+    team: "ops",
+    title,
+    lead: { kind: "self", raw: "self" },
+    contributors: [],
+    assignedBy: null,
+    status: "planned",
+    due: null,
+    nextStep: null,
+    result: null,
+    resultLink: null,
+    sourcePath: "delegations.md",
+    line: 1,
+    private: false,
+    links: [],
+    ...over,
+  };
 }
 
 function openActions() {
@@ -326,6 +351,44 @@ links:
 
     expect(reopened.getByDisplayValue("Work")).toBeTruthy();
     expect(reopened.queryByDisplayValue("Typed but cancelled")).toBeNull();
+  });
+
+  it("lists open delegations by urgency, opens each one and counts the rest", async () => {
+    setup("/", "---\ntitle: Home\norder: 0\n---\n\n```widget\ntype: delegations\nlimit: 2\n```\n", {
+      "/api/delegations": () =>
+        Response.json({
+          found: true,
+          sources: ["delegations.md"],
+          warnings: [],
+          items: [
+            delegation("Undated"),
+            delegation("Closed", { status: "done" }),
+            delegation("Dated", { due: metaFixture.today }),
+            delegation("Undated too", { status: "waiting" }),
+          ],
+        }),
+    });
+
+    const widget = within(await screen.findByRole("region", { name: "Delegations" }));
+    const first = await widget.findByRole("link", { name: /^Dated/ });
+
+    expect(first.getAttribute("href")).toContain("id=Dated");
+    expect(first.textContent).toContain("Due today");
+    expect(widget.queryByText("Closed")).toBeNull();
+    expect(widget.getByRole("link", { name: "1 more" })).toBeTruthy();
+  });
+
+  it("says a delegation register may be private when it cannot see one", async () => {
+    setup("/", "---\ntitle: Home\norder: 0\n---\n\n```widget\ntype: delegations\n```\n", {
+      "/api/delegations": () =>
+        Response.json({ found: false, sources: [], warnings: [], items: [] }),
+    });
+
+    const widget = within(await screen.findByRole("region", { name: "Delegations" }));
+
+    expect(await widget.findByText(/It may be private/)).toBeTruthy();
+    fireEvent.click(widget.getByRole("button", { name: "Show private" }));
+    expect(await widget.findByText(/No delegation register in this vault yet/)).toBeTruthy();
   });
 
   it("lists recent changes without repeating their origin, with Undo where it applies", async () => {
