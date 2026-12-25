@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { GitPullRequest } from "lucide-react";
 import { useState } from "react";
 import { z } from "zod";
@@ -23,7 +24,7 @@ const FEED = z.object({
 const FRESH_MS = 120_000;
 
 /** Your open pull requests on GitHub, across repositories. Asked for only while it is on screen. */
-export function PullList({ filter = false }: { filter?: boolean }) {
+export function PullList({ filter = false, limit }: { filter?: boolean; limit?: number }) {
   const [text, setText] = useState("");
 
   const query = useQuery({
@@ -44,6 +45,9 @@ export function PullList({ filter = false }: { filter?: boolean }) {
   const pulls = query.data?.pulls.filter((pull) =>
     `${pull.title} ${pull.url} #${pull.number}`.toLowerCase().includes(text.trim().toLowerCase()),
   );
+
+  const shown = pulls?.slice(0, limit);
+  const more = (pulls?.length ?? 0) - (shown?.length ?? 0);
 
   if (query.isPending) return <p className="text-sm text-muted-foreground">Checking GitHub…</p>;
 
@@ -66,7 +70,7 @@ export function PullList({ filter = false }: { filter?: boolean }) {
         />
       )}
       <ul>
-        {pulls?.map((pull) => (
+        {shown?.map((pull) => (
           <li key={pull.url}>
             <a className="list-row" href={pull.url} target="_blank" rel="noreferrer">
               <span className="min-w-0 flex-1">
@@ -80,6 +84,11 @@ export function PullList({ filter = false }: { filter?: boolean }) {
           </li>
         ))}
       </ul>
+      {more > 0 && (
+        <Link to="/issues" className="text-xs text-muted-foreground hover:text-foreground">
+          {more} more
+        </Link>
+      )}
       {pulls?.length === 0 && (
         <p className="text-sm text-muted-foreground">No open pull requests.</p>
       )}

@@ -432,7 +432,9 @@ function OptionInput({
             })}
           </div>
           {chosen.length === 0 && (
-            <p className="text-xs text-muted-foreground">None chosen: all of them.</p>
+            <p className="text-xs text-muted-foreground">
+              {field.none ?? "None chosen: all of them."}
+            </p>
           )}
         </Row>
       );

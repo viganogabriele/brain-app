@@ -95,32 +95,33 @@ fit into. The file keeps the size that was chosen.
 
 ### Widgets
 
-| type          | what it shows                                               | options                                                                     |
-| ------------- | ----------------------------------------------------------- | --------------------------------------------------------------------------- |
-| `hero`        | greeting, clock, day / week / month / year progress         | `greeting`, `name`, `subtitle`, `style: full\|compact`, `clock`, `progress` |
-| `tasks`       | open tasks with check-off and quick add                     | `show: open\|due\|today`, `list` (a task list name), `limit`                |
-| `agenda`      | dated items ahead, on a timeline                            | `days`, `limit`, `collections`                                              |
-| `stat`        | a count with a 12-month sparkline                           | `collection`, `where`, `field` (date for the trend), `label`                |
-| `breakdown`   | a collection split by one field                             | `collection`, `field`                                                       |
-| `collection`  | items of a collection                                       | `collection`, `where`, `sort`, `display`, `limit`                           |
-| `stale`       | items past their `stale_after_days`                         | `limit`, `prompt` (`{slug}`, `{title}`, `{age}`)                            |
-| `resurface`   | random notes, the same all day, with Shuffle                | `count`, `collections` (`notes` = outside collections), `excerpt`           |
-| `graph`       | the link graph                                              | `collections`                                                               |
-| `activity`    | vault changes per day as a heatmap, with streaks            | `days`                                                                      |
-| `changes`     | the latest commits to the vault, with Undo                  | `limit`, `origin` (`app`, `agent`, `sync`, `external`)                      |
-| `capture`     | one field that saves a task or a collection item            | `targets` (`task`, collection names, in order), `placeholder`               |
-| `note`        | one note, rendered                                          | `note` (a slug)                                                             |
-| `text`        | Markdown written in the block                               | `text`, `large`                                                             |
-| `links`       | tiles for sites and notes                                   | `links` (`Label \| https://…` or `Label \| [[slug]]`)                       |
-| `countdown`   | days to (or since) a date, or to the next dated item        | `date`, `label`, `from` (fills the ring), or `collection` + `field`         |
-| `focus-timer` | pomodoro rounds with a chime                                | `minutes`, `break`                                                          |
-| `study`       | time studied today and this week, streak, next exam, timer  | —                                                                           |
-| `course`      | a note of lessons as steps to open and tick off             | `note` (a slug)                                                             |
-| `clock`       | world clocks (none listed: this device's zone)              | `zones` (IANA names), `hour24`                                              |
-| `habits`      | daily ticks with streaks, kept in the file under `log:`     | `habits`, `days`                                                            |
-| `goals`       | progress bars nudged with + and −, written back to the file | `goals` (`Label \| now \| target \| unit`), `step`                          |
-| `problems`    | vault health                                                | —                                                                           |
-| `pulls`       | your open GitHub pull requests, with **Show private** on    | —                                                                           |
+| type          | what it shows                                               | options                                                                                |
+| ------------- | ----------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `hero`        | greeting, clock, day / week / month / year progress         | `greeting`, `name`, `subtitle`, `style: full\|compact`, `clock`, `progress`            |
+| `tasks`       | open tasks with check-off and quick add                     | `show: open\|due\|today`, `list` (a task list name), `limit`                           |
+| `agenda`      | dated items ahead, on a timeline                            | `days`, `limit`, `collections`, `overdue` (collections whose passed dates stay on top) |
+| `stat`        | a count with a 12-month sparkline                           | `collection`, `where`, `field` (date for the trend), `label`                           |
+| `breakdown`   | a collection split by one field                             | `collection`, `field`                                                                  |
+| `collection`  | items of a collection                                       | `collection`, `where`, `sort`, `display`, `limit`                                      |
+| `stale`       | items past their `stale_after_days`                         | `limit`, `prompt` (`{slug}`, `{title}`, `{age}`)                                       |
+| `resurface`   | random notes, the same all day, with Shuffle                | `count`, `collections` (`notes` = outside collections), `excerpt`                      |
+| `graph`       | the link graph                                              | `collections`                                                                          |
+| `activity`    | vault changes per day as a heatmap, with streaks            | `days`                                                                                 |
+| `changes`     | the latest commits to the vault, with Undo                  | `limit`, `origin` (`app`, `agent`, `sync`, `external`)                                 |
+| `capture`     | one field that saves a task or a collection item            | `targets` (`task`, collection names, in order), `placeholder`                          |
+| `note`        | one note, rendered                                          | `note` (a slug)                                                                        |
+| `text`        | Markdown written in the block                               | `text`, `large`                                                                        |
+| `links`       | tiles for sites and notes                                   | `links` (`Label \| https://…` or `Label \| [[slug]]`)                                  |
+| `countdown`   | days to (or since) a date, or to the next dated item        | `date`, `label`, `from` (fills the ring), or `collection` + `field`                    |
+| `focus-timer` | pomodoro rounds with a chime                                | `minutes`, `break`                                                                     |
+| `study`       | time studied today and this week, streak, next exam, timer  | —                                                                                      |
+| `course`      | a note of lessons as steps to open and tick off             | `note` (a slug)                                                                        |
+| `clock`       | world clocks (none listed: this device's zone)              | `zones` (IANA names), `hour24`                                                         |
+| `habits`      | daily ticks with streaks, kept in the file under `log:`     | `habits`, `days`                                                                       |
+| `goals`       | progress bars nudged with + and −, written back to the file | `goals` (`Label \| now \| target \| unit`), `step`                                     |
+| `problems`    | vault health                                                | —                                                                                      |
+| `pulls`       | your open GitHub pull requests, with **Show private** on    | `limit`                                                                                |
+| `delegations` | open delegations from the register, the most urgent first   | `limit`, `team`                                                                        |
 
 `where:` matches every listed field: a value, a list of accepted values, `true`/`false`, or an empty value
 for "not set". `sort:` is a field name, `-field` for descending, or `title`.

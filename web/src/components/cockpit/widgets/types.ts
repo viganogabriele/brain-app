@@ -34,7 +34,9 @@ export type OptionField =
       optional?: boolean;
     })
   | (FieldBase & { kind: "where"; collectionKey: string })
-  | (FieldBase & { kind: "collections" | "item" | "date" | "links" });
+  | (FieldBase & { kind: "item" | "date" | "links" })
+  /** `none` says what choosing nothing means, when it is not "all of them". */
+  | (FieldBase & { kind: "collections"; none?: string });
 
 export interface WidgetProps {
   block: WidgetBlock;
@@ -73,7 +75,17 @@ export interface WidgetDefinition {
 
 /** Pages a widget's title row can open. */
 export type WidgetLink =
-  | { to: "/documents" | "/study" | "/tasks" | "/today" | "/graph" | "/issues" | "/problems" }
+  | {
+      to:
+        | "/delegations"
+        | "/documents"
+        | "/study"
+        | "/tasks"
+        | "/today"
+        | "/graph"
+        | "/issues"
+        | "/problems";
+    }
   | { to: "/c/$name"; name: string; search?: CollectionSearch }
   | { to: "/items/$"; slug: string };
 
