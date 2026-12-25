@@ -11,6 +11,7 @@ import { ReadState } from "../components/collection/read-state.tsx";
 import { SyncIndicator } from "../components/shell/sync-status.tsx";
 import { UpdateControl } from "../components/shell/update-control.tsx";
 import { UserMenu } from "../components/shell/user-menu.tsx";
+import { Button } from "../components/ui/button.tsx";
 import { PageHeader } from "../components/ui/page-header.tsx";
 import { formatCount } from "../lib/format.ts";
 import { useMeta } from "../lib/queries.ts";
@@ -71,11 +72,27 @@ function CollectionLink({ collection, space }: { collection: Collection; space?:
 function BrowsePage() {
   const meta = useMeta();
   const { spaces, loose } = useSpaces();
+  const problems = meta.data?.problemCount ?? 0;
 
   return (
     <div className="page-content">
       <PageHeader title="Browse">
-        <UserMenu compact />
+        <div className="flex items-center gap-1">
+          <span className="relative inline-flex">
+            <Button asChild variant="ghost" size="icon">
+              <Link
+                to="/customize"
+                aria-label={
+                  problems > 0 ? `Settings, ${formatCount(problems)} problems` : "Settings"
+                }
+              >
+                <Settings aria-hidden="true" />
+              </Link>
+            </Button>
+            {problems > 0 && <span aria-hidden="true" className="foot-dot" data-sync-dot="busy" />}
+          </span>
+          <UserMenu compact />
+        </div>
       </PageHeader>
       <ReadState pending={meta.isPending} error={meta.error} retry={() => void meta.refetch()} />
       <nav aria-label="Browse" data-browse-nav>
@@ -116,14 +133,6 @@ function BrowsePage() {
             </Link>
             <Link to="/graph">
               <Row icon={<GitFork aria-hidden="true" className="size-5" />} label="Graph" />
-            </Link>
-          </div>
-        </section>
-        <section aria-label="App">
-          <h2>App</h2>
-          <div>
-            <Link to="/customize">
-              <Row icon={<Settings aria-hidden="true" className="size-5" />} label="Settings" />
             </Link>
           </div>
         </section>

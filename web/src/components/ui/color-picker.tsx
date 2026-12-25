@@ -43,7 +43,7 @@ export function ColorPicker({
       }}
     >
       <PopoverTrigger asChild>{children}</PopoverTrigger>
-      <PopoverContent align="start" collisionPadding={8} className="w-72">
+      <PopoverContent align="start" className="w-72">
         <div
           data-color-picker
           ref={styleVars({

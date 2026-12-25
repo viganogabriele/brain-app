@@ -19,12 +19,17 @@ const update: UpdateStatus = {
   statusError: null,
 };
 
-/** Every box in the popover must end inside its panel, with room to spare on the right. */
+/** The panel must keep off the edges of the screen, and every box in it off the panel's own. */
 async function expectContained(popover: Locator) {
+  const screen = popover.page().viewportSize();
+
   await expect(async () => {
     const panel = await popover.boundingBox();
 
-    if (!panel) throw new Error("The popover is not visible");
+    if (!panel || !screen) throw new Error("The popover is not visible");
+
+    expect(panel.x).toBeGreaterThanOrEqual(7);
+    expect(panel.x + panel.width).toBeLessThanOrEqual(screen.width - 7);
 
     for (const box of await popover.locator("div, p, dl, dd, button").all()) {
       const bounds = await box.boundingBox();

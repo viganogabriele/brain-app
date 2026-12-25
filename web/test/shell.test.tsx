@@ -186,7 +186,8 @@ describe("application shell", () => {
       within(nav)
         .getAllByRole("link")
         .map((link) => link.textContent),
-    ).toEqual(["Books, 4", "Recipes, 3", "Notes, 6", "Graph", "Settings"]);
+    ).toEqual(["Books, 4", "Recipes, 3", "Notes, 6", "Graph"]);
+    expect(screen.getByRole("link", { name: /^Settings/ }).getAttribute("href")).toBe("/customize");
     expect(screen.queryByRole("navigation", { name: "Main navigation" })).toBeNull();
     expect(screen.queryByRole("complementary", { name: "Chat pane" })).toBeNull();
     const tabs = screen.getByRole("navigation", { name: "Bottom tabs" });

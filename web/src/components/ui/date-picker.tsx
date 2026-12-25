@@ -102,7 +102,6 @@ export function DatePicker({
       </PopoverTrigger>
       <PopoverContent
         align="start"
-        collisionPadding={8}
         className="max-h-(--radix-popover-content-available-height) w-[23rem] max-w-[calc(100vw-1rem)] overflow-y-auto"
       >
         <div className="space-y-4" data-date-picker>
