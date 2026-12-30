@@ -8,11 +8,11 @@
   },
   "dependencies": {
     "@brain/shared": "workspace:*",
-    "@hono/node-server": "^2.1.11",
+    "@hono/node-server": "^2.1.13",
     "better-sqlite3": "^13.2.0",
     "chokidar": "^6.0.1",
     "hono": "^4.13.24",
-    "minisearch": "^7.2.0",
+    "minisearch": "^7.3.0",
     "openid-client": "^6.9.1",
     "picomatch": "^4.0.7",
     "yaml": "^2.9.1",
