@@ -127,7 +127,7 @@ encrypted cookie, `nonce`; discovery from `${OIDC_ISSUER_URL}/.well-known/openid
 signature is checked against the provider's JWKS (cached, fetched again when a new key id appears), as are
 `iss`, `aud`, `exp` and `nonce`. Sessions are opaque random ids in a `__Host-brain-session` cookie (HttpOnly,
 Secure, SameSite=Lax, Path=/), stored in `app.db` by keyed hash, with an idle limit (`SESSION_IDLE_MINUTES`,
-12 h) and an absolute one (`SESSION_ABSOLUTE_HOURS`, 7 days); a new id on every sign-in; Sign out revokes it,
+7 days) and an absolute one (`SESSION_ABSOLUTE_HOURS`, 7 days); a new id on every sign-in; Sign out revokes it,
 clears what the app stored in that browser and ends the Pocket ID session too.
 
 ## 4. Build the image

@@ -62,6 +62,8 @@ async function harness(
     OIDC_CLIENT_SECRET: "client-secret",
     OIDC_ALLOWED_SUBJECTS: "johndoe",
     SESSION_SECRET: SECRET,
+    // Shorter than the lifetime, so the two limits can be told apart.
+    SESSION_IDLE_MINUTES: "720",
     AGENT_PROVIDERS: "",
   });
 
