@@ -31,7 +31,7 @@ const EnvSchema = z.object({
   OIDC_ALLOWED_EMAILS: z.string().default(""),
   OIDC_ALLOWED_GROUPS: z.string().default(""),
   SESSION_SECRET: z.string().optional(),
-  SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(43_200).default(720),
+  SESSION_IDLE_MINUTES: z.coerce.number().int().min(5).max(43_200).default(10_080),
   SESSION_ABSOLUTE_HOURS: z.coerce.number().int().min(1).max(2160).default(168),
   /** Read X-Forwarded-For / -Proto / -Host only from a reverse proxy you run in front of the app. */
   TRUST_PROXY: z.enum(["true", "false", "1", "0", ""]).default("false"),
