@@ -39,7 +39,7 @@ importers:
         version: 7.0.2
       vite-plus:
         specifier: 'catalog:'
-        version: 1.10.0(@types/node@22.20.5)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.3.0)(playwright@1.66.0)(typescript@7.0.2)(yaml@2.9.1)
+        version: 1.10.0(@types/node@22.20.5)(@vitest/ui@5.1.2(vitest@5.1.2))(jiti@2.7.0)(jsdom@31.3.0)(playwright@1.66.0)(typescript@7.0.2)(yaml@2.9.1)
 
   examples/vault: {}
 
@@ -50,7 +50,7 @@ importers:
         version: link:../shared
       '@hono/node-server':
         specifier: ^2.1.11
-        version: 2.1.11(hono@4.13.24)
+        version: 2.1.11(hono@5.0.3)
       better-sqlite3:
         specifier: ^13.2.0
         version: 13.2.0
@@ -58,8 +58,8 @@ importers:
         specifier: ^6.0.1
         version: 6.0.1
       hono:
-        specifier: ^4.13.24
-        version: 4.13.24
+        specifier: ^5.0.3
+        version: 5.0.3
       minisearch:
         specifier: ^7.2.0
         version: 7.2.0
@@ -186,7 +186,7 @@ importers:
         version: 10.1.0(@types/react@19.3.4)(react@19.3.1)
       react-resizable-panels:
         specifier: ^4.27.3
-        version: 4.27.4(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        version: 4.27.3(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       remark-gfm:
         specifier: ^4.0.1
         version: 4.0.1
@@ -247,7 +247,7 @@ importers:
         version: '@voidzero-dev/vite-plus-core@8.4.2000(@types/node@22.20.5)(jiti@2.7.0)(typescript@7.0.2)(yaml@2.9.1)'
       vite-plus:
         specifier: 'catalog:'
-        version: 1.10.0(@types/node@22.20.5)(@vitest/ui@5.1.2(vitest@5.1.2))(jiti@2.7.0)(jsdom@31.3.0)(playwright@1.66.0)(typescript@7.0.2)(yaml@2.9.1)
+        version: 1.10.0(@types/node@22.20.5)(@vitest/ui@5.1.2)(jiti@2.7.0)(jsdom@31.3.0)(playwright@1.66.0)(typescript@7.0.2)(yaml@2.9.1)
 
 packages:
 
@@ -2623,9 +2623,9 @@ packages:
   hast-util-whitespace@3.0.0:
     resolution: {integrity: sha512-88JUN06ipLwsnv+dVn+OIYOvAuvBMy/Qoi6O7mQHxdPXpjy+Cd6xRkWwux7DKO+4sYILtLBRIKgsdpS2gQc7qw==}
 
-  hono@4.13.24:
-    resolution: {integrity: sha512-p981GJXImXdtToFBi2P9SiopUeDDqGiFYj/J29F0bNw9QiiTS/pyU5MwA2VhJCOdg0BD9rCamVrxVSv23PxPeg==}
-    engines: {node: '>=16.9.0'}
+  hono@5.0.3:
+    resolution: {integrity: sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw==}
+    engines: {node: '>=22.12.0'}
 
   html-encoding-sniffer@7.0.0:
     resolution: {integrity: sha512-UikN5yr7xsCDAq87Or5or0PAlD3HJJOKVzM05az588WnpDJ4Ux7a2A53Qi6gofGg2/EtvF/H4hCi/TXfCW4Y6w==}
@@ -3127,8 +3127,8 @@ packages:
       '@types/react':
         optional: true
 
-  react-resizable-panels@4.27.4:
-    resolution: {integrity: sha512-rOVYhG+00U1ni9Yf1IATNUZTJUu0jMNfvlEFLiJ3eGAqBiJN+NNEApSllhJG3N7XkrGZecV1BCmtNhkkK9C7rQ==}
+  react-resizable-panels@4.27.3:
+    resolution: {integrity: sha512-E5iTHa6Ho6eQNT9bxO5cfpYlBrKQwff/4LL+ZWSkuEaeXwCnnMWNnn0LY8vradwuF/0bV/V+NcJIBie4B44vMw==}
     peerDependencies:
       '@types/react': ^18.2.6 || ^19.0.0
       react: ^18.0.0 || ^19.0.0
@@ -3790,9 +3790,9 @@ snapshots:
 
   '@fontsource/instrument-serif@5.3.1': {}
 
-  '@hono/node-server@2.1.11(hono@4.13.24)':
+  '@hono/node-server@2.1.11(hono@5.0.3)':
     dependencies:
-      hono: 4.13.24
+      hono: 5.0.3
 
   '@jridgewell/gen-mapping@0.3.13':
     dependencies:
@@ -5622,7 +5622,7 @@ snapshots:
     dependencies:
       '@types/hast': 3.0.5
 
-  hono@4.13.24: {}
+  hono@5.0.3: {}
 
   html-encoding-sniffer@7.0.0:
     dependencies:
@@ -6436,7 +6436,7 @@ snapshots:
     optionalDependencies:
       '@types/react': 19.3.4
 
-  react-resizable-panels@4.27.4(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
+  react-resizable-panels@4.27.3(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1):
     dependencies:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
